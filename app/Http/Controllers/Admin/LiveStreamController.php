@@ -115,7 +115,9 @@ class LiveStreamController extends Controller
         $serveOnMainLive = $isSod
             ? $request->boolean('serve_on_main_live', false)
             : true;
-        $promoteInHeader = $isSod && $request->boolean('promote_in_header', false);
+        $promoteInHeader = $isSod && ($request->has('promote_in_header')
+            ? $request->boolean('promote_in_header')
+            : true);
 
         if ($promoteInHeader) {
             LiveStream::where('promote_in_header', true)->update(['promote_in_header' => false]);
@@ -220,7 +222,9 @@ class LiveStreamController extends Controller
         $serveOnMainLive = $isSod
             ? $request->boolean('serve_on_main_live', false)
             : true;
-        $promoteInHeader = $isSod && $request->boolean('promote_in_header', false);
+        $promoteInHeader = $isSod && ($request->has('promote_in_header')
+            ? $request->boolean('promote_in_header')
+            : true);
 
         if ($promoteInHeader) {
             LiveStream::where('id', '!=', $liveStream->id)

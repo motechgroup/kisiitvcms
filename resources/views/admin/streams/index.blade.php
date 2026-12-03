@@ -383,8 +383,9 @@
                             </label>
                         </div>
                         <div class="sm:col-span-2">
+                            <input type="hidden" name="promote_in_header" value="0">
                             <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" name="promote_in_header" value="1" class="rounded text-[#d9252a]">
+                                <input type="checkbox" name="promote_in_header" value="1" checked class="rounded text-[#d9252a]">
                                 <span class="font-bold text-amber-950">Promote this SOD stream in the public site header banner (like upcoming events)</span>
                             </label>
                         </div>
@@ -518,6 +519,7 @@
                                 </label>
                             </div>
                             <div class="sm:col-span-2">
+                                <input type="hidden" name="promote_in_header" value="0">
                                 <label class="flex items-center gap-2 cursor-pointer">
                                     <input type="checkbox" name="promote_in_header" value="1" :checked="activeStream.promote_in_header" class="rounded text-[#d9252a]">
                                     <span class="font-bold text-amber-950">Promote this SOD stream in the public site header banner</span>

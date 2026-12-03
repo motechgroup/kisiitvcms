@@ -91,7 +91,7 @@ class LiveStream extends Model
                 'slug' => $stream->slug,
                 'description' => $stream->description,
                 'status' => $stream->status,
-                'is_scheduled' => $stream->isScheduledUpcoming(),
+                'is_scheduled' => $stream->isScheduledUpcoming() || $stream->hasUpcomingCountdown(),
                 'scheduled_short' => $stream->scheduled_at
                     ? $stream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j · g:i A').' EAT'
                     : null,
