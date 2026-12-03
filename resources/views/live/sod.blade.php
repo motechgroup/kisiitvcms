@@ -336,8 +336,8 @@
 
             <!-- Stream Details & Share Footer Card -->
             @php
-                $sodShareUrl = $liveStream->sodUrl();
-                $sodShareText = 'Watch "'.$liveStream->title.'" live on Kisii TV Streaming On Demand ('.($price > 0 ? $currency.' '.$formattedPrice : 'Free Pass').')';
+                $sodShareUrl = $liveStream->sodShareUrl();
+                $sodShareText = 'Watch "'.$liveStream->title.'" live on Kisii TV Streaming On Demand';
             @endphp
             <div class="bg-slate-900/90 border border-slate-800 p-4 sm:p-5 rounded-lg space-y-4">
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">

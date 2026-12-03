@@ -138,6 +138,18 @@ class LiveStream extends Model
     }
 
     /**
+     * Cache-busted shareable SOD URL so WhatsApp/Facebook/X always fetch the latest poster and details.
+     */
+    public function sodShareUrl(): string
+    {
+        $version = $this->updated_at?->timestamp;
+
+        return $version
+            ? route('sod.show', ['liveStream' => $this->slug, 'v' => $version])
+            : $this->sodUrl();
+    }
+
+    /**
      * Resolve an absolute URL for the stream/event poster image (used on page and OG share previews).
      */
     public function posterUrl(): ?string
