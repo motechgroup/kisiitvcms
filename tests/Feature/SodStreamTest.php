@@ -782,4 +782,88 @@ class SodStreamTest extends TestCase
         $this->get(route('sod.show', $primarySod->slug))->assertStatus(200);
         $this->get(route('sod.show', $standaloneEventSod->slug))->assertStatus(200);
     }
+
+    public function test_blank_feed_stream_source_shows_countdown_even_after_user_has_paid_until_source_is_switched(): void
+    {
+        // 1. Admin creates an SOD stream with Blank Feed source (no stream_url needed)
+        $this->actingAs($this->superAdmin)->post(route('admin.streams.store'), [
+            'title' => 'Blank Feed Concert Countdown',
+            'platform' => 'blank',
+            'status' => 'live',
+            'scheduled_at' => now()->addDays(2)->format('Y-m-d H:i:s'),
+            'is_active' => 1,
+            'is_sod' => 1,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => 0,
+        ])->assertRedirect(route('admin.streams.index'));
+
+        $stream = LiveStream::where('title', 'Blank Feed Concert Countdown')->firstOrFail();
+        $this->assertSame('blank', $stream->platform);
+        $this->assertTrue($stream->isBlankFeed());
+
+        // 2. Create a paid device-bound pass for a buyer
+        $deviceKey = 'paid_viewer_blank_feed_device_key_999';
+        StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-BLANK001',
+            'buyer_name' => 'Paid Blank Viewer',
+            'buyer_phone' => '254712345678',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', $deviceKey),
+            'paid_at' => now(),
+            'expires_at' => now()->addDays(3),
+        ]);
+
+        // 3. Even though the user HAS PAID and status is 'live', Blank Feed shows countdown + Pass Confirmed (NO iframe)
+        auth()->logout();
+        $cookieName = StreamAccessPass::deviceCookieName($stream->id);
+
+        $paidBlankView = $this->withCookie($cookieName, $deviceKey)
+            ->get(route('sod.show', $stream->slug));
+        $paidBlankView->assertStatus(200);
+        $paidBlankView->assertSee('Event Starts In');
+        $paidBlankView->assertSee('Pass Confirmed');
+        $paidBlankView->assertDontSee('<iframe', false);
+
+        $blankHeartbeat = $this->withCredentials()
+            ->withCookie($cookieName, $deviceKey)
+            ->getJson(route('sod.heartbeat', $stream->slug));
+        $blankHeartbeat->assertStatus(200)->assertJson([
+            'authorized' => true,
+            'is_live' => false,
+        ]);
+
+        // 4. Admin switches stream source from Blank Feed to YouTube Live -> paid viewer immediately gets the player
+        $this->actingAs($this->superAdmin)->put(route('admin.streams.update', $stream), [
+            'title' => 'Blank Feed Concert Countdown',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=blankNowLiv',
+            'status' => 'live',
+            'is_active' => 1,
+            'is_sod' => 1,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => 0,
+        ])->assertRedirect(route('admin.streams.index'));
+
+        auth()->logout();
+        $livePlayerView = $this->withCookie($cookieName, $deviceKey)
+            ->get(route('sod.show', $stream->slug));
+        $livePlayerView->assertStatus(200);
+        $livePlayerView->assertSee('blankNowLiv');
+        $livePlayerView->assertSee('<iframe', false);
+
+        $liveHeartbeat = $this->withCredentials()
+            ->withCookie($cookieName, $deviceKey)
+            ->getJson(route('sod.heartbeat', $stream->slug));
+        $liveHeartbeat->assertStatus(200)->assertJson([
+            'authorized' => true,
+            'is_live' => true,
+        ]);
+    }
 }

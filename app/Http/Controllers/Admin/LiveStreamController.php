@@ -58,14 +58,16 @@ class LiveStreamController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $statusInput = (string) $request->input('status', 'live');
-        $urlRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:embed_url';
-        $embedRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:stream_url';
+        $platformInput = (string) $request->input('platform', 'youtube');
+        $noUrlNeeded = $statusInput === 'scheduled' || $platformInput === 'blank';
+        $urlRequiredRule = $noUrlNeeded ? 'nullable' : 'required_without:embed_url';
+        $embedRequiredRule = $noUrlNeeded ? 'nullable' : 'required_without:stream_url';
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255', 'unique:live_streams,slug'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'platform' => ['required', 'string', 'in:youtube,facebook,twitch,custom'],
+            'platform' => ['required', 'string', 'in:youtube,facebook,twitch,custom,blank'],
             'stream_url' => [$urlRequiredRule, 'nullable', 'string', 'max:5000'],
             'embed_url' => [$embedRequiredRule, 'nullable', 'string', 'max:5000'],
             'thumbnail' => ['nullable', 'string', 'max:500'],
@@ -99,7 +101,10 @@ class LiveStreamController extends Controller
         $rawStreamUrl = trim((string) ($validated['stream_url'] ?? ''));
         $rawEmbedUrl = trim((string) ($validated['embed_url'] ?? ''));
 
-        if ($platform === 'twitch') {
+        if ($platform === 'blank') {
+            $streamUrl = '';
+            $embedUrl = '';
+        } elseif ($platform === 'twitch') {
             $embedCode = $rawEmbedUrl !== '' ? $rawEmbedUrl : $rawStreamUrl;
             $streamUrl = $rawStreamUrl !== '' ? $rawStreamUrl : $embedCode;
             $embedUrl = $embedCode;
@@ -172,13 +177,15 @@ class LiveStreamController extends Controller
     public function update(Request $request, LiveStream $liveStream): RedirectResponse
     {
         $statusInput = (string) $request->input('status', $liveStream->status ?: 'live');
-        $urlRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:embed_url';
-        $embedRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:stream_url';
+        $platformInput = (string) $request->input('platform', $liveStream->platform ?: 'youtube');
+        $noUrlNeeded = $statusInput === 'scheduled' || $platformInput === 'blank';
+        $urlRequiredRule = $noUrlNeeded ? 'nullable' : 'required_without:embed_url';
+        $embedRequiredRule = $noUrlNeeded ? 'nullable' : 'required_without:stream_url';
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
-            'platform' => ['required', 'string', 'in:youtube,facebook,twitch,custom'],
+            'platform' => ['required', 'string', 'in:youtube,facebook,twitch,custom,blank'],
             'stream_url' => [$urlRequiredRule, 'nullable', 'string', 'max:5000'],
             'embed_url' => [$embedRequiredRule, 'nullable', 'string', 'max:5000'],
             'thumbnail' => ['nullable', 'string', 'max:500'],
@@ -201,7 +208,10 @@ class LiveStreamController extends Controller
         $rawStreamUrl = trim((string) ($validated['stream_url'] ?? ''));
         $rawEmbedUrl = trim((string) ($validated['embed_url'] ?? ''));
 
-        if ($platform === 'twitch') {
+        if ($platform === 'blank') {
+            $streamUrl = '';
+            $embedUrl = '';
+        } elseif ($platform === 'twitch') {
             $embedCode = $rawEmbedUrl !== '' ? $rawEmbedUrl : $rawStreamUrl;
             $streamUrl = $rawStreamUrl !== '' ? $rawStreamUrl : $embedCode;
             $embedUrl = $embedCode;

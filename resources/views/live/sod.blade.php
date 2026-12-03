@@ -270,20 +270,24 @@
                                         </div>
                                     @endif
 
-                                    @if($isScheduled && $hasAccess && $activePass)
-                                        <!-- Paid Advance Pass Holder Waiting Room -->
+                                    @if(($isScheduled || $isBlankFeed) && $hasAccess)
+                                        <!-- Paid Pass Holder Waiting Room (Scheduled or Blank Feed) -->
                                         <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-2xl px-5 py-4 max-w-lg space-y-1.5 shadow-xl">
                                             <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
                                                 ✓ Pass Confirmed &amp; Reserved
                                             </div>
                                             <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
-                                                Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
-                                                @if($activePass->expires_at)
-                                                    &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                                @if($activePass)
+                                                    Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
+                                                    @if($activePass->expires_at)
+                                                        &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                                    @endif
+                                                @else
+                                                    Blank Feed Waiting Screen (Staff Preview)
                                                 @endif
                                             </p>
                                             <p class="text-[11px] text-slate-300">
-                                                Return to this link on event day — the live stream will unlock automatically as soon as we go live.
+                                                Stay on this page or return when the countdown ends — the live video feed will unlock automatically as soon as the broadcast begins.
                                             </p>
                                         </div>
 

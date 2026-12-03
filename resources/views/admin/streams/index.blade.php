@@ -198,8 +198,9 @@
                                     {{ $stream->platform === 'youtube' ? 'bg-red-100 text-red-800' : '' }}
                                     {{ $stream->platform === 'facebook' ? 'bg-blue-100 text-blue-800' : '' }}
                                     {{ $stream->platform === 'twitch' ? 'bg-purple-100 text-purple-800' : '' }}
+                                    {{ $stream->platform === 'blank' ? 'bg-amber-100 text-amber-900' : '' }}
                                     {{ $stream->platform === 'custom' ? 'bg-slate-100 text-slate-700' : '' }}">
-                                    {{ ucfirst($stream->platform) }}
+                                    {{ $stream->platform === 'blank' ? 'Blank Feed' : ucfirst($stream->platform) }}
                                 </span>
                             </td>
 
@@ -428,14 +429,22 @@
                 </div>
 
                 <div>
-                    <label class="block font-bold uppercase text-slate-700 mb-1">Streaming Platform *</label>
+                    <label class="block font-bold uppercase text-slate-700 mb-1">Stream Source / Platform *</label>
                     <select name="platform" x-model="createPlatform" required class="w-full border border-slate-300 rounded px-3 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                        <option value="blank">Blank Feed (Countdown / Waiting Screen — No Video Yet)</option>
                         <option value="youtube">YouTube Live</option>
                         <option value="twitch">Twitch (JavaScript or Iframe Embed)</option>
                         <option value="facebook">Facebook Live</option>
                         <option value="custom">Custom Embed URL</option>
                     </select>
                 </div>
+
+                <!-- BLANK FEED INFO -->
+                <template x-if="createPlatform === 'blank'">
+                    <div class="bg-amber-50 border border-amber-200 rounded-lg p-3.5 text-[11px] text-amber-900">
+                        <strong>Blank Feed Selected:</strong> No video player will be shown yet. Both unpaid visitors and already-paid subscribers will see your <strong>Event Poster</strong> and live <strong>Event Starts In</strong> countdown until you switch the source to YouTube, Twitch, Facebook, or Custom.
+                    </div>
+                </template>
 
                 <!-- TWITCH SETTINGS: JAVASCRIPT OR IFRAME EMBED CODE (NO CHANNEL URL REQUIRED) -->
                 <template x-if="createPlatform === 'twitch'">
@@ -448,7 +457,7 @@
                 </template>
 
                 <!-- YOUTUBE / FACEBOOK / CUSTOM SETTINGS -->
-                <template x-if="createPlatform !== 'twitch'">
+                <template x-if="createPlatform !== 'twitch' && createPlatform !== 'blank'">
                     <div class="space-y-4">
                         <div>
                             <label class="block font-bold uppercase text-slate-700 mb-1">Stream URL or Embed Code (Public or Unlisted YouTube / Facebook) <span x-show="createStatus !== 'scheduled'">*</span></label>
@@ -593,14 +602,22 @@
                     </div>
 
                     <div>
-                        <label class="block font-bold uppercase text-slate-700 mb-1">Streaming Platform *</label>
+                        <label class="block font-bold uppercase text-slate-700 mb-1">Stream Source / Platform *</label>
                         <select name="platform" x-model="activeStream.platform" required class="w-full border border-slate-300 rounded px-3 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            <option value="blank">Blank Feed (Countdown / Waiting Screen — No Video Yet)</option>
                             <option value="youtube">YouTube Live</option>
                             <option value="twitch">Twitch (JavaScript or Iframe Embed)</option>
                             <option value="facebook">Facebook Live</option>
                             <option value="custom">Custom Embed URL</option>
                         </select>
                     </div>
+
+                    <!-- BLANK FEED INFO -->
+                    <template x-if="activeStream.platform === 'blank'">
+                        <div class="bg-amber-50 border border-amber-200 rounded-lg p-3.5 text-[11px] text-amber-900">
+                            <strong>Blank Feed Mode:</strong> Viewers (including paid subscribers) will see the <strong>Event Poster</strong> and live <strong>Event Starts In</strong> countdown until you switch the source to YouTube, Twitch, Facebook, or Custom.
+                        </div>
+                    </template>
 
                     <!-- TWITCH SETTINGS: JAVASCRIPT OR IFRAME EMBED CODE -->
                     <template x-if="activeStream.platform === 'twitch'">
@@ -612,7 +629,7 @@
                     </template>
 
                     <!-- YOUTUBE / FACEBOOK / CUSTOM SETTINGS -->
-                    <template x-if="activeStream.platform !== 'twitch'">
+                    <template x-if="activeStream.platform !== 'twitch' && activeStream.platform !== 'blank'">
                         <div>
                             <label class="block font-bold uppercase text-slate-700 mb-1">Stream Watch / Video URL</label>
                             <input type="text" name="stream_url" x-model="activeStream.stream_url" :required="activeStream.status !== 'scheduled'"

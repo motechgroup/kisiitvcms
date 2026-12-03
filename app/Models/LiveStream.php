@@ -187,6 +187,14 @@ class LiveStream extends Model
     }
 
     /**
+     * Whether this stream uses a blank/waiting feed (shows countdown & poster even to paid users).
+     */
+    public function isBlankFeed(): bool
+    {
+        return strtolower((string) $this->platform) === 'blank';
+    }
+
+    /**
      * Whether a future event countdown should be displayed.
      */
     public function hasUpcomingCountdown(): bool

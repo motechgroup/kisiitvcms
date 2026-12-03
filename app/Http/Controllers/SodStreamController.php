@@ -47,7 +47,8 @@ class SodStreamController extends Controller
         $activePass = $this->resolveAuthorizedPass($request, $liveStream);
         $hasAccess = $activePass !== null || $isStaffPreview;
         $isScheduled = $liveStream->isScheduledUpcoming();
-        $canPlayStream = $hasAccess && (! $isScheduled || $isStaffPreview);
+        $isBlankFeed = $liveStream->isBlankFeed();
+        $canPlayStream = $hasAccess && ! $isBlankFeed && (! $isScheduled || $isStaffPreview);
 
         if ($activePass) {
             $activePass->update(['last_watched_at' => now()]);
@@ -77,6 +78,7 @@ class SodStreamController extends Controller
             'hasAccess',
             'canPlayStream',
             'isScheduled',
+            'isBlankFeed',
             'activePass',
             'isStaffPreview',
             'activeGateways',
@@ -286,11 +288,13 @@ class SodStreamController extends Controller
      */
     public function heartbeat(Request $request, LiveStream $liveStream): JsonResponse
     {
+        $isLivePlayable = $liveStream->status === 'live' && ! $liveStream->isBlankFeed();
+
         if (auth()->check() && auth()->user()->canAccessAdmin()) {
             return response()->json([
                 'authorized' => true,
                 'status' => $liveStream->status,
-                'is_live' => $liveStream->status === 'live',
+                'is_live' => $isLivePlayable,
             ]);
         }
 
@@ -300,7 +304,7 @@ class SodStreamController extends Controller
             return response()->json([
                 'authorized' => false,
                 'status' => $liveStream->status,
-                'is_live' => $liveStream->status === 'live',
+                'is_live' => $isLivePlayable,
             ], 403);
         }
 
@@ -309,7 +313,7 @@ class SodStreamController extends Controller
         return response()->json([
             'authorized' => true,
             'status' => $liveStream->status,
-            'is_live' => $liveStream->status === 'live',
+            'is_live' => $isLivePlayable,
         ]);
     }
 
