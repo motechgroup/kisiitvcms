@@ -314,6 +314,47 @@ class SodStreamController extends Controller
     }
 
     /**
+     * Re-issue the HttpOnly device cookie from the same browser's localStorage device key
+     * (ensures paid access persists across user login/logout or session invalidation on the same device).
+     */
+    public function syncDevice(Request $request, LiveStream $liveStream): JsonResponse
+    {
+        $deviceKey = (string) $request->input('device_key', '');
+        if ($deviceKey === '' || strlen($deviceKey) < 16) {
+            return response()->json(['restored' => false], 403);
+        }
+
+        $hash = hash('sha256', $deviceKey);
+
+        $pass = StreamAccessPass::where('live_stream_id', $liveStream->id)
+            ->where('status', 'paid')
+            ->where('device_fingerprint_hash', $hash)
+            ->first();
+
+        if (! $pass || ! $pass->isPaidAndActive()) {
+            return response()->json(['restored' => false], 403);
+        }
+
+        $expiresAt = $pass->expires_at ?? $liveStream->defaultPassExpiresAt();
+        $cookieMinutes = max(60 * 24, (int) now()->diffInMinutes($expiresAt, false) + 120);
+        $cookie = Cookie::make(
+            name: StreamAccessPass::deviceCookieName($liveStream->id),
+            value: $deviceKey,
+            minutes: $cookieMinutes,
+            path: '/',
+            domain: config('session.domain'),
+            secure: $request->isSecure(),
+            httpOnly: true,
+            raw: false,
+            sameSite: 'lax'
+        );
+
+        $pass->update(['last_watched_at' => now()]);
+
+        return response()->json(['restored' => true])->withCookie($cookie);
+    }
+
+    /**
      * Bind a paid pass to the current browser via an HttpOnly signed cookie + SHA-256 fingerprint.
      * Sharing the URL with another device will NOT work because the cookie never leaves this browser.
      */
@@ -350,7 +391,7 @@ class SodStreamController extends Controller
             value: $deviceKey,
             minutes: $cookieMinutes,
             path: '/',
-            domain: null,
+            domain: config('session.domain'),
             secure: $request->isSecure(),
             httpOnly: true,
             raw: false,
@@ -363,6 +404,7 @@ class SodStreamController extends Controller
 
         return redirect()->route('sod.show', $stream->slug)
             ->withCookie($cookie)
+            ->with('sod_device_key', $deviceKey)
             ->with('success', $message);
     }
 

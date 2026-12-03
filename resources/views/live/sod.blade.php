@@ -542,4 +542,41 @@
         @endif
     </div>
 </div>
+
+<!-- Device-Bound Pass Persistence (survives login/logout on the same browser without allowing link sharing) -->
+<script>
+    (function () {
+        var storageKey = @json('kisiitv_sod_device_'.$liveStream->id);
+        @if(session('sod_device_key'))
+            try {
+                localStorage.setItem(storageKey, @json(session('sod_device_key')));
+            } catch (e) {}
+        @endif
+
+        @if(! $hasAccess)
+            try {
+                var savedKey = localStorage.getItem(storageKey);
+                if (savedKey) {
+                    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                    fetch(@json(route('sod.sync-device', $liveStream->slug)), {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfMeta ? csrfMeta.getAttribute('content') : ''
+                        },
+                        body: JSON.stringify({ device_key: savedKey })
+                    }).then(function (res) {
+                        if (res.ok) {
+                            window.location.reload();
+                        } else if (res.status === 403) {
+                            localStorage.removeItem(storageKey);
+                        }
+                    }).catch(function () {});
+                }
+            } catch (e) {}
+        @endif
+    })();
+</script>
 @endsection

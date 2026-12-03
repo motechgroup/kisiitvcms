@@ -866,4 +866,91 @@ class SodStreamTest extends TestCase
             'is_live' => true,
         ]);
     }
+
+    public function test_logged_in_user_who_paid_keeps_sod_access_after_logging_out_on_same_device(): void
+    {
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => [
+                    'authorization_url' => 'https://checkout.paystack.com/sod-logout-test',
+                ],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                ],
+            ], 200),
+        ]);
+
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_logout_123', 'is_active' => true]);
+
+        $regularUser = User::factory()->create([
+            'email' => 'viewer@example.com',
+            'is_active' => true,
+        ]);
+
+        $sodStream = LiveStream::factory()->create([
+            'title' => 'Device Persistent Concert',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=persistDev1',
+            'embed_url' => 'https://www.youtube.com/embed/persistDev1?autoplay=1',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        // 1. Logged-in regular user pays for SOD
+        $this->actingAs($regularUser)->post(route('sod.purchase', $sodStream->slug), [
+            'buyer_phone' => '0712345678',
+            'buyer_email' => 'viewer@example.com',
+            'gateway_code' => 'paystack',
+        ])->assertRedirect('https://checkout.paystack.com/sod-logout-test');
+
+        $pass = StreamAccessPass::where('live_stream_id', $sodStream->id)->firstOrFail();
+        $cookieName = StreamAccessPass::deviceCookieName($sodStream->id);
+
+        $callback = $this->actingAs($regularUser)->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => $pass->order_reference,
+        ]));
+        $callback->assertRedirect(route('sod.show', $sodStream->slug));
+        $callback->assertCookie($cookieName);
+        $callback->assertSessionHas('sod_device_key');
+
+        $plainDeviceKey = session('sod_device_key');
+        $deviceCookie = collect($callback->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === $cookieName);
+        $this->assertNotNull($deviceCookie);
+
+        // 2. User logs out via POST /logout (invalidates session & regenerates CSRF token)
+        $this->actingAs($regularUser)->post(route('logout'))->assertRedirect('/');
+        $this->assertGuest();
+
+        // 3. Same device (logged out!) still has access via the HttpOnly device cookie
+        $loggedOutView = $this->withUnencryptedCookie($cookieName, $deviceCookie->getValue())
+            ->get(route('sod.show', $sodStream->slug));
+        $loggedOutView->assertStatus(200);
+        $loggedOutView->assertSee('persistDev1');
+        $loggedOutView->assertSee('Paid Access Active · Locked to This Device');
+
+        // 4. Even if cookie were dropped, localStorage device key sync restores the HttpOnly cookie cleanly
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+
+        $sync = $this->postJson(route('sod.sync-device', $sodStream->slug), [
+            'device_key' => $plainDeviceKey,
+        ]);
+        $sync->assertStatus(200)->assertJson(['restored' => true])->assertCookie($cookieName);
+
+        // 5. Wrong/invalid key is rejected with 403
+        $this->postJson(route('sod.sync-device', $sodStream->slug), [
+            'device_key' => 'wrong_key_from_another_device_123456',
+        ])->assertStatus(403)->assertJson(['restored' => false]);
+    }
 }

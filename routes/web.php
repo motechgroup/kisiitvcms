@@ -46,6 +46,7 @@ Route::get('/live/{liveStream}', [LiveStreamController::class, 'show'])->name('l
 Route::get('/sod/{liveStream}', [SodStreamController::class, 'show'])->name('sod.show');
 Route::post('/sod/{liveStream}/purchase', [SodStreamController::class, 'purchase'])->name('sod.purchase');
 Route::get('/sod/{liveStream}/heartbeat', [SodStreamController::class, 'heartbeat'])->name('sod.heartbeat');
+Route::post('/sod/{liveStream}/sync-device', [SodStreamController::class, 'syncDevice'])->name('sod.sync-device');
 Route::get('/sod/checkout/callback/{gateway}', [SodStreamController::class, 'callback'])->name('sod.callback');
 Route::get('/sod/checkout/{pass}', [SodStreamController::class, 'checkout'])->name('sod.checkout');
 Route::post('/sod/checkout/{pass}/complete', [SodStreamController::class, 'complete'])->name('sod.complete');
