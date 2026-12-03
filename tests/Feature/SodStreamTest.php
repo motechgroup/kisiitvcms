@@ -419,16 +419,18 @@ class SodStreamTest extends TestCase
         $stream = LiveStream::where('title', 'Gusii December Mega Concert 2026')->firstOrFail();
         $this->assertSame('scheduled', $stream->status);
         $this->assertNotNull($stream->thumbnail);
-        $this->assertStringStartsWith('/storage/streams/posters/', $stream->thumbnail);
+        $this->assertStringStartsWith('/uploads/streams/poster_', $stream->thumbnail);
 
-        // 2. Unpaid visitor opens shared SOD link -> sees uploaded poster in page & og:image, countdown, Pay & Reserve button, NO embed URL
+        // 2. Unpaid visitor opens shared SOD link -> sees uploaded poster in page & og:image, Event Starts In countdown, Pay & Reserve button, NO Pay-Per-View or single-device badge, NO embed URL
         auth()->logout();
         $publicPage = $this->get(route('sod.show', $stream->slug));
         $publicPage->assertStatus(200);
         $publicPage->assertSee($stream->posterUrl(), false);
         $publicPage->assertSee('property="og:image" content="'.$stream->posterUrl().'"', false);
+        $publicPage->assertSee('Event Starts In');
         $publicPage->assertSee('Pay &amp; Reserve Pass', false);
-        $publicPage->assertSee('Upcoming Live Stream');
+        $publicPage->assertDontSee('Pay-Per-View');
+        $publicPage->assertDontSee('Single-device protected pass');
         $publicPage->assertDontSee('decConcert1');
         $publicPage->assertDontSee('<iframe', false);
 
@@ -486,6 +488,10 @@ class SodStreamTest extends TestCase
             'authorized' => true,
             'is_live' => true,
         ]);
+
+        if ($stream->thumbnail && str_starts_with($stream->thumbnail, '/uploads/streams/')) {
+            @unlink(public_path(ltrim($stream->thumbnail, '/')));
+        }
     }
 
     public function test_livestream_seeder_does_not_override_admin_twitch_stream_and_admin_can_promote_sod_in_header(): void

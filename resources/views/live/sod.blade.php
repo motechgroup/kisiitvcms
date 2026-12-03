@@ -8,7 +8,10 @@
     $defaultGateway = old('gateway_code', $activeGateways->first()?->code ?? 'paystack');
     $posterUrl = $liveStream->posterUrl();
     $scheduledIso = $liveStream->scheduled_at?->toIso8601String();
-    $scheduledFormatted = $liveStream->scheduled_at?->timezone('Africa/Nairobi')->format('D, M j, Y · g:i A') . ' EAT';
+    $hasCountdown = $liveStream->hasUpcomingCountdown();
+    $scheduledFormatted = $liveStream->scheduled_at
+        ? $liveStream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j, Y · g:i A').' EAT'
+        : null;
 @endphp
 
 <div class="bg-slate-950 text-white border-b-4 border-[#d9252a]"
@@ -72,9 +75,6 @@
                     @endif
                 </span>
                 <span class="text-xs font-black uppercase tracking-widest text-[#d9252a]">Kisii TV Streaming On Demand</span>
-                <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-black uppercase tracking-wider">
-                    Pay-Per-View
-                </span>
             </div>
 
             @if(! $hasAccess)
@@ -193,74 +193,83 @@
                             </script>
                         @endif
                     @else
-                        <!-- Locked / Scheduled SOD Poster Stage (No Embed URL Exposed in DOM) -->
-                        <div class="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-[#0a1c3d] to-slate-950">
+                        <!-- Locked / Scheduled SOD Poster & Modern Countdown Stage (No Embed URL Exposed in DOM) -->
+                        <div class="relative w-full min-h-[460px] sm:min-h-[540px] flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-[#0a1c3d] to-slate-950 py-10 px-5">
                             @if($posterUrl)
-                                <img src="{{ $posterUrl }}" alt="{{ $liveStream->title }}"
-                                    class="absolute inset-0 w-full h-full object-cover opacity-35 blur-[2px] scale-105">
-                                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/65"></div>
+                                <img src="{{ $posterUrl }}" alt="" aria-hidden="true"
+                                    class="absolute inset-0 w-full h-full object-cover opacity-25 blur-md scale-110">
+                                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/70"></div>
                             @endif
 
-                            <div class="relative z-10 max-w-3xl mx-auto px-5 py-8 text-center flex flex-col items-center">
+                            <div class="relative z-10 w-full max-w-3xl mx-auto text-center flex flex-col items-center">
                                 @if($posterUrl)
-                                    <img src="{{ $posterUrl }}" alt="{{ $liveStream->title }} Poster"
-                                        class="w-28 sm:w-36 md:w-44 aspect-[16/10] object-cover rounded-xl border-2 border-white/20 shadow-2xl mb-4">
+                                    <div class="mb-5 p-1.5 rounded-2xl bg-white/10 border border-white/20 shadow-2xl backdrop-blur-sm">
+                                        <img src="{{ $posterUrl }}" alt="{{ $liveStream->title }} Poster"
+                                            class="w-48 sm:w-64 md:w-72 max-h-60 object-cover rounded-xl">
+                                    </div>
                                 @endif
 
-                                @if($isScheduled)
-                                    <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-[10px] sm:text-xs font-black uppercase tracking-widest text-amber-300 mb-3 backdrop-blur-sm">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                        <span>Upcoming Live Stream{{ $liveStream->scheduled_at ? ' · '.$scheduledFormatted : '' }}</span>
-                                    </span>
-                                @else
-                                    <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] sm:text-xs font-black uppercase tracking-widest text-amber-300 mb-3 backdrop-blur-sm">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                        <span>Exclusive Pay-Per-View Live Stream</span>
-                                    </span>
-                                @endif
-
-                                <h1 class="text-xl sm:text-3xl md:text-4xl font-black font-headline text-white leading-tight tracking-tight mb-2.5">
+                                <h1 class="text-2xl sm:text-3xl md:text-4xl font-black font-headline text-white leading-tight tracking-tight mb-2">
                                     {{ $liveStream->title }}
                                 </h1>
 
                                 @if($liveStream->description)
-                                    <p class="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed mb-4 line-clamp-2">
+                                    <p class="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed mb-5 line-clamp-2">
                                         {{ $liveStream->description }}
                                     </p>
                                 @endif
 
-                                <!-- Live Countdown Timer for Scheduled Events -->
-                                @if($isScheduled && $scheduledIso)
-                                    <div class="mb-5">
-                                        <div x-show="!countdownDone" class="grid grid-cols-4 gap-2 sm:gap-3">
-                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
-                                                <span class="block text-lg sm:text-2xl font-black font-mono text-white leading-none" x-text="days">00</span>
-                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Days</span>
+                                <!-- Modern Glassmorphic Live Countdown Clock -->
+                                @if($hasCountdown && $scheduledIso)
+                                    <div class="w-full max-w-md mb-6">
+                                        <div class="flex items-center justify-center gap-2 mb-3">
+                                            <span class="h-px w-8 bg-gradient-to-r from-transparent to-amber-400/60"></span>
+                                            <span class="text-[11px] font-black uppercase tracking-[0.2em] text-amber-300">
+                                                Event Starts In
+                                            </span>
+                                            <span class="h-px w-8 bg-gradient-to-l from-transparent to-amber-400/60"></span>
+                                        </div>
+
+                                        <div x-show="!countdownDone" class="grid grid-cols-4 gap-2.5 sm:gap-3.5">
+                                            <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-3 py-3.5 shadow-xl">
+                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
+                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="days">00</span>
+                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Days</span>
                                             </div>
-                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
-                                                <span class="block text-lg sm:text-2xl font-black font-mono text-white leading-none" x-text="hours">00</span>
-                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Hours</span>
+                                            <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-3 py-3.5 shadow-xl">
+                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
+                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="hours">00</span>
+                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Hours</span>
                                             </div>
-                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
-                                                <span class="block text-lg sm:text-2xl font-black font-mono text-white leading-none" x-text="minutes">00</span>
-                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Mins</span>
+                                            <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-3 py-3.5 shadow-xl">
+                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
+                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="minutes">00</span>
+                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Minutes</span>
                                             </div>
-                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
-                                                <span class="block text-lg sm:text-2xl font-black font-mono text-amber-400 leading-none" x-text="seconds">00</span>
-                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Secs</span>
+                                            <div class="relative overflow-hidden rounded-2xl bg-[#d9252a]/15 backdrop-blur-md border border-[#d9252a]/40 px-3 py-3.5 shadow-xl">
+                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-[#d9252a] to-transparent"></div>
+                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-red-400 leading-none tracking-tight" x-text="seconds">00</span>
+                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-red-200/80 mt-1.5">Seconds</span>
                                             </div>
                                         </div>
-                                        <p x-show="countdownDone" x-cloak class="text-xs font-bold text-amber-300 uppercase tracking-wider">
-                                            Broadcast starting shortly — please wait...
+
+                                        <p x-show="countdownDone" x-cloak class="text-xs font-bold text-amber-300 uppercase tracking-wider py-2">
+                                            Broadcast starting shortly — please stay on this page...
                                         </p>
+
+                                        @if($scheduledFormatted)
+                                            <p class="mt-3 text-[11px] font-semibold text-slate-300">
+                                                Scheduled: <span class="text-white">{{ $scheduledFormatted }}</span>
+                                            </p>
+                                        @endif
                                     </div>
                                 @endif
 
                                 @if($isScheduled && $hasAccess && $activePass)
                                     <!-- Paid Advance Pass Holder Waiting Room -->
-                                    <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-xl px-5 py-3.5 max-w-lg text-center space-y-1 shadow-xl">
+                                    <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-2xl px-6 py-4 max-w-lg text-center space-y-1.5 shadow-xl">
                                         <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
-                                            ✓ Pass Confirmed &amp; Reserved on This Device
+                                            ✓ Pass Confirmed &amp; Reserved
                                         </div>
                                         <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
                                             Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
@@ -298,21 +307,16 @@
                                             <svg class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                         </span>
                                         <span class="text-left">
-                                            <span class="block leading-none">{{ $isScheduled ? 'Pay & Reserve Pass' : 'Play / Stream Now' }}</span>
+                                            <span class="block leading-none">{{ ($isScheduled || $hasCountdown) ? 'Pay & Reserve Pass' : 'Play / Stream Now' }}</span>
                                             <span class="block text-[10px] font-bold text-red-100 mt-1 tracking-normal">
-                                                @if($isScheduled)
-                                                    {{ $price > 0 ? 'Pre-Pay '.$currency.' '.$formattedPrice.' · Valid Through Event Day' : 'Reserve Free Pass' }}
+                                                @if($isScheduled || $hasCountdown)
+                                                    {{ $price > 0 ? 'Pre-Pay '.$currency.' '.$formattedPrice.' · Watch on Event Day' : 'Reserve Free Pass' }}
                                                 @else
                                                     {{ $price > 0 ? 'Unlock Pass for '.$currency.' '.$formattedPrice : 'Unlock Free Stream Pass' }}
                                                 @endif
                                             </span>
                                         </span>
                                     </button>
-
-                                    <p class="mt-4 text-[11px] text-slate-400 flex items-center justify-center space-x-1.5">
-                                        <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                                        <span>Single-device protected pass — {{ $isScheduled ? 'buy now and watch on event day from this browser.' : 'shared links will not play on other devices.' }}</span>
-                                    </p>
                                 @endif
                             </div>
                         </div>

@@ -10,6 +10,7 @@ use App\Models\SiteSetting;
 use App\Models\StreamAccessPass;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -108,11 +109,7 @@ class LiveStreamController extends Controller
                 : ($streamUrl !== '' ? LiveStream::resolveEmbedUrl($platform, $streamUrl, $request->getHost()) : '');
         }
 
-        $thumbnailPath = $validated['thumbnail'] ?? null;
-        if ($request->hasFile('poster')) {
-            $stored = $request->file('poster')->store('streams/posters', 'public');
-            $thumbnailPath = '/storage/'.$stored;
-        }
+        $thumbnailPath = $this->uploadStreamPoster($request, $validated['thumbnail'] ?? null);
 
         $isSod = $request->boolean('is_sod', false);
         $serveOnMainLive = $isSod
@@ -214,8 +211,7 @@ class LiveStreamController extends Controller
 
         $thumbnailPath = $liveStream->thumbnail;
         if ($request->hasFile('poster')) {
-            $stored = $request->file('poster')->store('streams/posters', 'public');
-            $thumbnailPath = '/storage/'.$stored;
+            $thumbnailPath = $this->uploadStreamPoster($request, $liveStream->thumbnail);
         } elseif (array_key_exists('thumbnail', $validated) && filled($validated['thumbnail'])) {
             $thumbnailPath = $validated['thumbnail'];
         }
@@ -299,6 +295,7 @@ class LiveStreamController extends Controller
             'status' => 'live',
             'is_active' => true,
             'is_featured' => (bool) $liveStream->serve_on_main_live,
+            'scheduled_at' => ($liveStream->scheduled_at && $liveStream->scheduled_at->isFuture()) ? now() : $liveStream->scheduled_at,
             'started_at' => $liveStream->started_at ?? now(),
             'ended_at' => null,
         ]);
@@ -583,6 +580,28 @@ class LiveStreamController extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    /**
+     * Store an uploaded stream/event poster directly in public/uploads/streams (cPanel-safe, no symlink needed).
+     */
+    protected function uploadStreamPoster(Request $request, ?string $existing = null): ?string
+    {
+        if (! $request->hasFile('poster')) {
+            return $existing;
+        }
+
+        $destinationPath = public_path('uploads/streams');
+        if (! File::isDirectory($destinationPath)) {
+            File::makeDirectory($destinationPath, 0755, true);
+        }
+
+        $file = $request->file('poster');
+        $extension = $file->getClientOriginalExtension() ?: 'jpg';
+        $fileName = 'poster_'.time().'_'.bin2hex(random_bytes(4)).'.'.$extension;
+        $file->move($destinationPath, $fileName);
+
+        return '/uploads/streams/'.$fileName;
     }
 
     /**

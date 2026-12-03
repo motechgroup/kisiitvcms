@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 
 class LiveStream extends Model
 {
@@ -150,11 +151,31 @@ class LiveStream extends Model
             return $path;
         }
 
+        // Auto-migrate legacy /storage/streams/... paths into cPanel-safe public/uploads/streams/
+        if (str_starts_with($path, '/storage/streams/')) {
+            $relativeStoragePath = ltrim(substr($path, strlen('/storage/')), '/');
+            $sourceFile = storage_path('app/public/'.$relativeStoragePath);
+            $fileName = basename($path);
+            $publicDir = public_path('uploads/streams');
+            $publicFile = $publicDir.'/'.$fileName;
+
+            if (is_file($sourceFile) && ! is_file($publicFile)) {
+                if (! File::isDirectory($publicDir)) {
+                    File::makeDirectory($publicDir, 0755, true);
+                }
+                @copy($sourceFile, $publicFile);
+            }
+
+            if (is_file($publicFile)) {
+                return url('/uploads/streams/'.$fileName);
+            }
+        }
+
         if (str_starts_with($path, '/')) {
             return url($path);
         }
 
-        return asset('storage/'.ltrim($path, '/'));
+        return asset('uploads/streams/'.ltrim($path, '/'));
     }
 
     /**
@@ -163,6 +184,14 @@ class LiveStream extends Model
     public function isScheduledUpcoming(): bool
     {
         return $this->status === 'scheduled';
+    }
+
+    /**
+     * Whether a future event countdown should be displayed.
+     */
+    public function hasUpcomingCountdown(): bool
+    {
+        return $this->scheduled_at !== null && $this->scheduled_at->isFuture();
     }
 
     /**

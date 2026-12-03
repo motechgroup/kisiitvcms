@@ -538,7 +538,7 @@
             </div>
         </nav>
 
-        <!-- Auto-Generated Promoted SOD (Pay-Per-View Live Stream) Banner in Header -->
+        <!-- Auto-Generated Promoted SOD Live Stream Banner in Header -->
         @if($headerPromotedSod && ! request()->is('sod/'.$headerPromotedSod['slug']))
             <div class="bg-gradient-to-r from-[#1c0a14] via-[#3a0d1c] to-[#0a1c3d] text-white border-b border-amber-400/40">
                 <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
@@ -566,7 +566,7 @@
                                 @else
                                     <span class="text-red-400 flex items-center gap-1">
                                         <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span>
-                                        SOD Live Now · Pay-Per-View
+                                        SOD Live Now
                                     </span>
                                 @endif
                             </div>
