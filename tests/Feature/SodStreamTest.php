@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Event;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\Role;
@@ -552,5 +553,77 @@ class SodStreamTest extends TestCase
         $homeAfter = $this->get(route('home'));
         $homeAfter->assertStatus(200);
         $homeAfter->assertDontSee('Nairobi Gospel Night Live PPV');
+    }
+
+    public function test_events_menu_is_shown_by_default_unless_hidden_and_admin_can_toggle_event_or_stream_in_hero(): void
+    {
+        // 1. Events menu item is shown on public homepage by default
+        $homeDefault = $this->get(route('home'));
+        $homeDefault->assertStatus(200);
+        $homeDefault->assertSee('href="'.route('events.index').'"', false);
+
+        // Admin hides Events menu item
+        $this->actingAs($this->superAdmin)->patch(route('admin.categories.toggle-events-menu'));
+        auth()->logout();
+
+        $homeHidden = $this->get(route('home'));
+        $homeHidden->assertStatus(200);
+        $homeHidden->assertDontSee('href="'.route('events.index').'"', false);
+
+        // Admin shows Events menu item again
+        $this->actingAs($this->superAdmin)->patch(route('admin.categories.toggle-events-menu'));
+        auth()->logout();
+        $this->get(route('home'))->assertSee('href="'.route('events.index').'"', false);
+
+        // 2. Admin toggles an Event into the homepage Hero section
+        $event = Event::create([
+            'title' => 'Gusii Cultural Gala 2026',
+            'slug' => 'gusii-cultural-gala-2026',
+            'summary' => 'Celebrate Gusii music and heritage.',
+            'venue' => 'Kisii Stadium',
+            'city' => 'Kisii',
+            'starts_at' => now()->addDays(12),
+            'currency' => 'KES',
+            'is_published' => true,
+        ]);
+
+        $this->actingAs($this->superAdmin)->patch(route('admin.events.toggle-hero', $event));
+        auth()->logout();
+
+        $heroEventHome = $this->get(route('home'));
+        $heroEventHome->assertStatus(200);
+        $heroEventHome->assertSee('Featured Event');
+        $heroEventHome->assertSee('Gusii Cultural Gala 2026');
+        $heroEventHome->assertSee('Get Tickets');
+
+        // 3. Admin toggles a scheduled SOD Stream into the homepage Hero section (replaces Event in Hero)
+        $sodStream = LiveStream::factory()->create([
+            'title' => 'Omogetutu Fest Live Stream',
+            'platform' => 'youtube',
+            'status' => 'scheduled',
+            'scheduled_at' => now()->addDays(3),
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        $this->actingAs($this->superAdmin)->patch(route('admin.streams.toggle-hero', $sodStream));
+        auth()->logout();
+
+        $heroStreamHome = $this->get(route('home'));
+        $heroStreamHome->assertStatus(200);
+        $heroStreamHome->assertSee('Omogetutu Fest Live Stream');
+        $heroStreamHome->assertSee('Event Starts In');
+        $heroStreamHome->assertSee('Pay &amp; Reserve Pass', false);
+
+        // 4. Toggling it off removes it from the homepage hero
+        $this->actingAs($this->superAdmin)->patch(route('admin.streams.toggle-hero', $sodStream));
+        auth()->logout();
+
+        $homeCleared = $this->get(route('home'));
+        $homeCleared->assertStatus(200);
+        $homeCleared->assertDontSee('Omogetutu Fest Live Stream');
     }
 }

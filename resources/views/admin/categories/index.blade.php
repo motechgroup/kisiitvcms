@@ -44,6 +44,14 @@
                 class="px-2.5 py-1 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
                 Unsaved changes
             </span>
+            <form method="POST" action="{{ route('admin.categories.toggle-events-menu') }}" class="inline">
+                @csrf
+                @method('PATCH')
+                <button type="submit"
+                    class="px-3.5 py-2 text-xs font-bold uppercase tracking-wider rounded border transition cursor-pointer {{ $showEventsInMenu ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-red-50 hover:text-red-700 hover:border-red-300' : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-emerald-50 hover:text-emerald-800' }}">
+                    Events Menu: {{ $showEventsInMenu ? 'SHOWN' : 'HIDDEN' }}
+                </button>
+            </form>
             <button type="submit" form="bulk-categories-form"
                 class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider rounded transition flex items-center space-x-1.5 shadow cursor-pointer">
                 <span>✓</span>
@@ -86,6 +94,9 @@
                     @endif
                 </span>
             @endforeach
+            @if($showEventsInMenu)
+                <span class="px-2.5 py-1 rounded bg-emerald-500/25 text-emerald-200 border border-emerald-400/30 font-bold">Events</span>
+            @endif
         </div>
     </div>
 

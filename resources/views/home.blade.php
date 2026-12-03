@@ -9,10 +9,139 @@
     <section class="pb-6 sm:pb-8 border-b-2 border-slate-900">
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8">
 
-            <!-- LEFT & CENTER (8 COLS): MAIN LEAD + 2 SUB-FEATURES -->
+            <!-- LEFT & CENTER (8 COLS): HERO SPOTLIGHT (EVENT/STREAM) OR MAIN LEAD + 2 SUB-FEATURES -->
             <div class="lg:col-span-8 flex flex-col justify-between space-y-4 sm:space-y-6">
 
-                @if($leadStory)
+                @if(! empty($heroSpotlight))
+                    <!-- Admin-Toggled Hero Spotlight: Featured Event or Live/SOD Stream -->
+                    <article class="group bg-gradient-to-br from-slate-950 via-[#0a1c3d] to-slate-950 text-white rounded-2xl border border-slate-800 hover:border-[#d9252a]/70 overflow-hidden transition-all duration-300 shadow-lg">
+                        <div class="grid grid-cols-1 md:grid-cols-12 items-stretch">
+                            <!-- Left: Event Flyer or Stream Poster -->
+                            <a href="{{ $heroSpotlight['url'] }}" class="md:col-span-5 min-w-0 relative block w-full aspect-[16/10] md:aspect-auto md:min-h-[340px] overflow-hidden bg-slate-900">
+                                @php $spotImg = $heroSpotlight['type'] === 'event' ? $heroSpotlight['image_url'] : $heroSpotlight['poster_url']; @endphp
+                                @if($spotImg)
+                                    <img src="{{ $spotImg }}" alt="{{ $heroSpotlight['title'] }}" class="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition duration-500">
+                                @else
+                                    <div class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#0a1c3d] to-[#d9252a]/40">
+                                        <svg class="w-16 h-16 text-white/30 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                    </div>
+                                @endif
+                                <span class="absolute top-3.5 left-3.5 z-10 px-2.5 py-1 rounded text-[10px] font-black uppercase tracking-wider shadow-md flex items-center gap-1.5 {{ $heroSpotlight['type'] === 'event' ? 'bg-emerald-500 text-slate-950' : 'bg-[#d9252a] text-white' }}">
+                                    <span class="w-1.5 h-1.5 rounded-full {{ $heroSpotlight['type'] === 'event' ? 'bg-slate-950' : 'bg-white' }} animate-pulse"></span>
+                                    <span>
+                                        @if($heroSpotlight['type'] === 'event')
+                                            Featured Event
+                                        @elseif($heroSpotlight['has_countdown'] || $heroSpotlight['status'] === 'scheduled')
+                                            Upcoming Live Stream
+                                        @else
+                                            Live Broadcast Now
+                                        @endif
+                                    </span>
+                                </span>
+                            </a>
+
+                            <!-- Right: Details, Countdown (if scheduled stream) & CTA -->
+                            <div class="md:col-span-7 min-w-0 p-5 sm:p-6 lg:p-7 flex flex-col justify-between">
+                                <div>
+                                    @if($heroSpotlight['type'] === 'event')
+                                        <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 mb-2">
+                                            {{ $heroSpotlight['date_label'] }}
+                                        </div>
+                                        <h1 class="text-2xl lg:text-3xl font-black font-headline text-white leading-tight tracking-tight group-hover:text-emerald-300 transition">
+                                            <a href="{{ $heroSpotlight['url'] }}">{{ $heroSpotlight['title'] }}</a>
+                                        </h1>
+                                        <p class="text-xs sm:text-sm text-slate-300 mt-2.5 line-clamp-2 leading-relaxed">
+                                            {{ $heroSpotlight['venue'] }}{{ $heroSpotlight['city'] ? ', '.$heroSpotlight['city'] : '' }}
+                                            @if($heroSpotlight['summary'])
+                                                — {{ $heroSpotlight['summary'] }}
+                                            @endif
+                                        </p>
+                                    @else
+                                        @if($heroSpotlight['scheduled_label'])
+                                            <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mb-2">
+                                                {{ $heroSpotlight['scheduled_label'] }}
+                                            </div>
+                                        @endif
+                                        <h1 class="text-2xl lg:text-3xl font-black font-headline text-white leading-tight tracking-tight group-hover:text-amber-300 transition">
+                                            <a href="{{ $heroSpotlight['url'] }}">{{ $heroSpotlight['title'] }}</a>
+                                        </h1>
+                                        @if($heroSpotlight['description'])
+                                            <p class="text-xs sm:text-sm text-slate-300 mt-2 line-clamp-2 leading-relaxed">
+                                                {{ $heroSpotlight['description'] }}
+                                            </p>
+                                        @endif
+
+                                        @if($heroSpotlight['has_countdown'] && $heroSpotlight['scheduled_iso'])
+                                            <div class="mt-4"
+                                                x-data="{
+                                                    targetIso: @js($heroSpotlight['scheduled_iso']),
+                                                    d: '00', h: '00', m: '00', s: '00',
+                                                    init() {
+                                                        const tick = () => {
+                                                            const diff = new Date(this.targetIso).getTime() - Date.now();
+                                                            if (diff <= 0) { this.d = this.h = this.m = this.s = '00'; return; }
+                                                            this.d = String(Math.floor(diff / 86400000)).padStart(2, '0');
+                                                            this.h = String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0');
+                                                            this.m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+                                                            this.s = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+                                                        };
+                                                        tick();
+                                                        setInterval(tick, 1000);
+                                                    }
+                                                }">
+                                                <div class="text-[10px] font-black uppercase tracking-[0.18em] text-amber-300 mb-2">Event Starts In</div>
+                                                <div class="grid grid-cols-4 gap-2 max-w-xs">
+                                                    <div class="rounded-xl bg-white/10 border border-white/15 py-2 text-center">
+                                                        <span class="block text-lg font-black font-mono tabular-nums leading-none" x-text="d">00</span>
+                                                        <span class="block text-[8px] font-bold uppercase text-slate-400 mt-1">Days</span>
+                                                    </div>
+                                                    <div class="rounded-xl bg-white/10 border border-white/15 py-2 text-center">
+                                                        <span class="block text-lg font-black font-mono tabular-nums leading-none" x-text="h">00</span>
+                                                        <span class="block text-[8px] font-bold uppercase text-slate-400 mt-1">Hours</span>
+                                                    </div>
+                                                    <div class="rounded-xl bg-white/10 border border-white/15 py-2 text-center">
+                                                        <span class="block text-lg font-black font-mono tabular-nums leading-none" x-text="m">00</span>
+                                                        <span class="block text-[8px] font-bold uppercase text-slate-400 mt-1">Mins</span>
+                                                    </div>
+                                                    <div class="rounded-xl bg-[#d9252a]/20 border border-[#d9252a]/40 py-2 text-center">
+                                                        <span class="block text-lg font-black font-mono tabular-nums text-red-400 leading-none" x-text="s">00</span>
+                                                        <span class="block text-[8px] font-bold uppercase text-red-200 mt-1">Secs</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        @endif
+                                    @endif
+                                </div>
+
+                                <div class="pt-5 mt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                                    <div class="text-xs font-bold text-slate-300">
+                                        @if($heroSpotlight['type'] === 'event' && $heroSpotlight['starting_price'] !== null)
+                                            <span class="text-emerald-400 font-black">
+                                                {{ (float) $heroSpotlight['starting_price'] > 0 ? 'From '.$heroSpotlight['currency'].' '.number_format((float) $heroSpotlight['starting_price'], 0) : 'Free Entry' }}
+                                            </span>
+                                        @elseif($heroSpotlight['type'] === 'stream' && $heroSpotlight['is_sod'])
+                                            <span class="text-amber-300 font-black">
+                                                {{ $heroSpotlight['price'] > 0 ? $heroSpotlight['currency'].' '.number_format($heroSpotlight['price'], 0).' Stream Pass' : 'Free Stream Pass' }}
+                                            </span>
+                                        @else
+                                            <span class="text-red-300 font-bold">Kisii TV Live Studio</span>
+                                        @endif
+                                    </div>
+                                    <a href="{{ $heroSpotlight['url'] }}"
+                                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full font-black uppercase tracking-wider text-xs transition shadow-lg {{ $heroSpotlight['type'] === 'event' ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' : 'bg-[#d9252a] hover:bg-red-600 text-white' }}">
+                                        @if($heroSpotlight['type'] === 'event')
+                                            <span>Get Tickets &rarr;</span>
+                                        @elseif($heroSpotlight['is_sod'] && $heroSpotlight['has_countdown'])
+                                            <span>Pay &amp; Reserve Pass &rarr;</span>
+                                        @else
+                                            <span>Watch Live &rarr;</span>
+                                        @endif
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                @elseif($leadStory)
                     <!-- Primary Lead Story: Full-bleed Hero Card on Mobile, Split Editorial on Desktop -->
                     <article class="group bg-white rounded-2xl border border-slate-200/90 hover:border-[#1b52bc]/60 overflow-hidden transition-all duration-300 shadow-sm hover:shadow-md">
                         <div class="grid grid-cols-1 md:grid-cols-12 items-stretch">

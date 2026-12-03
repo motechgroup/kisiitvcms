@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Article;
 use App\Models\Category;
+use App\Models\SiteSetting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -33,12 +34,14 @@ class CategoryController extends Controller
 
         $menuItemCount = Category::where('show_in_menu', true)->where('is_active', true)->count();
         $totalCategories = Category::count();
+        $showEventsInMenu = (bool) SiteSetting::get('show_events_in_menu', true);
 
         return view('admin.categories.index', compact(
             'rootCategories',
             'allCategories',
             'menuItemCount',
-            'totalCategories'
+            'totalCategories',
+            'showEventsInMenu'
         ));
     }
 
@@ -151,6 +154,22 @@ class CategoryController extends Controller
 
         return redirect()->route('admin.categories.index')
             ->with('success', "Saved navigation and category changes ({$updatedCount} categories updated).");
+    }
+
+    /**
+     * Toggle whether the Events link is shown in the public top navigation menu.
+     */
+    public function toggleEventsMenu(): RedirectResponse
+    {
+        $current = (bool) SiteSetting::get('show_events_in_menu', true);
+        $next = ! $current;
+
+        SiteSetting::set('show_events_in_menu', $next, 'boolean', 'navigation', 'Show Events link in public navigation menu');
+
+        $label = $next ? 'shown in' : 'hidden from';
+
+        return redirect()->back()
+            ->with('success', "Events menu item is now {$label} the public navigation bar.");
     }
 
     /**

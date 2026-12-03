@@ -6,8 +6,11 @@ use App\Models\AdPlacement;
 use App\Models\Article;
 use App\Models\BreakingNews;
 use App\Models\Category;
+use App\Models\Event;
 use App\Models\HomepageSection;
 use App\Models\LiveBlog;
+use App\Models\LiveStream;
+use App\Models\SiteSetting;
 use App\Models\Tag;
 use Illuminate\View\View;
 
@@ -144,9 +147,12 @@ class HomeController extends Controller
         $sidebarAd = $adPlacements->get('sidebar-mrec')?->activeAdvertisement();
         $contentAd = $adPlacements->get('content-billboard')?->activeAdvertisement();
 
+        $heroSpotlight = $this->resolveHeroSpotlight();
+
         return view('home', compact(
             'breakingNews',
             'navCategories',
+            'heroSpotlight',
             'leadStory',
             'secondaryFeatured',
             'latestNews',
@@ -158,5 +164,66 @@ class HomeController extends Controller
             'sidebarAd',
             'contentAd'
         ));
+    }
+
+    /**
+     * Resolve optional admin-toggled Event or Live/SOD Stream spotlight for the homepage hero section.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function resolveHeroSpotlight(): ?array
+    {
+        $type = (string) SiteSetting::get('hero_spotlight_type', '');
+        $id = (int) SiteSetting::get('hero_spotlight_id', 0);
+
+        if ($type === '' || $id <= 0) {
+            return null;
+        }
+
+        if ($type === 'event') {
+            $event = Event::with('ticketTypes')->where('is_published', true)->find($id);
+            if (! $event) {
+                return null;
+            }
+
+            return [
+                'type' => 'event',
+                'title' => $event->title,
+                'summary' => $event->summary ?: $event->description,
+                'venue' => $event->venue,
+                'city' => $event->city,
+                'date_label' => $event->starts_at?->timezone('Africa/Nairobi')->format('D, M j, Y · g:i A').' EAT',
+                'image_url' => $event->flyerImageUrl() ?: $event->coverImageUrl(),
+                'starting_price' => $event->startingPrice(),
+                'currency' => $event->currency ?: 'KES',
+                'url' => route('events.show', $event->slug),
+            ];
+        }
+
+        if ($type === 'stream') {
+            $stream = LiveStream::where('is_active', true)->find($id);
+            if (! $stream) {
+                return null;
+            }
+
+            return [
+                'type' => 'stream',
+                'is_sod' => (bool) $stream->is_sod,
+                'title' => $stream->title,
+                'description' => $stream->description,
+                'status' => $stream->status,
+                'has_countdown' => $stream->hasUpcomingCountdown(),
+                'scheduled_iso' => $stream->scheduled_at?->toIso8601String(),
+                'scheduled_label' => $stream->scheduled_at
+                    ? $stream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j, Y · g:i A').' EAT'
+                    : null,
+                'price' => (float) $stream->sod_price,
+                'currency' => $stream->sod_currency ?: 'KES',
+                'poster_url' => $stream->posterUrl(),
+                'url' => $stream->is_sod ? $stream->sodUrl() : route('live.index'),
+            ];
+        }
+
+        return null;
     }
 }

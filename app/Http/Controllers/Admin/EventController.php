@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\EventTicket;
 use App\Models\EventTicketOrder;
+use App\Models\SiteSetting;
 use App\Services\TicketFulfillmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -221,6 +222,24 @@ class EventController extends Controller
         $state = $event->is_featured ? 'featured in hero & header banner' : 'removed from featured spotlight';
 
         return back()->with('success', "Event '{$event->title}' {$state}.");
+    }
+
+    public function toggleHero(Event $event): RedirectResponse
+    {
+        $currentType = (string) SiteSetting::get('hero_spotlight_type', '');
+        $currentId = (int) SiteSetting::get('hero_spotlight_id', 0);
+
+        if ($currentType === 'event' && $currentId === $event->id) {
+            SiteSetting::set('hero_spotlight_type', '', 'string', 'editorial', 'Homepage hero spotlight type');
+            SiteSetting::set('hero_spotlight_id', '', 'string', 'editorial', 'Homepage hero spotlight record ID');
+
+            return back()->with('success', "Removed '{$event->title}' from the homepage hero section.");
+        }
+
+        SiteSetting::set('hero_spotlight_type', 'event', 'string', 'editorial', 'Homepage hero spotlight type');
+        SiteSetting::set('hero_spotlight_id', (string) $event->id, 'string', 'editorial', 'Homepage hero spotlight record ID');
+
+        return back()->with('success', "Event '{$event->title}' is now featured in the homepage hero section.");
     }
 
     public function duplicate(Event $event): RedirectResponse

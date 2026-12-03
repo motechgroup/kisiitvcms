@@ -185,6 +185,7 @@
     $globalDefaultGateway = $globalActiveGateways->first()?->code ?? 'paystack';
     $headerActiveEvent = \App\Models\Event::cachedHeaderEvent();
     $headerPromotedSod = \App\Models\LiveStream::cachedHeaderSodStream();
+    $showEventsInMenu = (bool) \App\Models\SiteSetting::get('show_events_in_menu', true);
 @endphp
 <body class="min-h-full font-sans-body antialiased text-slate-900 bg-white flex flex-col justify-between selection:bg-[#d9252a] selection:text-white" x-data="{ mobileMenuOpen: false, searchOpen: false, globalDonateOpen: false, globalAmount: '500', globalGateway: '{{ $globalDefaultGateway }}' }" @open-donate-modal.window="globalDonateOpen = true; if ($event.detail && $event.detail.amount) globalAmount = $event.detail.amount; if ($event.detail && $event.detail.gateway) globalGateway = $event.detail.gateway;">
 
@@ -486,9 +487,11 @@
                             </div>
                         @endif
 
-                        @if($headerActiveEvent)
+                        @if($showEventsInMenu)
                             <a href="{{ route('events.index') }}" class="px-2.5 lg:px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#d9252a] transition whitespace-nowrap flex items-center gap-1.5 {{ request()->is('events*') ? 'bg-[#d9252a]' : '' }}">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                @if($headerActiveEvent)
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                @endif
                                 <span>Events</span>
                             </a>
                         @endif
@@ -506,10 +509,12 @@
                                 {{ $cat->name }}
                             </a>
                         @endforeach
-                        @if($headerActiveEvent)
+                        @if($showEventsInMenu)
                             <a href="{{ route('events.index') }}"
                                 class="px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 transition flex items-center gap-1 {{ request()->is('events*') ? 'bg-[#d9252a] text-white shadow-xs' : 'bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/40' }}">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                @if($headerActiveEvent)
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                @endif
                                 <span>Events</span>
                             </a>
                         @endif

@@ -14,7 +14,20 @@
                 Create events, monitor ticket revenue &amp; check-ins, filter upcoming/past events, and deliver passes via TextSMS &amp; Email.
             </p>
         </div>
+        @php
+            $eventsMenuShown = (bool) \App\Models\SiteSetting::get('show_events_in_menu', true);
+            $heroSpotlightType = (string) \App\Models\SiteSetting::get('hero_spotlight_type', '');
+            $heroSpotlightId = (int) \App\Models\SiteSetting::get('hero_spotlight_id', 0);
+        @endphp
         <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <form method="POST" action="{{ route('admin.categories.toggle-events-menu') }}" class="inline">
+                @csrf
+                @method('PATCH')
+                <button type="submit"
+                    class="px-3.5 py-2 text-xs font-bold uppercase tracking-wider rounded-lg border transition cursor-pointer {{ $eventsMenuShown ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-red-50 hover:text-red-700' : 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-emerald-50 hover:text-emerald-800' }}">
+                    Events Menu: {{ $eventsMenuShown ? 'SHOWN' : 'HIDDEN' }}
+                </button>
+            </form>
             <a href="{{ route('admin.settings.index', ['tab' => 'sms']) }}"
                 class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold uppercase tracking-wider rounded-lg transition">
                 Test SMS Gateway
@@ -159,6 +172,15 @@
                                         <button type="submit"
                                             class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider cursor-pointer {{ $event->is_featured ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-slate-100 text-slate-400 hover:bg-slate-200' }}">
                                             {{ $event->is_featured ? '★ Featured' : 'Standard' }}
+                                        </button>
+                                    </form>
+                                    @php $isEventInHero = $heroSpotlightType === 'event' && $heroSpotlightId === $event->id; @endphp
+                                    <form method="POST" action="{{ route('admin.events.toggle-hero', $event) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit"
+                                            class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider cursor-pointer {{ $isEventInHero ? 'bg-[#d9252a] text-white hover:bg-red-700' : 'bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-[#1b52bc]' }}">
+                                            {{ $isEventInHero ? '★ In Home Hero' : 'Show in Hero' }}
                                         </button>
                                     </form>
                                 </td>

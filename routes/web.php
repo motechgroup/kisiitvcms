@@ -104,6 +104,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
         Route::put('/categories/bulk-save', [CategoryController::class, 'bulkSave'])->name('categories.bulk-save');
+        Route::patch('/categories/toggle-events-menu', [CategoryController::class, 'toggleEventsMenu'])->name('categories.toggle-events-menu');
         Route::put('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
         Route::patch('/categories/{category}/toggle-menu', [CategoryController::class, 'toggleMenu'])->name('categories.toggle-menu');
         Route::patch('/categories/{category}/toggle-active', [CategoryController::class, 'toggleActive'])->name('categories.toggle-active');
@@ -145,6 +146,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/streams/{liveStream}', [AdminLiveStreamController::class, 'update'])->name('streams.update');
         Route::patch('/streams/{liveStream}/go-live', [AdminLiveStreamController::class, 'goLiveNow'])->name('streams.go-live');
         Route::patch('/streams/{liveStream}/toggle-header-promo', [AdminLiveStreamController::class, 'toggleHeaderPromo'])->name('streams.toggle-header-promo');
+        Route::patch('/streams/{liveStream}/toggle-hero', [AdminLiveStreamController::class, 'toggleHero'])->name('streams.toggle-hero');
         Route::patch('/streams/{liveStream}/activate-public', [AdminLiveStreamController::class, 'activatePublic'])->name('streams.activate-public');
         Route::patch('/streams/{liveStream}/toggle-status', [AdminLiveStreamController::class, 'toggleStatus'])->name('streams.toggle-status');
         Route::patch('/streams/{liveStream}/toggle-donations', [AdminLiveStreamController::class, 'toggleDonations'])->name('streams.toggle-donations');
@@ -166,6 +168,7 @@ Route::middleware('auth')->group(function () {
         // Events & Digital Ticketing Management
         Route::patch('/events/{event}/toggle-published', [AdminEventController::class, 'togglePublished'])->name('events.toggle-published');
         Route::patch('/events/{event}/toggle-featured', [AdminEventController::class, 'toggleFeatured'])->name('events.toggle-featured');
+        Route::patch('/events/{event}/toggle-hero', [AdminEventController::class, 'toggleHero'])->name('events.toggle-hero');
         Route::post('/events/{event}/duplicate', [AdminEventController::class, 'duplicate'])->name('events.duplicate');
         Route::get('/events/{event}/tickets', [AdminEventController::class, 'tickets'])->name('events.tickets');
         Route::patch('/events/tickets/{ticket}/check-in', [AdminEventController::class, 'checkInTicket'])->name('events.tickets.check-in');

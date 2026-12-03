@@ -136,6 +136,8 @@
                     @forelse($streams as $stream)
                         @php
                             $isPublicStream = $stream->is_active && $stream->status === 'live';
+                            $isStreamInHero = (string) \App\Models\SiteSetting::get('hero_spotlight_type', '') === 'stream'
+                                && (int) \App\Models\SiteSetting::get('hero_spotlight_id', 0) === $stream->id;
                         @endphp
                         <tr class="{{ $isPublicStream ? 'bg-red-50/40' : 'hover:bg-slate-50' }} transition">
                             <td class="py-3.5 px-4">
@@ -258,23 +260,41 @@
                                                 {{ $stream->promote_in_header ? '★ In Header Banner' : 'Promote in Header' }}
                                             </button>
                                         </form>
+                                        <form method="POST" action="{{ route('admin.streams.toggle-hero', $stream) }}" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                class="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider transition cursor-pointer {{ $isStreamInHero ? 'bg-[#1b52bc] text-white hover:bg-blue-800' : 'bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-[#1b52bc]' }}">
+                                                {{ $isStreamInHero ? '★ In Home Hero' : 'Show in Hero' }}
+                                            </button>
+                                        </form>
                                     </div>
                                 @else
-                                    <form method="POST" action="{{ route('admin.streams.toggle-donations', $stream) }}" class="inline">
-                                        @csrf
-                                        @method('PATCH')
-                                        @if($stream->donations_enabled)
-                                            <button type="submit" title="Click to disable donations for this stream"
-                                                class="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase hover:bg-red-100 hover:text-red-800 transition cursor-pointer">
-                                                <span>✓ Donate Active</span>
+                                    <div class="flex flex-col items-center gap-1.5">
+                                        <form method="POST" action="{{ route('admin.streams.toggle-donations', $stream) }}" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            @if($stream->donations_enabled)
+                                                <button type="submit" title="Click to disable donations for this stream"
+                                                    class="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase hover:bg-red-100 hover:text-red-800 transition cursor-pointer">
+                                                    <span>✓ Donate Active</span>
+                                                </button>
+                                            @else
+                                                <button type="submit" title="Click to enable donations for this stream"
+                                                    class="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-slate-100 text-slate-500 text-[10px] font-black uppercase hover:bg-emerald-100 hover:text-emerald-800 transition cursor-pointer">
+                                                    <span>Donate Disabled</span>
+                                                </button>
+                                            @endif
+                                        </form>
+                                        <form method="POST" action="{{ route('admin.streams.toggle-hero', $stream) }}" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                class="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider transition cursor-pointer {{ $isStreamInHero ? 'bg-[#1b52bc] text-white hover:bg-blue-800' : 'bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-[#1b52bc]' }}">
+                                                {{ $isStreamInHero ? '★ In Home Hero' : 'Show in Hero' }}
                                             </button>
-                                        @else
-                                            <button type="submit" title="Click to enable donations for this stream"
-                                                class="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-slate-100 text-slate-500 text-[10px] font-black uppercase hover:bg-emerald-100 hover:text-emerald-800 transition cursor-pointer">
-                                                <span>Donate Disabled</span>
-                                            </button>
-                                        @endif
-                                    </form>
+                                        </form>
+                                    </div>
                                 @endif
                             </td>
 

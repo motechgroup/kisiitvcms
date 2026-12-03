@@ -336,6 +336,29 @@ class LiveStreamController extends Controller
     }
 
     /**
+     * Toggle featuring this live/SOD stream in the homepage hero spotlight.
+     */
+    public function toggleHero(LiveStream $liveStream): RedirectResponse
+    {
+        $currentType = (string) SiteSetting::get('hero_spotlight_type', '');
+        $currentId = (int) SiteSetting::get('hero_spotlight_id', 0);
+
+        if ($currentType === 'stream' && $currentId === $liveStream->id) {
+            SiteSetting::set('hero_spotlight_type', '', 'string', 'editorial', 'Homepage hero spotlight type');
+            SiteSetting::set('hero_spotlight_id', '', 'string', 'editorial', 'Homepage hero spotlight record ID');
+
+            return redirect()->back()
+                ->with('success', "Removed '{$liveStream->title}' from the homepage hero section.");
+        }
+
+        SiteSetting::set('hero_spotlight_type', 'stream', 'string', 'editorial', 'Homepage hero spotlight type');
+        SiteSetting::set('hero_spotlight_id', (string) $liveStream->id, 'string', 'editorial', 'Homepage hero spotlight record ID');
+
+        return redirect()->back()
+            ->with('success', "Stream '{$liveStream->title}' is now featured in the homepage hero section.");
+    }
+
+    /**
      * Toggle whether this stream is the single active broadcast served to the public.
      */
     public function toggleStatus(LiveStream $liveStream): RedirectResponse
