@@ -4,7 +4,51 @@
 @section('page_title', 'Live Stream Broadcast Studio (YouTube, Twitch & Facebook)')
 
 @section('content')
-<div class="space-y-8" x-data="{ createModalOpen: false, editModalOpen: false, createPlatform: 'youtube', createStatus: 'live', createIsSod: false, activeStream: null }">
+<div class="space-y-8" x-data="{
+    createModalOpen: false,
+    editModalOpen: false,
+    createPlatform: 'youtube',
+    createStatus: 'live',
+    createIsSod: false,
+    createDate: '',
+    createHour: '6',
+    createMinute: '00',
+    createPeriod: 'PM',
+    editDate: '',
+    editHour: '6',
+    editMinute: '00',
+    editPeriod: 'PM',
+    activeStream: null,
+    to24h(dateStr, hour12, minute, period) {
+        if (!dateStr) return '';
+        let h = parseInt(hour12, 10) || 12;
+        if (period === 'PM' && h < 12) h += 12;
+        if (period === 'AM' && h === 12) h = 0;
+        const hh = String(h).padStart(2, '0');
+        const mm = String(minute || '00').padStart(2, '0');
+        return `${dateStr} ${hh}:${mm}:00`;
+    },
+    openEditStream(stream, localScheduled) {
+        this.activeStream = stream;
+        if (localScheduled) {
+            const parts = localScheduled.split(' ');
+            this.editDate = parts[0] || '';
+            const t = (parts[1] || '18:00').split(':');
+            let h24 = parseInt(t[0], 10) || 0;
+            this.editPeriod = h24 >= 12 ? 'PM' : 'AM';
+            let h12 = h24 % 12;
+            if (h12 === 0) h12 = 12;
+            this.editHour = String(h12);
+            this.editMinute = String(t[1] || '00').padStart(2, '0');
+        } else {
+            this.editDate = '';
+            this.editHour = '6';
+            this.editMinute = '00';
+            this.editPeriod = 'PM';
+        }
+        this.editModalOpen = true;
+    }
+}">
 
     <!-- Header & Action Bar -->
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 border border-slate-200 shadow-sm">
@@ -161,7 +205,7 @@
                                 @if($stream->status === 'scheduled' && $stream->is_active)
                                     <div class="inline-flex flex-col items-center gap-1">
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-black uppercase">
-                                            Scheduled{{ $stream->scheduled_at ? ' · '.$stream->scheduled_at->format('M j, H:i') : '' }}
+                                            Scheduled{{ $stream->scheduled_at ? ' · '.$stream->scheduled_at->timezone('Africa/Nairobi')->format('M j, g:i A') : '' }}
                                         </span>
                                         <form method="POST" action="{{ route('admin.streams.go-live', $stream) }}" class="inline">
                                             @csrf
@@ -256,7 +300,7 @@
                                     Preview
                                 </a>
                                 <button type="button"
-                                    @click="activeStream = {{ Js::from($stream) }}; editModalOpen = true"
+                                    @click="openEditStream({{ Js::from($stream) }}, {{ Js::from($stream->scheduled_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i')) }})"
                                     class="text-blue-600 hover:underline font-semibold cursor-pointer">
                                     Edit
                                 </button>
@@ -308,10 +352,31 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Date &amp; Time <span x-show="createStatus === 'scheduled'">*</span></label>
-                        <input type="datetime-local" name="scheduled_at" :required="createStatus === 'scheduled'"
+                        <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Date <span x-show="createStatus === 'scheduled'">*</span></label>
+                        <input type="date" x-model="createDate" :required="createStatus === 'scheduled'"
                             class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
                     </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Time (12-Hour Clock · AM/PM)</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <select x-model="createHour" class="border border-slate-300 rounded px-2.5 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            @for($h = 1; $h <= 12; $h++)
+                                <option value="{{ $h }}">{{ $h }}</option>
+                            @endfor
+                        </select>
+                        <select x-model="createMinute" class="border border-slate-300 rounded px-2.5 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            @foreach(['00','05','10','15','20','25','30','35','40','45','50','55'] as $m)
+                                <option value="{{ $m }}">:{{ $m }}</option>
+                            @endforeach
+                        </select>
+                        <select x-model="createPeriod" class="border border-slate-300 rounded px-2.5 py-2 bg-white font-bold focus:outline-none focus:border-[#1b52bc]">
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                    </div>
+                    <input type="hidden" name="scheduled_at" :value="to24h(createDate, createHour, createMinute, createPeriod)">
                 </div>
 
                 <div>
@@ -450,11 +515,31 @@
                             </select>
                         </div>
                         <div>
-                            <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Date &amp; Time</label>
-                            <input type="datetime-local" name="scheduled_at"
-                                :value="activeStream.scheduled_at ? activeStream.scheduled_at.slice(0, 16) : ''"
+                            <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Date</label>
+                            <input type="date" x-model="editDate"
                                 class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
                         </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Time (12-Hour Clock · AM/PM)</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <select x-model="editHour" class="border border-slate-300 rounded px-2.5 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                                @for($h = 1; $h <= 12; $h++)
+                                    <option value="{{ $h }}">{{ $h }}</option>
+                                @endfor
+                            </select>
+                            <select x-model="editMinute" class="border border-slate-300 rounded px-2.5 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                                @foreach(['00','05','10','15','20','25','30','35','40','45','50','55'] as $m)
+                                    <option value="{{ $m }}">:{{ $m }}</option>
+                                @endforeach
+                            </select>
+                            <select x-model="editPeriod" class="border border-slate-300 rounded px-2.5 py-2 bg-white font-bold focus:outline-none focus:border-[#1b52bc]">
+                                <option value="AM">AM</option>
+                                <option value="PM">PM</option>
+                            </select>
+                        </div>
+                        <input type="hidden" name="scheduled_at" :value="to24h(editDate, editHour, editMinute, editPeriod)">
                     </div>
 
                     <div>

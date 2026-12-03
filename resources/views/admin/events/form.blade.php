@@ -74,18 +74,83 @@
                     class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
             </div>
 
-            <div>
-                <label class="block font-bold uppercase text-slate-700 mb-1">Starts At *</label>
-                <input type="datetime-local" name="starts_at"
-                    value="{{ old('starts_at', $event->starts_at?->format('Y-m-d\TH:i')) }}" required
-                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+            @php
+                $startsAtInitial = old('starts_at') ? \Illuminate\Support\Carbon::parse(old('starts_at')) : $event->starts_at;
+                $endsAtInitial = old('ends_at') ? \Illuminate\Support\Carbon::parse(old('ends_at')) : $event->ends_at;
+            @endphp
+
+            <div x-data="{
+                d: '{{ $startsAtInitial?->format('Y-m-d') ?? '' }}',
+                h: '{{ $startsAtInitial?->format('g') ?? '6' }}',
+                m: '{{ $startsAtInitial ? str_pad((string) (floor(((int) $startsAtInitial->format('i')) / 5) * 5), 2, '0', STR_PAD_LEFT) : '00' }}',
+                p: '{{ $startsAtInitial?->format('A') ?? 'PM' }}',
+                val() {
+                    if (!this.d) return '';
+                    let hr = parseInt(this.h, 10) || 12;
+                    if (this.p === 'PM' && hr < 12) hr += 12;
+                    if (this.p === 'AM' && hr === 12) hr = 0;
+                    return `${this.d} ${String(hr).padStart(2, '0')}:${this.m}:00`;
+                }
+            }">
+                <label class="block font-bold uppercase text-slate-700 mb-1">Starts At (12-Hour Clock · AM/PM) *</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input type="date" x-model="d" required
+                        class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <select x-model="h" class="border border-slate-300 rounded-lg px-2 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            @for($h = 1; $h <= 12; $h++)
+                                <option value="{{ $h }}">{{ $h }}</option>
+                            @endfor
+                        </select>
+                        <select x-model="m" class="border border-slate-300 rounded-lg px-2 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            @foreach(['00','05','10','15','20','25','30','35','40','45','50','55'] as $m)
+                                <option value="{{ $m }}">:{{ $m }}</option>
+                            @endforeach
+                        </select>
+                        <select x-model="p" class="border border-slate-300 rounded-lg px-2 py-2 bg-white font-bold focus:outline-none focus:border-[#1b52bc]">
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                    </div>
+                </div>
+                <input type="hidden" name="starts_at" :value="val()">
             </div>
 
-            <div>
-                <label class="block font-bold uppercase text-slate-700 mb-1">Ends At (Optional)</label>
-                <input type="datetime-local" name="ends_at"
-                    value="{{ old('ends_at', $event->ends_at?->format('Y-m-d\TH:i')) }}"
-                    class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+            <div x-data="{
+                d: '{{ $endsAtInitial?->format('Y-m-d') ?? '' }}',
+                h: '{{ $endsAtInitial?->format('g') ?? '10' }}',
+                m: '{{ $endsAtInitial ? str_pad((string) (floor(((int) $endsAtInitial->format('i')) / 5) * 5), 2, '0', STR_PAD_LEFT) : '00' }}',
+                p: '{{ $endsAtInitial?->format('A') ?? 'PM' }}',
+                val() {
+                    if (!this.d) return '';
+                    let hr = parseInt(this.h, 10) || 12;
+                    if (this.p === 'PM' && hr < 12) hr += 12;
+                    if (this.p === 'AM' && hr === 12) hr = 0;
+                    return `${this.d} ${String(hr).padStart(2, '0')}:${this.m}:00`;
+                }
+            }">
+                <label class="block font-bold uppercase text-slate-700 mb-1">Ends At (Optional · 12-Hour AM/PM)</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input type="date" x-model="d"
+                        class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <select x-model="h" class="border border-slate-300 rounded-lg px-2 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            @for($h = 1; $h <= 12; $h++)
+                                <option value="{{ $h }}">{{ $h }}</option>
+                            @endfor
+                        </select>
+                        <select x-model="m" class="border border-slate-300 rounded-lg px-2 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            @foreach(['00','05','10','15','20','25','30','35','40','45','50','55'] as $m)
+                                <option value="{{ $m }}">:{{ $m }}</option>
+                            @endforeach
+                        </select>
+                        <select x-model="p" class="border border-slate-300 rounded-lg px-2 py-2 bg-white font-bold focus:outline-none focus:border-[#1b52bc]">
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                        </select>
+                    </div>
+                </div>
+                <input type="hidden" name="ends_at" :value="val()">
             </div>
 
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
