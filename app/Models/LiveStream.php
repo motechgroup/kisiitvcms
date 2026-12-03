@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 class LiveStream extends Model
 {
@@ -28,6 +29,7 @@ class LiveStream extends Model
         'sod_price',
         'sod_currency',
         'serve_on_main_live',
+        'promote_in_header',
         'donations_enabled',
         'donation_goal',
         'donation_call_to_action',
@@ -46,6 +48,7 @@ class LiveStream extends Model
             'is_sod' => 'boolean',
             'sod_price' => 'decimal:2',
             'serve_on_main_live' => 'boolean',
+            'promote_in_header' => 'boolean',
             'donations_enabled' => 'boolean',
             'donation_goal' => 'decimal:2',
             'viewer_count' => 'integer',
@@ -53,6 +56,49 @@ class LiveStream extends Model
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('header_promoted_sod_stream_v1'));
+        static::deleted(fn () => Cache::forget('header_promoted_sod_stream_v1'));
+    }
+
+    /**
+     * Cached plain-array payload for the SOD stream promoted in the public site header.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function cachedHeaderSodStream(): ?array
+    {
+        return Cache::remember('header_promoted_sod_stream_v1', 300, function (): ?array {
+            $stream = self::query()
+                ->where('is_sod', true)
+                ->where('is_active', true)
+                ->where('promote_in_header', true)
+                ->whereIn('status', ['live', 'scheduled'])
+                ->latest('id')
+                ->first();
+
+            if (! $stream) {
+                return null;
+            }
+
+            return [
+                'id' => $stream->id,
+                'title' => $stream->title,
+                'slug' => $stream->slug,
+                'description' => $stream->description,
+                'status' => $stream->status,
+                'is_scheduled' => $stream->isScheduledUpcoming(),
+                'scheduled_short' => $stream->scheduled_at
+                    ? $stream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j · g:i A').' EAT'
+                    : null,
+                'sod_price' => (float) $stream->sod_price,
+                'sod_currency' => $stream->sod_currency ?: 'KES',
+                'poster_url' => $stream->posterUrl(),
+            ];
+        });
     }
 
     public function getRouteKeyName(): string

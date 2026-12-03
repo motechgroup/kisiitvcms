@@ -12,6 +12,11 @@ class LiveStreamSeeder extends Seeder
      */
     public function run(): void
     {
+        // Never overwrite or re-activate default streams once admin has configured any live stream
+        if (LiveStream::exists()) {
+            return;
+        }
+
         LiveStream::updateOrCreate(
             ['slug' => 'kisii-tv-24-7-live-broadcast'],
             [

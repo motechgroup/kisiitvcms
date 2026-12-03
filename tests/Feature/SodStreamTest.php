@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\StreamAccessPass;
 use App\Models\User;
 use Database\Seeders\CategorySeeder;
+use Database\Seeders\LiveStreamSeeder;
 use Database\Seeders\PaymentGatewaySeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\SiteSettingSeeder;
@@ -485,5 +486,65 @@ class SodStreamTest extends TestCase
             'authorized' => true,
             'is_live' => true,
         ]);
+    }
+
+    public function test_livestream_seeder_does_not_override_admin_twitch_stream_and_admin_can_promote_sod_in_header(): void
+    {
+        $twitchStream = LiveStream::factory()->create([
+            'title' => 'Kisii TV Official Twitch Broadcast',
+            'platform' => 'twitch',
+            'embed_url' => '<iframe src="https://player.twitch.tv/?channel=kisiitv_official&parent=kisiitv.co.ke"></iframe>',
+            'status' => 'live',
+            'is_active' => true,
+            'is_featured' => true,
+            'serve_on_main_live' => true,
+            'is_sod' => false,
+        ]);
+
+        // Re-running LiveStreamSeeder (as migrate.php does) must NOT create or activate the default YouTube stream
+        $this->seed(LiveStreamSeeder::class);
+
+        $this->assertDatabaseMissing('live_streams', ['slug' => 'kisii-tv-24-7-live-broadcast']);
+        $this->assertTrue($twitchStream->fresh()->is_active);
+
+        // Admin creates an SOD stream and toggles Promote in Header
+        $sodStream = LiveStream::factory()->create([
+            'title' => 'Nairobi Gospel Night Live PPV',
+            'platform' => 'youtube',
+            'status' => 'scheduled',
+            'scheduled_at' => now()->addDays(5),
+            'thumbnail' => '/storage/streams/posters/gospel-night.jpg',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 350,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+            'promote_in_header' => false,
+        ]);
+
+        $toggleOn = $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.toggle-header-promo', $sodStream));
+        $toggleOn->assertRedirect(route('admin.streams.index'));
+        $this->assertTrue($sodStream->fresh()->promote_in_header);
+
+        // Public homepage header displays the promoted SOD banner with poster, title, price, and Reserve Pass button
+        auth()->logout();
+        $home = $this->get(route('home'));
+        $home->assertStatus(200);
+        $home->assertSee('Nairobi Gospel Night Live PPV');
+        $home->assertSee('Upcoming SOD Live Stream');
+        $home->assertSee('KES 350');
+        $home->assertSee('Reserve Pass');
+        $home->assertSee(route('sod.show', $sodStream->slug));
+
+        // Toggling header promotion OFF removes it from the public header
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.toggle-header-promo', $sodStream));
+        $this->assertFalse($sodStream->fresh()->promote_in_header);
+
+        auth()->logout();
+        $homeAfter = $this->get(route('home'));
+        $homeAfter->assertStatus(200);
+        $homeAfter->assertDontSee('Nairobi Gospel Night Live PPV');
     }
 }

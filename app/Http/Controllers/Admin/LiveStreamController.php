@@ -75,6 +75,7 @@ class LiveStreamController extends Controller
             'sod_price' => ['nullable', 'numeric', 'min:0'],
             'sod_currency' => ['nullable', 'string', 'max:10'],
             'serve_on_main_live' => ['nullable', 'boolean'],
+            'promote_in_header' => ['nullable', 'boolean'],
             'donations_enabled' => ['nullable', 'boolean'],
             'donation_goal' => ['nullable', 'numeric', 'min:0'],
             'donation_call_to_action' => ['nullable', 'string', 'max:255'],
@@ -117,6 +118,11 @@ class LiveStreamController extends Controller
         $serveOnMainLive = $isSod
             ? $request->boolean('serve_on_main_live', false)
             : true;
+        $promoteInHeader = $isSod && $request->boolean('promote_in_header', false);
+
+        if ($promoteInHeader) {
+            LiveStream::where('promote_in_header', true)->update(['promote_in_header' => false]);
+        }
 
         $serveToPublic = $request->has('is_active')
             ? $request->boolean('is_active')
@@ -147,6 +153,7 @@ class LiveStreamController extends Controller
             'sod_price' => $isSod ? (float) ($validated['sod_price'] ?? 0) : 0,
             'sod_currency' => strtoupper((string) ($validated['sod_currency'] ?? 'KES')),
             'serve_on_main_live' => $serveOnMainLive,
+            'promote_in_header' => $promoteInHeader,
             'donations_enabled' => $isSod ? false : $request->boolean('donations_enabled', true),
             'donation_goal' => $validated['donation_goal'] ?? null,
             'donation_call_to_action' => $validated['donation_call_to_action'] ?? 'Support Kisii TV Live Coverage',
@@ -183,6 +190,7 @@ class LiveStreamController extends Controller
             'sod_price' => ['nullable', 'numeric', 'min:0'],
             'sod_currency' => ['nullable', 'string', 'max:10'],
             'serve_on_main_live' => ['nullable', 'boolean'],
+            'promote_in_header' => ['nullable', 'boolean'],
             'donations_enabled' => ['nullable', 'boolean'],
             'donation_goal' => ['nullable', 'numeric', 'min:0'],
             'donation_call_to_action' => ['nullable', 'string', 'max:255'],
@@ -216,6 +224,13 @@ class LiveStreamController extends Controller
         $serveOnMainLive = $isSod
             ? $request->boolean('serve_on_main_live', false)
             : true;
+        $promoteInHeader = $isSod && $request->boolean('promote_in_header', false);
+
+        if ($promoteInHeader) {
+            LiveStream::where('id', '!=', $liveStream->id)
+                ->where('promote_in_header', true)
+                ->update(['promote_in_header' => false]);
+        }
 
         $serveToPublic = $request->boolean('is_active', false);
         $status = $validated['status'] ?? ($serveToPublic ? 'live' : 'ended');
@@ -253,6 +268,7 @@ class LiveStreamController extends Controller
             'sod_price' => $isSod ? (float) ($validated['sod_price'] ?? 0) : 0,
             'sod_currency' => strtoupper((string) ($validated['sod_currency'] ?? 'KES')),
             'serve_on_main_live' => $serveOnMainLive,
+            'promote_in_header' => $promoteInHeader,
             'donations_enabled' => $isSod ? false : $request->boolean('donations_enabled', false),
             'donation_goal' => $validated['donation_goal'] ?? null,
             'donation_call_to_action' => $validated['donation_call_to_action'] ?? $liveStream->donation_call_to_action,
@@ -289,6 +305,33 @@ class LiveStreamController extends Controller
 
         return redirect()->route('admin.streams.index')
             ->with('success', "Stream '{$liveStream->title}' is now LIVE! Paid subscribers can watch immediately.");
+    }
+
+    /**
+     * Toggle promoting an SOD stream in the public site header banner.
+     */
+    public function toggleHeaderPromo(LiveStream $liveStream): RedirectResponse
+    {
+        if (! $liveStream->is_sod) {
+            return redirect()->route('admin.streams.index')
+                ->with('error', 'Only SOD (Streaming On Demand) streams can be promoted in the header banner.');
+        }
+
+        $nextState = ! $liveStream->promote_in_header;
+
+        if ($nextState) {
+            LiveStream::where('id', '!=', $liveStream->id)
+                ->where('promote_in_header', true)
+                ->update(['promote_in_header' => false]);
+        }
+
+        $liveStream->update(['promote_in_header' => $nextState]);
+
+        $message = $nextState
+            ? "SOD stream '{$liveStream->title}' is now promoted in the public site header."
+            : "Header promotion disabled for '{$liveStream->title}'.";
+
+        return redirect()->route('admin.streams.index')->with('success', $message);
     }
 
     /**

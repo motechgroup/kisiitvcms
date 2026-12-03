@@ -201,10 +201,20 @@
 
                             <td class="py-3.5 px-4 text-center">
                                 @if($stream->is_sod)
-                                    <a href="{{ route('admin.streams.sod', $stream) }}"
-                                        class="inline-flex items-center px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-black uppercase transition">
-                                        Paywall ({{ $stream->paid_access_passes_count ?? 0 }} paid)
-                                    </a>
+                                    <div class="flex flex-col items-center gap-1.5">
+                                        <a href="{{ route('admin.streams.sod', $stream) }}"
+                                            class="inline-flex items-center px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-black uppercase transition">
+                                            Paywall ({{ $stream->paid_access_passes_count ?? 0 }} paid)
+                                        </a>
+                                        <form method="POST" action="{{ route('admin.streams.toggle-header-promo', $stream) }}" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                class="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider transition cursor-pointer {{ $stream->promote_in_header ? 'bg-[#d9252a] text-white hover:bg-red-700' : 'bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-900' }}">
+                                                {{ $stream->promote_in_header ? '★ In Header Banner' : 'Promote in Header' }}
+                                            </button>
+                                        </form>
+                                    </div>
                                 @else
                                     <form method="POST" action="{{ route('admin.streams.toggle-donations', $stream) }}" class="inline">
                                         @csrf
@@ -372,6 +382,12 @@
                                 <span class="font-bold text-slate-800">Also serve on main <code>/live</code> page (leave unchecked for direct link only)</span>
                             </label>
                         </div>
+                        <div class="sm:col-span-2">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" name="promote_in_header" value="1" class="rounded text-[#d9252a]">
+                                <span class="font-bold text-amber-950">Promote this SOD stream in the public site header banner (like upcoming events)</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
 
@@ -499,6 +515,12 @@
                                 <label class="flex items-center gap-2 cursor-pointer">
                                     <input type="checkbox" name="serve_on_main_live" value="1" :checked="activeStream.serve_on_main_live" class="rounded text-[#1b52bc]">
                                     <span class="font-bold text-slate-800">Serve on main <code>/live</code> page</span>
+                                </label>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="flex items-center gap-2 cursor-pointer">
+                                    <input type="checkbox" name="promote_in_header" value="1" :checked="activeStream.promote_in_header" class="rounded text-[#d9252a]">
+                                    <span class="font-bold text-amber-950">Promote this SOD stream in the public site header banner</span>
                                 </label>
                             </div>
                         </div>

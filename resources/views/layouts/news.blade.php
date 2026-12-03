@@ -184,6 +184,7 @@
     $globalActiveGateways = \App\Models\PaymentGateway::cachedActivePublic();
     $globalDefaultGateway = $globalActiveGateways->first()?->code ?? 'paystack';
     $headerActiveEvent = \App\Models\Event::cachedHeaderEvent();
+    $headerPromotedSod = \App\Models\LiveStream::cachedHeaderSodStream();
 @endphp
 <body class="min-h-full font-sans-body antialiased text-slate-900 bg-white flex flex-col justify-between selection:bg-[#d9252a] selection:text-white" x-data="{ mobileMenuOpen: false, searchOpen: false, globalDonateOpen: false, globalAmount: '500', globalGateway: '{{ $globalDefaultGateway }}' }" @open-donate-modal.window="globalDonateOpen = true; if ($event.detail && $event.detail.amount) globalAmount = $event.detail.amount; if ($event.detail && $event.detail.gateway) globalGateway = $event.detail.gateway;">
 
@@ -536,6 +537,60 @@
                 </div>
             </div>
         </nav>
+
+        <!-- Auto-Generated Promoted SOD (Pay-Per-View Live Stream) Banner in Header -->
+        @if($headerPromotedSod && ! request()->is('sod/'.$headerPromotedSod['slug']))
+            <div class="bg-gradient-to-r from-[#1c0a14] via-[#3a0d1c] to-[#0a1c3d] text-white border-b border-amber-400/40">
+                <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
+                    <a href="{{ route('sod.show', $headerPromotedSod['slug']) }}" class="flex items-center gap-3 min-w-0 group flex-1">
+                        @if($headerPromotedSod['poster_url'])
+                            <img src="{{ $headerPromotedSod['poster_url'] }}"
+                                alt="{{ $headerPromotedSod['title'] }}"
+                                class="w-11 h-11 sm:w-12 sm:h-12 rounded-lg object-cover border border-amber-400/40 shrink-0 shadow-sm">
+                        @else
+                            <div class="w-11 h-11 sm:w-12 sm:h-12 rounded-lg bg-[#d9252a]/20 border border-[#d9252a]/50 flex items-center justify-center shrink-0">
+                                <svg class="w-5 h-5 text-amber-300 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            </div>
+                        @endif
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-black uppercase tracking-wider">
+                                @if($headerPromotedSod['is_scheduled'])
+                                    <span class="text-amber-300 flex items-center gap-1">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                                        Upcoming SOD Live Stream
+                                    </span>
+                                    @if($headerPromotedSod['scheduled_short'])
+                                        <span class="text-slate-400">&bull;</span>
+                                        <span class="text-rose-200">{{ $headerPromotedSod['scheduled_short'] }}</span>
+                                    @endif
+                                @else
+                                    <span class="text-red-400 flex items-center gap-1">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping"></span>
+                                        SOD Live Now · Pay-Per-View
+                                    </span>
+                                @endif
+                            </div>
+                            <div class="text-xs sm:text-sm font-black font-headline text-white group-hover:text-amber-300 transition truncate mt-0.5">
+                                {{ $headerPromotedSod['title'] }}
+                            </div>
+                            <div class="text-[10px] sm:text-[11px] text-slate-300 truncate">
+                                Streaming On Demand
+                                &bull;
+                                <span class="text-amber-300 font-bold">
+                                    {{ $headerPromotedSod['sod_price'] > 0 ? $headerPromotedSod['sod_currency'].' '.number_format($headerPromotedSod['sod_price'], 0) : 'Free Pass' }}
+                                </span>
+                            </div>
+                        </div>
+                    </a>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <a href="{{ route('sod.show', $headerPromotedSod['slug']) }}"
+                            class="px-3 sm:px-4 py-2 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white font-black text-[10px] sm:text-xs uppercase tracking-wider shadow transition whitespace-nowrap">
+                            {{ $headerPromotedSod['is_scheduled'] ? 'Reserve Pass →' : 'Watch Live →' }}
+                        </a>
+                    </div>
+                </div>
+            </div>
+        @endif
 
         <!-- Auto-Generated Active Event Promo Banner in Header -->
         @if($headerActiveEvent && ! request()->is('events/'.$headerActiveEvent['slug']))
