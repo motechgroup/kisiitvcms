@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\SodStreamController;
 use App\Models\Donation;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
@@ -551,6 +552,32 @@ class LiveStreamController extends Controller
 
         return redirect()->back()
             ->with('success', "Access enabled for subscriber {$pass->order_reference}.");
+    }
+
+    /**
+     * Resend SOD confirmation SMS and Email to a paid subscriber.
+     */
+    public function resendSodPassConfirmation(LiveStream $liveStream, StreamAccessPass $pass, SodStreamController $sodController): RedirectResponse
+    {
+        abort_unless($pass->live_stream_id === $liveStream->id, 404);
+
+        $result = $sodController->sendConfirmationNotifications($pass);
+
+        $channels = [];
+        if ($result['email']) {
+            $channels[] = 'Email';
+        }
+        if ($result['sms']) {
+            $channels[] = 'SMS';
+        }
+
+        if (empty($channels)) {
+            return redirect()->back()
+                ->with('error', "Could not deliver confirmation for {$pass->order_reference} (verify buyer phone/email and SMS/SMTP settings).");
+        }
+
+        return redirect()->back()
+            ->with('success', 'Confirmation resent via '.implode(' & ', $channels)." for {$pass->order_reference}.");
     }
 
     /**

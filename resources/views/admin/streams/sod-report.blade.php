@@ -290,7 +290,16 @@
                                 </div>
                             </td>
 
-                            <td class="py-3 px-4 text-right whitespace-nowrap">
+                            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                                @if($pass->status === 'paid')
+                                    <form method="POST" action="{{ route('admin.streams.sod.passes.resend', [$liveStream, $pass]) }}" class="inline">
+                                        @csrf
+                                        <button type="submit" title="Resend confirmation SMS and Email"
+                                            class="px-2.5 py-1 rounded bg-[#1b52bc] hover:bg-blue-800 text-white text-[10px] font-bold uppercase tracking-wider transition cursor-pointer">
+                                            Resend SMS/Email
+                                        </button>
+                                    </form>
+                                @endif
                                 @if($pass->isPaidAndActive())
                                     <form method="POST" action="{{ route('admin.streams.sod.passes.status', [$liveStream, $pass]) }}" class="inline"
                                         onsubmit="return confirm('Revoke streaming access for {{ $pass->order_reference }}? They will be blocked immediately.')">

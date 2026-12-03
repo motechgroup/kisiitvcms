@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\SodPassConfirmationMail;
 use App\Models\Category;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
@@ -12,6 +13,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -324,6 +327,7 @@ class SodStreamController extends Controller
             ? $pass->expires_at
             : $defaultExpiry;
 
+        $wasAlreadyPaid = $pass->status === 'paid';
         $deviceKey = Str::random(64);
         $pass->update([
             'status' => 'paid',
@@ -334,6 +338,10 @@ class SodStreamController extends Controller
             'last_watched_at' => now(),
             'expires_at' => $expiresAt,
         ]);
+
+        if (! $wasAlreadyPaid) {
+            $this->sendConfirmationNotifications($pass);
+        }
 
         $cookieName = StreamAccessPass::deviceCookieName($pass->live_stream_id);
         $cookieMinutes = max(60 * 24, (int) now()->diffInMinutes($expiresAt, false) + 120);
@@ -356,6 +364,59 @@ class SodStreamController extends Controller
         return redirect()->route('sod.show', $stream->slug)
             ->withCookie($cookie)
             ->with('success', $message);
+    }
+
+    /**
+     * Send confirmation SMS and Email to the buyer after SOD payment is confirmed.
+     *
+     * @return array{email: bool, sms: bool}
+     */
+    public function sendConfirmationNotifications(StreamAccessPass $pass): array
+    {
+        $pass->loadMissing('liveStream');
+        $stream = $pass->liveStream;
+
+        $emailSent = false;
+        $smsSent = false;
+
+        if (! $stream) {
+            return ['email' => false, 'sms' => false];
+        }
+
+        // 1. Send confirmation email when an email address was provided
+        try {
+            if (filled($pass->buyer_email) && ! str_ends_with(strtolower($pass->buyer_email), '@guests.kisiitv.co.ke')) {
+                Mail::to($pass->buyer_email)->send(new SodPassConfirmationMail($pass));
+                $emailSent = true;
+            }
+        } catch (\Throwable $e) {
+            Log::error('Failed sending SOD confirmation email', [
+                'order_reference' => $pass->order_reference,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        // 2. Send confirmation SMS when a phone number was provided
+        try {
+            if (filled($pass->buyer_phone)) {
+                $amountText = ($pass->currency ?: 'KES').' '.number_format((float) $pass->amount, 0);
+                $schedulePart = $stream->scheduled_at && ($stream->isScheduledUpcoming() || $stream->hasUpcomingCountdown())
+                    ? ' Starts '.$stream->scheduled_at->timezone('Africa/Nairobi')->format('M j, Y g:i A').' EAT.'
+                    : '';
+
+                $smsText = "Kisii TV Stream Pass Confirmed! {$stream->title} ({$amountText}).{$schedulePart} "
+                    ."Ref: {$pass->order_reference}. Watch on your device: {$stream->sodUrl()}";
+
+                $smsSent = $this->smsService->send($pass->buyer_phone, $smsText);
+            }
+        } catch (\Throwable $e) {
+            Log::error('Failed sending SOD confirmation SMS', [
+                'order_reference' => $pass->order_reference,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return ['email' => $emailSent, 'sms' => $smsSent];
     }
 
     /**

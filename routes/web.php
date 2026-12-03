@@ -153,6 +153,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/streams/{liveStream}/sod', [AdminLiveStreamController::class, 'sodReport'])->name('streams.sod');
         Route::get('/streams/{liveStream}/sod/export', [AdminLiveStreamController::class, 'exportSodReport'])->name('streams.sod.export');
         Route::patch('/streams/{liveStream}/sod/passes/{pass}/status', [AdminLiveStreamController::class, 'updateSodPassStatus'])->name('streams.sod.passes.status');
+        Route::post('/streams/{liveStream}/sod/passes/{pass}/resend', [AdminLiveStreamController::class, 'resendSodPassConfirmation'])->name('streams.sod.passes.resend');
         Route::delete('/streams/{liveStream}', [AdminLiveStreamController::class, 'destroy'])->name('streams.destroy');
 
         // Viewer Donations & Transactions Ledger

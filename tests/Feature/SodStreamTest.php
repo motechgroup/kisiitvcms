@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Mail\SodPassConfirmationMail;
 use App\Models\Event;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\Role;
 use App\Models\StreamAccessPass;
 use App\Models\User;
+use App\Services\SmsService;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\LiveStreamSeeder;
 use Database\Seeders\PaymentGatewaySeeder;
@@ -16,6 +18,7 @@ use Database\Seeders\SiteSettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -625,5 +628,84 @@ class SodStreamTest extends TestCase
         $homeCleared = $this->get(route('home'));
         $homeCleared->assertStatus(200);
         $homeCleared->assertDontSee('Omogetutu Fest Live Stream');
+    }
+
+    public function test_sod_payment_sends_confirmation_sms_and_email_and_admin_can_resend(): void
+    {
+        Mail::fake();
+
+        $smsMessages = [];
+        $smsMock = $this->mock(SmsService::class);
+        $smsMock->shouldReceive('normalizePhone')->andReturnUsing(fn (string $p): string => '254'.substr(preg_replace('/\D+/', '', $p), -9));
+        $smsMock->shouldReceive('send')->andReturnUsing(function (string $phone, string $message) use (&$smsMessages): bool {
+            $smsMessages[] = ['phone' => $phone, 'message' => $message];
+
+            return true;
+        });
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => [
+                    'authorization_url' => 'https://checkout.paystack.com/sod-notify-session',
+                ],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                ],
+            ], 200),
+        ]);
+
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_notify_123', 'is_active' => true]);
+
+        $sodStream = LiveStream::factory()->create([
+            'title' => 'Omogetutu Live Concert',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=omogetutu99',
+            'status' => 'scheduled',
+            'scheduled_at' => now()->addDays(4)->setTime(16, 0),
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        // 1. Viewer purchases pass with both phone and email
+        $this->post(route('sod.purchase', $sodStream->slug), [
+            'buyer_name' => 'Moraa Fan',
+            'buyer_phone' => '0712345678',
+            'buyer_email' => 'moraa@example.com',
+            'gateway_code' => 'paystack',
+        ])->assertRedirect('https://checkout.paystack.com/sod-notify-session');
+
+        $pass = StreamAccessPass::where('live_stream_id', $sodStream->id)->firstOrFail();
+
+        // 2. Paystack callback confirms payment -> sends both Email and SMS
+        $this->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => $pass->order_reference,
+        ]))->assertRedirect(route('sod.show', $sodStream->slug));
+
+        Mail::assertSent(SodPassConfirmationMail::class, function (SodPassConfirmationMail $mail) use ($pass): bool {
+            return $mail->hasTo('moraa@example.com') && $mail->pass->id === $pass->id;
+        });
+
+        $this->assertCount(1, $smsMessages);
+        $this->assertSame('254712345678', $smsMessages[0]['phone']);
+        $this->assertStringContainsString('Omogetutu Live Concert', $smsMessages[0]['message']);
+        $this->assertStringContainsString($pass->order_reference, $smsMessages[0]['message']);
+
+        // 3. Admin can resend confirmation SMS & Email from the SOD subscribers report
+        $resend = $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.passes.resend', [$sodStream, $pass]));
+        $resend->assertRedirect();
+        $resend->assertSessionHas('success');
+
+        $this->assertCount(2, $smsMessages);
+        Mail::assertSent(SodPassConfirmationMail::class, 2);
     }
 }
