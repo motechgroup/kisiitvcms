@@ -147,6 +147,7 @@ Route::middleware('auth')->group(function () {
         Route::patch('/streams/{liveStream}/go-live', [AdminLiveStreamController::class, 'goLiveNow'])->name('streams.go-live');
         Route::patch('/streams/{liveStream}/toggle-header-promo', [AdminLiveStreamController::class, 'toggleHeaderPromo'])->name('streams.toggle-header-promo');
         Route::patch('/streams/{liveStream}/toggle-hero', [AdminLiveStreamController::class, 'toggleHero'])->name('streams.toggle-hero');
+        Route::patch('/streams/{liveStream}/set-event-link-only', [AdminLiveStreamController::class, 'setEventLinkOnly'])->name('streams.set-event-link-only');
         Route::patch('/streams/{liveStream}/activate-public', [AdminLiveStreamController::class, 'activatePublic'])->name('streams.activate-public');
         Route::patch('/streams/{liveStream}/toggle-status', [AdminLiveStreamController::class, 'toggleStatus'])->name('streams.toggle-status');
         Route::patch('/streams/{liveStream}/toggle-donations', [AdminLiveStreamController::class, 'toggleDonations'])->name('streams.toggle-donations');

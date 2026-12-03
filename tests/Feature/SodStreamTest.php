@@ -708,4 +708,78 @@ class SodStreamTest extends TestCase
         $this->assertCount(2, $smsMessages);
         Mail::assertSent(SodPassConfirmationMail::class, 2);
     }
+
+    public function test_admin_can_set_sod_link_as_default_live_while_keeping_other_paid_event_links_active(): void
+    {
+        $regularTwitch = LiveStream::factory()->create([
+            'title' => 'Kisii TV 24/7 Twitch',
+            'platform' => 'twitch',
+            'embed_url' => '<iframe src="https://player.twitch.tv/?channel=kisiitv&parent=localhost"></iframe>',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => false,
+            'serve_on_main_live' => true,
+        ]);
+
+        $primarySod = LiveStream::factory()->create([
+            'title' => 'Primary Paid Concert Stream',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=primarySod1',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        $standaloneEventSod = LiveStream::factory()->create([
+            'title' => 'Standalone Paid Event Stream',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=eventLink22',
+            'status' => 'scheduled',
+            'scheduled_at' => now()->addDays(5),
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        // 1. Admin sets Primary Paid Concert SOD as Default /live
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.activate-public', $primarySod))
+            ->assertRedirect(route('admin.streams.index'));
+
+        $this->assertTrue($primarySod->fresh()->serve_on_main_live);
+        $this->assertTrue($primarySod->fresh()->is_active);
+        $this->assertFalse($regularTwitch->fresh()->is_active);
+
+        // Standalone paid event link remains active and publicly reachable!
+        $this->assertTrue($standaloneEventSod->fresh()->is_active);
+        $this->assertFalse($standaloneEventSod->fresh()->serve_on_main_live);
+
+        // Visiting /live redirects to the default SOD stream; standalone event link still works
+        auth()->logout();
+        $this->get(route('live.index'))->assertRedirect(route('sod.show', $primarySod->slug));
+        $this->get(route('sod.show', $standaloneEventSod->slug))->assertStatus(200);
+
+        // 2. Admin switches Primary Paid Concert back to Event Link Only & re-activates Twitch as default /live
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.set-event-link-only', $primarySod))
+            ->assertRedirect(route('admin.streams.index'));
+
+        $this->assertFalse($primarySod->fresh()->serve_on_main_live);
+        $this->assertTrue($primarySod->fresh()->is_active);
+
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.activate-public', $regularTwitch))
+            ->assertRedirect(route('admin.streams.index'));
+
+        // Now /live serves Twitch, while BOTH paid SOD event links stay active & reachable!
+        auth()->logout();
+        $this->get(route('live.index'))->assertStatus(200)->assertSee('kisiitv');
+        $this->get(route('sod.show', $primarySod->slug))->assertStatus(200);
+        $this->get(route('sod.show', $standaloneEventSod->slug))->assertStatus(200);
+    }
 }

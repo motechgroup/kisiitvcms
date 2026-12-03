@@ -432,20 +432,37 @@ class LiveStream extends Model
     }
 
     /**
-     * Activate this stream as the single exclusive broadcast served to the public.
+     * Set this stream as the primary default broadcast served on /live.
+     * Standalone paid SOD event links stay active as direct /sod/{slug} links
+     * while any previous regular /live stream is deactivated.
      */
     public static function activateOnly(self $stream): void
     {
-        self::where('id', '!=', $stream->id)->update([
-            'is_active' => false,
-            'is_featured' => false,
-        ]);
+        // Demote any other SOD stream from default /live while keeping its paid event link active
+        self::where('id', '!=', $stream->id)
+            ->where('is_sod', true)
+            ->where('serve_on_main_live', true)
+            ->update([
+                'serve_on_main_live' => false,
+                'is_featured' => false,
+            ]);
+
+        // Deactivate any other regular (non-SOD) stream so only one default /live broadcast exists
+        self::where('id', '!=', $stream->id)
+            ->where('is_sod', false)
+            ->update([
+                'is_active' => false,
+                'is_featured' => false,
+            ]);
+
+        $preserveScheduled = $stream->is_sod && $stream->status === 'scheduled';
 
         $stream->update([
-            'status' => 'live',
+            'serve_on_main_live' => true,
+            'status' => $preserveScheduled ? 'scheduled' : 'live',
             'is_active' => true,
             'is_featured' => true,
-            'started_at' => $stream->started_at ?? now(),
+            'started_at' => $preserveScheduled ? $stream->started_at : ($stream->started_at ?? now()),
             'ended_at' => null,
         ]);
     }

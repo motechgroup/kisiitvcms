@@ -204,8 +204,22 @@
                             </td>
 
                             <td class="py-3.5 px-4 text-center">
-                                @if($stream->status === 'scheduled' && $stream->is_active)
-                                    <div class="inline-flex flex-col items-center gap-1">
+                                @php
+                                    $isDefaultLive = $stream->is_active && $stream->serve_on_main_live && in_array($stream->status, ['live', 'scheduled'], true);
+                                @endphp
+                                <div class="inline-flex flex-col items-center gap-1.5">
+                                    @if($isDefaultLive)
+                                        <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider shadow-sm">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
+                                            <span>Default /live Stream</span>
+                                        </span>
+                                    @elseif($stream->is_sod && $stream->is_active)
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded bg-indigo-100 text-indigo-900 text-[10px] font-black uppercase">
+                                            Paid Event Link Only
+                                        </span>
+                                    @endif
+
+                                    @if($stream->status === 'scheduled' && $stream->is_active)
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-black uppercase">
                                             Scheduled{{ $stream->scheduled_at ? ' · '.$stream->scheduled_at->timezone('Africa/Nairobi')->format('M j, g:i A') : '' }}
                                         </span>
@@ -217,32 +231,39 @@
                                                 Go Live Now
                                             </button>
                                         </form>
-                                    </div>
-                                @elseif($isPublicStream)
-                                    <div class="inline-flex items-center space-x-2">
-                                        <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider shadow-sm">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
-                                            <span>Serving to Public</span>
-                                        </span>
-                                        <form method="POST" action="{{ route('admin.streams.toggle-status', $stream) }}" class="inline">
+                                    @endif
+
+                                    @if($isDefaultLive)
+                                        @if($stream->is_sod)
+                                            <form method="POST" action="{{ route('admin.streams.set-event-link-only', $stream) }}" class="inline">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" title="Keep /sod link active for paid events, but stop serving it as default /live"
+                                                    class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-800 text-slate-700 hover:text-white text-[10px] font-bold uppercase transition cursor-pointer">
+                                                    Event Link Only
+                                                </button>
+                                            </form>
+                                        @else
+                                            <form method="POST" action="{{ route('admin.streams.toggle-status', $stream) }}" class="inline">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" title="Take this stream off the public site"
+                                                    class="px-2.5 py-1 rounded bg-slate-200 hover:bg-red-600 text-slate-700 hover:text-white text-[10px] font-bold uppercase transition cursor-pointer">
+                                                    Stop
+                                                </button>
+                                            </form>
+                                        @endif
+                                    @else
+                                        <form method="POST" action="{{ route('admin.streams.activate-public', $stream) }}" class="inline">
                                             @csrf
                                             @method('PATCH')
-                                            <button type="submit" title="Take this stream off the public site"
-                                                class="px-2 py-1 rounded bg-slate-200 hover:bg-red-600 text-slate-700 hover:text-white text-[10px] font-bold uppercase transition cursor-pointer">
-                                                Stop
+                                            <button type="submit" title="Make this the primary default stream served on /live"
+                                                class="inline-flex items-center space-x-1 px-3 py-1 rounded bg-[#1b52bc] hover:bg-blue-800 text-white text-[10px] font-black uppercase tracking-wider transition shadow-sm cursor-pointer">
+                                                <span>Set as Default /live</span>
                                             </button>
                                         </form>
-                                    </div>
-                                @else
-                                    <form method="POST" action="{{ route('admin.streams.activate-public', $stream) }}" class="inline">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button type="submit" title="Make this the single stream served to the public"
-                                            class="inline-flex items-center space-x-1 px-3 py-1.5 rounded bg-[#1b52bc] hover:bg-blue-800 text-white text-[10px] font-black uppercase tracking-wider transition shadow-sm cursor-pointer">
-                                            <span>Serve to Public</span>
-                                        </button>
-                                    </form>
-                                @endif
+                                    @endif
+                                </div>
                             </td>
 
                             <td class="py-3.5 px-4 text-center">

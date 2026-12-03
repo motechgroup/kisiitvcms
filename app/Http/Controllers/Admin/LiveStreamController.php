@@ -385,14 +385,32 @@ class LiveStreamController extends Controller
     }
 
     /**
-     * Explicitly set a stream as the single active broadcast served to the public.
+     * Explicitly set a stream (regular or SOD) as the primary default broadcast served on /live.
      */
     public function activatePublic(LiveStream $liveStream): RedirectResponse
     {
         LiveStream::activateOnly($liveStream);
 
+        $label = $liveStream->is_sod
+            ? "SOD stream '{$liveStream->title}' is now the DEFAULT primary stream served on /live."
+            : "Stream '{$liveStream->title}' is now the DEFAULT primary stream served on /live.";
+
+        return redirect()->route('admin.streams.index')->with('success', $label);
+    }
+
+    /**
+     * Demote an SOD stream from default /live back to a standalone paid event link (/sod/{slug}).
+     */
+    public function setEventLinkOnly(LiveStream $liveStream): RedirectResponse
+    {
+        $liveStream->update([
+            'serve_on_main_live' => false,
+            'is_featured' => false,
+            'is_active' => true,
+        ]);
+
         return redirect()->route('admin.streams.index')
-            ->with('success', "Stream '{$liveStream->title}' is now the exclusive LIVE stream served to the public.");
+            ->with('success', "SOD stream '{$liveStream->title}' is now a standalone paid Event Link (removed from default /live).");
     }
 
     /**
