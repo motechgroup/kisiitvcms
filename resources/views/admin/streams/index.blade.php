@@ -4,7 +4,7 @@
 @section('page_title', 'Live Stream Broadcast Studio (YouTube, Twitch & Facebook)')
 
 @section('content')
-<div class="space-y-8" x-data="{ createModalOpen: false, editModalOpen: false, createPlatform: 'youtube', createIsSod: false, activeStream: null }">
+<div class="space-y-8" x-data="{ createModalOpen: false, editModalOpen: false, createPlatform: 'youtube', createStatus: 'live', createIsSod: false, activeStream: null }">
 
     <!-- Header & Action Bar -->
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 border border-slate-200 shadow-sm">
@@ -158,7 +158,21 @@
                             </td>
 
                             <td class="py-3.5 px-4 text-center">
-                                @if($isPublicStream)
+                                @if($stream->status === 'scheduled' && $stream->is_active)
+                                    <div class="inline-flex flex-col items-center gap-1">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-black uppercase">
+                                            Scheduled{{ $stream->scheduled_at ? ' · '.$stream->scheduled_at->format('M j, H:i') : '' }}
+                                        </span>
+                                        <form method="POST" action="{{ route('admin.streams.go-live', $stream) }}" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                class="px-2.5 py-1 rounded bg-[#d9252a] hover:bg-red-700 text-white text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
+                                                Go Live Now
+                                            </button>
+                                        </form>
+                                    </div>
+                                @elseif($isPublicStream)
                                     <div class="inline-flex items-center space-x-2">
                                         <span class="inline-flex items-center space-x-1.5 px-3 py-1 rounded bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider shadow-sm">
                                             <span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span>
@@ -265,13 +279,36 @@
                 <button type="button" @click="createModalOpen = false" class="text-slate-400 hover:text-white text-lg cursor-pointer">&times;</button>
             </div>
 
-            <form method="POST" action="{{ route('admin.streams.store') }}" class="p-6 space-y-4 text-xs">
+            <form method="POST" action="{{ route('admin.streams.store') }}" enctype="multipart/form-data" class="p-6 space-y-4 text-xs">
                 @csrf
 
                 <div>
-                    <label class="block font-bold uppercase text-slate-700 mb-1">Stream Title *</label>
-                    <input type="text" name="title" required placeholder="e.g. Kisii County Assembly Budget Special Live Coverage"
+                    <label class="block font-bold uppercase text-slate-700 mb-1">Stream / Event Title *</label>
+                    <input type="text" name="title" required placeholder="e.g. Kisii Mega Concert Live Stream"
                         class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold uppercase text-slate-700 mb-1">Broadcast Status *</label>
+                        <select name="status" x-model="createStatus" class="w-full border border-slate-300 rounded px-3 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                            <option value="live">Live Now</option>
+                            <option value="scheduled">Scheduled (Upcoming Event + Countdown)</option>
+                            <option value="ended">Ended / Archive</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Date &amp; Time <span x-show="createStatus === 'scheduled'">*</span></label>
+                        <input type="datetime-local" name="scheduled_at" :required="createStatus === 'scheduled'"
+                            class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-bold uppercase text-slate-700 mb-1">Event / Stream Poster Image (Shown on Page &amp; Shared Links)</label>
+                    <input type="file" name="poster" accept="image/*"
+                        class="w-full border border-slate-300 rounded px-3 py-1.5 bg-white text-xs">
+                    <p class="text-[11px] text-slate-400 mt-1">Upload the concert/event poster (JPG/PNG/WebP, max 5MB). When the link is shared on WhatsApp/Facebook/X, this poster appears as the preview image.</p>
                 </div>
 
                 <div>
@@ -287,13 +324,10 @@
                 <!-- TWITCH SETTINGS: JAVASCRIPT OR IFRAME EMBED CODE (NO CHANNEL URL REQUIRED) -->
                 <template x-if="createPlatform === 'twitch'">
                     <div class="bg-purple-50/60 border border-purple-200 rounded-lg p-4 space-y-2">
-                        <label class="block font-bold uppercase text-purple-900">Twitch Embed Code (JavaScript or Iframe) *</label>
-                        <textarea name="embed_url" rows="6" required
-                            placeholder='Paste either Twitch Iframe code:&#10;<iframe src="https://player.twitch.tv/?channel=strogo&parent=www.example.com" frameborder="0" allowfullscreen="true" scrolling="no" height="378" width="620"></iframe>&#10;&#10;OR Twitch JavaScript code:&#10;<script src="https://player.twitch.tv/js/embed/v1.js"></script>...'
+                        <label class="block font-bold uppercase text-purple-900">Twitch Embed Code (JavaScript or Iframe) <span x-show="createStatus !== 'scheduled'">*</span></label>
+                        <textarea name="embed_url" rows="5" :required="createStatus !== 'scheduled'"
+                            placeholder='Paste either Twitch Iframe code or Twitch JavaScript embed snippet (optional while scheduled)...'
                             class="w-full border border-purple-300 rounded px-3 py-2 font-mono text-[11px] bg-white focus:outline-none focus:border-purple-600"></textarea>
-                        <p class="text-[11px] text-purple-700">
-                            Paste either a Twitch <code>&lt;iframe src="https://player.twitch.tv/..."&gt;&lt;/iframe&gt;</code> tag or the Twitch JavaScript embed snippet. The <code>parent</code> domain and responsive 16:9 sizing are configured automatically.
-                        </p>
                     </div>
                 </template>
 
@@ -301,11 +335,11 @@
                 <template x-if="createPlatform !== 'twitch'">
                     <div class="space-y-4">
                         <div>
-                            <label class="block font-bold uppercase text-slate-700 mb-1">Stream URL or Embed Code (Public or Unlisted YouTube / Facebook) *</label>
-                            <input type="text" name="stream_url" required
-                                placeholder="Paste Public or Unlisted YouTube link (watch?v=, youtu.be/, youtube.com/live/, studio.youtube.com/video/...) or Facebook URL"
+                            <label class="block font-bold uppercase text-slate-700 mb-1">Stream URL or Embed Code (Public or Unlisted YouTube / Facebook) <span x-show="createStatus !== 'scheduled'">*</span></label>
+                            <input type="text" name="stream_url" :required="createStatus !== 'scheduled'"
+                                placeholder="Paste Public or Unlisted YouTube / Facebook link (optional while scheduled — add before going live)"
                                 class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
-                            <p class="text-[11px] text-slate-400 mt-1">Supports both <strong>Public</strong> and <strong>Unlisted</strong> YouTube live/video links (`youtube.com/watch?v=...`, `youtu.be/...`, `youtube.com/live/...`, `studio.youtube.com/video/...`, or `&lt;iframe&gt;` code) as well as Facebook Live video links.</p>
+                            <p class="text-[11px] text-slate-400 mt-1">For scheduled events, you can leave this blank now and paste the live stream URL right before clicking <strong>Go Live Now</strong>.</p>
                         </div>
                     </div>
                 </template>
@@ -379,14 +413,40 @@
             </div>
 
             <template x-if="activeStream">
-                <form method="POST" :action="'/admin/streams/' + activeStream.slug" class="p-6 space-y-4 text-xs">
+                <form method="POST" :action="'/admin/streams/' + activeStream.slug" enctype="multipart/form-data" class="p-6 space-y-4 text-xs">
                     @csrf
                     @method('PUT')
 
                     <div>
-                        <label class="block font-bold uppercase text-slate-700 mb-1">Stream Title *</label>
+                        <label class="block font-bold uppercase text-slate-700 mb-1">Stream / Event Title *</label>
                         <input type="text" name="title" x-model="activeStream.title" required
                             class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-bold uppercase text-slate-700 mb-1">Broadcast Status *</label>
+                            <select name="status" x-model="activeStream.status" class="w-full border border-slate-300 rounded px-3 py-2 bg-white focus:outline-none focus:border-[#1b52bc]">
+                                <option value="live">Live Now</option>
+                                <option value="scheduled">Scheduled (Upcoming Event + Countdown)</option>
+                                <option value="ended">Ended / Archive</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-bold uppercase text-slate-700 mb-1">Scheduled Date &amp; Time</label>
+                            <input type="datetime-local" name="scheduled_at"
+                                :value="activeStream.scheduled_at ? activeStream.scheduled_at.slice(0, 16) : ''"
+                                class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold uppercase text-slate-700 mb-1">Replace Event / Stream Poster Image (Optional)</label>
+                        <input type="file" name="poster" accept="image/*"
+                            class="w-full border border-slate-300 rounded px-3 py-1.5 bg-white text-xs">
+                        <template x-if="activeStream.thumbnail">
+                            <p class="text-[11px] text-emerald-700 mt-1">Current poster uploaded: <span class="font-mono" x-text="activeStream.thumbnail"></span></p>
+                        </template>
                     </div>
 
                     <div>
@@ -402,20 +462,17 @@
                     <!-- TWITCH SETTINGS: JAVASCRIPT OR IFRAME EMBED CODE -->
                     <template x-if="activeStream.platform === 'twitch'">
                         <div class="bg-purple-50/60 border border-purple-200 rounded-lg p-4 space-y-2">
-                            <label class="block font-bold uppercase text-purple-900">Twitch Embed Code (JavaScript or Iframe) *</label>
-                            <textarea name="embed_url" x-model="activeStream.embed_url" rows="6" required
+                            <label class="block font-bold uppercase text-purple-900">Twitch Embed Code (JavaScript or Iframe)</label>
+                            <textarea name="embed_url" x-model="activeStream.embed_url" rows="5" :required="activeStream.status !== 'scheduled'"
                                 class="w-full border border-purple-300 rounded px-3 py-2 font-mono text-[11px] bg-white focus:outline-none focus:border-purple-600"></textarea>
-                            <p class="text-[11px] text-purple-700">
-                                Paste either a Twitch <code>&lt;iframe src="https://player.twitch.tv/..."&gt;&lt;/iframe&gt;</code> tag or the Twitch JavaScript embed snippet. The <code>parent</code> domain is updated automatically.
-                            </p>
                         </div>
                     </template>
 
                     <!-- YOUTUBE / FACEBOOK / CUSTOM SETTINGS -->
                     <template x-if="activeStream.platform !== 'twitch'">
                         <div>
-                            <label class="block font-bold uppercase text-slate-700 mb-1">Stream Watch / Video URL *</label>
-                            <input type="text" name="stream_url" x-model="activeStream.stream_url" required
+                            <label class="block font-bold uppercase text-slate-700 mb-1">Stream Watch / Video URL</label>
+                            <input type="text" name="stream_url" x-model="activeStream.stream_url" :required="activeStream.status !== 'scheduled'"
                                 class="w-full border border-slate-300 rounded px-3 py-2 focus:outline-none focus:border-[#1b52bc]">
                         </div>
                     </template>

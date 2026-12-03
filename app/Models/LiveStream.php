@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 class LiveStream extends Model
 {
@@ -87,6 +88,58 @@ class LiveStream extends Model
     public function sodUrl(): string
     {
         return route('sod.show', $this->slug);
+    }
+
+    /**
+     * Resolve an absolute URL for the stream/event poster image (used on page and OG share previews).
+     */
+    public function posterUrl(): ?string
+    {
+        $path = trim((string) ($this->thumbnail ?? ''));
+        if ($path === '') {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        if (str_starts_with($path, '/')) {
+            return url($path);
+        }
+
+        return asset('storage/'.ltrim($path, '/'));
+    }
+
+    /**
+     * Whether this stream is scheduled for an upcoming broadcast and not yet live.
+     */
+    public function isScheduledUpcoming(): bool
+    {
+        return $this->status === 'scheduled';
+    }
+
+    /**
+     * Calculate pass expiry so advance buyers stay authorized through the scheduled event day + 24 hours.
+     */
+    public function defaultPassExpiresAt(): Carbon
+    {
+        if ($this->scheduled_at && $this->scheduled_at->isFuture()) {
+            return $this->scheduled_at->copy()->addHours(24);
+        }
+
+        return now()->addHours(24);
+    }
+
+    /**
+     * Calculate HttpOnly device cookie lifetime in minutes covering advance purchase through event day.
+     */
+    public function defaultPassCookieMinutes(): int
+    {
+        $expiresAt = $this->defaultPassExpiresAt();
+        $minutesUntilExpiry = (int) now()->diffInMinutes($expiresAt, false);
+
+        return max(60 * 24, $minutesUntilExpiry + 120);
     }
 
     public function scopeActive(Builder $query): Builder

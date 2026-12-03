@@ -12,7 +12,9 @@ use Database\Seeders\PaymentGatewaySeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Database\Seeders\SiteSettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SodStreamTest extends TestCase
@@ -369,5 +371,119 @@ class SodStreamTest extends TestCase
             ->withCookie($cookieName, $plainDeviceKey)
             ->getJson(route('sod.heartbeat', $sodStream->slug));
         $restoredHeartbeat->assertStatus(200)->assertJson(['authorized' => true]);
+    }
+
+    public function test_scheduled_sod_event_shows_poster_countdown_extends_pass_to_event_day_and_unlocks_when_going_live(): void
+    {
+        Storage::fake('public');
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => [
+                    'authorization_url' => 'https://checkout.paystack.com/scheduled-concert-session',
+                ],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                ],
+            ], 200),
+        ]);
+
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_sched_123', 'is_active' => true]);
+
+        $eventDate = now()->addDays(10)->setTime(20, 0);
+        $posterFile = UploadedFile::fake()->image('concert-poster.jpg', 1200, 630);
+
+        // 1. Admin schedules an upcoming SOD concert 10 days ahead with a poster (stream URL optional while scheduled)
+        $createResp = $this->actingAs($this->superAdmin)->post(route('admin.streams.store'), [
+            'title' => 'Gusii December Mega Concert 2026',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=decConcert1',
+            'status' => 'scheduled',
+            'scheduled_at' => $eventDate->format('Y-m-d H:i:s'),
+            'poster' => $posterFile,
+            'is_active' => 1,
+            'is_sod' => 1,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => 0,
+        ]);
+
+        $createResp->assertRedirect(route('admin.streams.index'));
+
+        $stream = LiveStream::where('title', 'Gusii December Mega Concert 2026')->firstOrFail();
+        $this->assertSame('scheduled', $stream->status);
+        $this->assertNotNull($stream->thumbnail);
+        $this->assertStringStartsWith('/storage/streams/posters/', $stream->thumbnail);
+
+        // 2. Unpaid visitor opens shared SOD link -> sees uploaded poster in page & og:image, countdown, Pay & Reserve button, NO embed URL
+        auth()->logout();
+        $publicPage = $this->get(route('sod.show', $stream->slug));
+        $publicPage->assertStatus(200);
+        $publicPage->assertSee($stream->posterUrl(), false);
+        $publicPage->assertSee('property="og:image" content="'.$stream->posterUrl().'"', false);
+        $publicPage->assertSee('Pay &amp; Reserve Pass', false);
+        $publicPage->assertSee('Upcoming Live Stream');
+        $publicPage->assertDontSee('decConcert1');
+        $publicPage->assertDontSee('<iframe', false);
+
+        // 3. Buyer pre-pays 10 days before the concert
+        $purchase = $this->post(route('sod.purchase', $stream->slug), [
+            'buyer_phone' => '0722112233',
+            'buyer_email' => 'fan@example.com',
+            'gateway_code' => 'paystack',
+        ]);
+        $purchase->assertRedirect('https://checkout.paystack.com/scheduled-concert-session');
+
+        $pass = StreamAccessPass::where('live_stream_id', $stream->id)->firstOrFail();
+        $cookieName = StreamAccessPass::deviceCookieName($stream->id);
+
+        $callback = $this->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => $pass->order_reference,
+        ]));
+        $callback->assertRedirect(route('sod.show', $stream->slug));
+        $callback->assertCookie($cookieName);
+
+        // Pass validity covers the full 10-day wait + event day + 24 hours!
+        $pass->refresh();
+        $this->assertSame('paid', $pass->status);
+        $this->assertTrue($pass->expires_at->greaterThan($eventDate));
+
+        $deviceCookie = collect($callback->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === $cookieName);
+        $this->assertNotNull($deviceCookie);
+
+        // 4. While still scheduled, paid buyer sees reserved waiting room + countdown (embed still hidden)
+        $waitingView = $this->withUnencryptedCookie($cookieName, $deviceCookie->getValue())
+            ->get(route('sod.show', $stream->slug));
+        $waitingView->assertStatus(200);
+        $waitingView->assertSee('Pass Confirmed');
+        $waitingView->assertDontSee('decConcert1');
+
+        // 5. On event day, admin clicks "Go Live Now"
+        $goLive = $this->actingAs($this->superAdmin)->patch(route('admin.streams.go-live', $stream));
+        $goLive->assertRedirect(route('admin.streams.index'));
+        $this->assertSame('live', $stream->fresh()->status);
+
+        // 6. Pre-paid buyer's device IMMEDIATELY unlocks the live stream and heartbeat returns is_live = true
+        auth()->logout();
+        $liveView = $this->withUnencryptedCookie($cookieName, $deviceCookie->getValue())
+            ->get(route('sod.show', $stream->slug));
+        $liveView->assertStatus(200);
+        $liveView->assertSee('decConcert1');
+        $liveView->assertSee('Paid Access Active · Locked to This Device');
+
+        $liveHeartbeat = $this->withCredentials()
+            ->withUnencryptedCookie($cookieName, $deviceCookie->getValue())
+            ->getJson(route('sod.heartbeat', $stream->slug));
+        $liveHeartbeat->assertStatus(200)->assertJson([
+            'authorized' => true,
+            'is_live' => true,
+        ]);
     }
 }

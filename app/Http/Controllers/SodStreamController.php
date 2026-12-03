@@ -43,22 +43,47 @@ class SodStreamController extends Controller
 
         $activePass = $this->resolveAuthorizedPass($request, $liveStream);
         $hasAccess = $activePass !== null || $isStaffPreview;
+        $isScheduled = $liveStream->isScheduledUpcoming();
+        $canPlayStream = $hasAccess && (! $isScheduled || $isStaffPreview);
 
         if ($activePass) {
             $activePass->update(['last_watched_at' => now()]);
         }
 
-        if ($hasAccess) {
+        if ($canPlayStream) {
             $liveStream->increment('viewer_count');
         }
+
+        $currency = $liveStream->sod_currency ?: 'KES';
+        $priceLabel = (float) $liveStream->sod_price > 0
+            ? $currency.' '.number_format((float) $liveStream->sod_price, 0)
+            : 'Free Pass';
+        $scheduleNote = $isScheduled && $liveStream->scheduled_at
+            ? ' Scheduled for '.$liveStream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j, Y \a\t g:i A').' EAT.'
+            : '';
+
+        $title = $liveStream->title;
+        $metaDescription = trim(($liveStream->description ?: "Watch {$liveStream->title} live on Kisii TV Streaming On Demand ({$priceLabel}).").$scheduleNote);
+        $ogTitle = $liveStream->title.' — Kisii TV Live Stream ('.$priceLabel.')';
+        $ogDescription = $metaDescription;
+        $ogImage = $liveStream->posterUrl();
+        $canonicalUrl = $liveStream->sodUrl();
 
         return view('live.sod', compact(
             'liveStream',
             'hasAccess',
+            'canPlayStream',
+            'isScheduled',
             'activePass',
             'isStaffPreview',
             'activeGateways',
-            'navCategories'
+            'navCategories',
+            'title',
+            'metaDescription',
+            'ogTitle',
+            'ogDescription',
+            'ogImage',
+            'canonicalUrl'
         ));
     }
 
@@ -108,7 +133,7 @@ class SodStreamController extends Controller
             'currency' => $liveStream->sod_currency ?: ($gateway?->currency ?: 'KES'),
             'status' => 'pending',
             'access_token' => StreamAccessPass::generateAccessToken(),
-            'expires_at' => now()->addHours(24),
+            'expires_at' => $liveStream->defaultPassExpiresAt(),
         ]);
 
         // If price is 0, unlock immediately bound to this device
@@ -259,18 +284,30 @@ class SodStreamController extends Controller
     public function heartbeat(Request $request, LiveStream $liveStream): JsonResponse
     {
         if (auth()->check() && auth()->user()->canAccessAdmin()) {
-            return response()->json(['authorized' => true]);
+            return response()->json([
+                'authorized' => true,
+                'status' => $liveStream->status,
+                'is_live' => $liveStream->status === 'live',
+            ]);
         }
 
         $pass = $this->resolveAuthorizedPass($request, $liveStream);
 
         if (! $pass) {
-            return response()->json(['authorized' => false], 403);
+            return response()->json([
+                'authorized' => false,
+                'status' => $liveStream->status,
+                'is_live' => $liveStream->status === 'live',
+            ], 403);
         }
 
         $pass->update(['last_watched_at' => now()]);
 
-        return response()->json(['authorized' => true]);
+        return response()->json([
+            'authorized' => true,
+            'status' => $liveStream->status,
+            'is_live' => $liveStream->status === 'live',
+        ]);
     }
 
     /**
@@ -279,6 +316,14 @@ class SodStreamController extends Controller
      */
     protected function bindPassToCurrentDeviceAndRedirect(Request $request, StreamAccessPass $pass, string $externalRef): RedirectResponse
     {
+        $pass->loadMissing('liveStream');
+        $stream = $pass->liveStream;
+
+        $defaultExpiry = $stream->defaultPassExpiresAt();
+        $expiresAt = ($pass->expires_at && $pass->expires_at->greaterThan($defaultExpiry))
+            ? $pass->expires_at
+            : $defaultExpiry;
+
         $deviceKey = Str::random(64);
         $pass->update([
             'status' => 'paid',
@@ -287,14 +332,15 @@ class SodStreamController extends Controller
             'device_fingerprint_hash' => hash('sha256', $deviceKey),
             'active_session_id' => $request->session()->getId(),
             'last_watched_at' => now(),
-            'expires_at' => $pass->expires_at ?? now()->addHours(24),
+            'expires_at' => $expiresAt,
         ]);
 
         $cookieName = StreamAccessPass::deviceCookieName($pass->live_stream_id);
+        $cookieMinutes = max(60 * 24, (int) now()->diffInMinutes($expiresAt, false) + 120);
         $cookie = Cookie::make(
             name: $cookieName,
             value: $deviceKey,
-            minutes: 60 * 24,
+            minutes: $cookieMinutes,
             path: '/',
             domain: null,
             secure: $request->isSecure(),
@@ -303,9 +349,13 @@ class SodStreamController extends Controller
             sameSite: 'lax'
         );
 
-        return redirect()->route('sod.show', $pass->liveStream->slug)
+        $message = $stream->isScheduledUpcoming()
+            ? 'Payment confirmed! Your pass is reserved on this device and will stay valid through the event day.'
+            : 'Payment confirmed! Your stream is unlocked on this device.';
+
+        return redirect()->route('sod.show', $stream->slug)
             ->withCookie($cookie)
-            ->with('success', 'Payment confirmed! Your stream is unlocked on this device.');
+            ->with('success', $message);
     }
 
     /**

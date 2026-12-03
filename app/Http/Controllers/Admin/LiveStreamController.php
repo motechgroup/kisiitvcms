@@ -55,14 +55,19 @@ class LiveStreamController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $statusInput = (string) $request->input('status', 'live');
+        $urlRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:embed_url';
+        $embedRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:stream_url';
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255', 'unique:live_streams,slug'],
             'description' => ['nullable', 'string', 'max:2000'],
             'platform' => ['required', 'string', 'in:youtube,facebook,twitch,custom'],
-            'stream_url' => ['required_without:embed_url', 'nullable', 'string', 'max:5000'],
-            'embed_url' => ['required_without:stream_url', 'nullable', 'string', 'max:5000'],
+            'stream_url' => [$urlRequiredRule, 'nullable', 'string', 'max:5000'],
+            'embed_url' => [$embedRequiredRule, 'nullable', 'string', 'max:5000'],
             'thumbnail' => ['nullable', 'string', 'max:500'],
+            'poster' => ['nullable', 'image', 'max:5120'],
             'status' => ['nullable', 'string', 'in:scheduled,live,ended'],
             'is_active' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'],
@@ -99,7 +104,13 @@ class LiveStreamController extends Controller
             $streamUrl = $rawStreamUrl !== '' ? $rawStreamUrl : $rawEmbedUrl;
             $embedUrl = $rawEmbedUrl !== ''
                 ? $rawEmbedUrl
-                : LiveStream::resolveEmbedUrl($platform, $streamUrl, $request->getHost());
+                : ($streamUrl !== '' ? LiveStream::resolveEmbedUrl($platform, $streamUrl, $request->getHost()) : '');
+        }
+
+        $thumbnailPath = $validated['thumbnail'] ?? null;
+        if ($request->hasFile('poster')) {
+            $stored = $request->file('poster')->store('streams/posters', 'public');
+            $thumbnailPath = '/storage/'.$stored;
         }
 
         $isSod = $request->boolean('is_sod', false);
@@ -113,7 +124,7 @@ class LiveStreamController extends Controller
 
         $status = $validated['status'] ?? ($serveToPublic ? 'live' : 'scheduled');
 
-        // Only replace the main /live broadcast when this stream is served on main /live
+        // Only replace the main /live broadcast when this stream is live and served on main /live
         if ($serveToPublic && $status === 'live' && $serveOnMainLive) {
             LiveStream::where('serve_on_main_live', true)->update([
                 'is_active' => false,
@@ -128,10 +139,10 @@ class LiveStreamController extends Controller
             'platform' => $platform,
             'stream_url' => $streamUrl,
             'embed_url' => $embedUrl,
-            'thumbnail' => $validated['thumbnail'] ?? null,
+            'thumbnail' => $thumbnailPath,
             'status' => $status,
             'is_active' => $serveToPublic,
-            'is_featured' => $serveToPublic && $serveOnMainLive,
+            'is_featured' => $serveToPublic && $status === 'live' && $serveOnMainLive,
             'is_sod' => $isSod,
             'sod_price' => $isSod ? (float) ($validated['sod_price'] ?? 0) : 0,
             'sod_currency' => strtoupper((string) ($validated['sod_currency'] ?? 'KES')),
@@ -153,13 +164,18 @@ class LiveStreamController extends Controller
      */
     public function update(Request $request, LiveStream $liveStream): RedirectResponse
     {
+        $statusInput = (string) $request->input('status', $liveStream->status ?: 'live');
+        $urlRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:embed_url';
+        $embedRequiredRule = $statusInput === 'scheduled' ? 'nullable' : 'required_without:stream_url';
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
             'platform' => ['required', 'string', 'in:youtube,facebook,twitch,custom'],
-            'stream_url' => ['required_without:embed_url', 'nullable', 'string', 'max:5000'],
-            'embed_url' => ['required_without:stream_url', 'nullable', 'string', 'max:5000'],
+            'stream_url' => [$urlRequiredRule, 'nullable', 'string', 'max:5000'],
+            'embed_url' => [$embedRequiredRule, 'nullable', 'string', 'max:5000'],
             'thumbnail' => ['nullable', 'string', 'max:500'],
+            'poster' => ['nullable', 'image', 'max:5120'],
             'status' => ['nullable', 'string', 'in:scheduled,live,ended'],
             'is_active' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'],
@@ -185,7 +201,15 @@ class LiveStreamController extends Controller
             $streamUrl = $rawStreamUrl !== '' ? $rawStreamUrl : $rawEmbedUrl;
             $embedUrl = $rawEmbedUrl !== ''
                 ? $rawEmbedUrl
-                : LiveStream::resolveEmbedUrl($platform, $streamUrl, $request->getHost());
+                : ($streamUrl !== '' ? LiveStream::resolveEmbedUrl($platform, $streamUrl, $request->getHost()) : '');
+        }
+
+        $thumbnailPath = $liveStream->thumbnail;
+        if ($request->hasFile('poster')) {
+            $stored = $request->file('poster')->store('streams/posters', 'public');
+            $thumbnailPath = '/storage/'.$stored;
+        } elseif (array_key_exists('thumbnail', $validated) && filled($validated['thumbnail'])) {
+            $thumbnailPath = $validated['thumbnail'];
         }
 
         $isSod = $request->boolean('is_sod', false);
@@ -196,17 +220,14 @@ class LiveStreamController extends Controller
         $serveToPublic = $request->boolean('is_active', false);
         $status = $validated['status'] ?? ($serveToPublic ? 'live' : 'ended');
 
-        // Only replace the main /live broadcast when served on main /live
-        if ($serveToPublic && $serveOnMainLive) {
+        // Only replace the main /live broadcast when this stream is live and served on main /live
+        if ($serveToPublic && $status === 'live' && $serveOnMainLive) {
             LiveStream::where('id', '!=', $liveStream->id)
                 ->where('serve_on_main_live', true)
                 ->update([
                     'is_active' => false,
                     'is_featured' => false,
                 ]);
-            $status = 'live';
-        } elseif ($serveToPublic) {
-            $status = 'live';
         }
 
         $startedAt = $liveStream->started_at;
@@ -224,10 +245,10 @@ class LiveStreamController extends Controller
             'platform' => $platform,
             'stream_url' => $streamUrl,
             'embed_url' => $embedUrl,
-            'thumbnail' => $validated['thumbnail'] ?? null,
+            'thumbnail' => $thumbnailPath,
             'status' => $status,
             'is_active' => $serveToPublic,
-            'is_featured' => $serveToPublic && $serveOnMainLive,
+            'is_featured' => $serveToPublic && $status === 'live' && $serveOnMainLive,
             'is_sod' => $isSod,
             'sod_price' => $isSod ? (float) ($validated['sod_price'] ?? 0) : 0,
             'sod_currency' => strtoupper((string) ($validated['sod_currency'] ?? 'KES')),
@@ -242,6 +263,32 @@ class LiveStreamController extends Controller
 
         return redirect()->route('admin.streams.index')
             ->with('success', "Live stream '{$liveStream->title}' updated successfully.");
+    }
+
+    /**
+     * Switch a scheduled stream to LIVE immediately (unlocks playback for pre-paid SOD holders).
+     */
+    public function goLiveNow(LiveStream $liveStream): RedirectResponse
+    {
+        if ($liveStream->serve_on_main_live) {
+            LiveStream::where('id', '!=', $liveStream->id)
+                ->where('serve_on_main_live', true)
+                ->update([
+                    'is_active' => false,
+                    'is_featured' => false,
+                ]);
+        }
+
+        $liveStream->update([
+            'status' => 'live',
+            'is_active' => true,
+            'is_featured' => (bool) $liveStream->serve_on_main_live,
+            'started_at' => $liveStream->started_at ?? now(),
+            'ended_at' => null,
+        ]);
+
+        return redirect()->route('admin.streams.index')
+            ->with('success', "Stream '{$liveStream->title}' is now LIVE! Paid subscribers can watch immediately.");
     }
 
     /**
@@ -424,9 +471,10 @@ class LiveStreamController extends Controller
                 ->with('success', "Access revoked for subscriber {$pass->order_reference}.");
         }
 
-        $expiresAt = ($pass->expires_at && $pass->expires_at->isFuture())
+        $defaultExpiry = $liveStream->defaultPassExpiresAt();
+        $expiresAt = ($pass->expires_at && $pass->expires_at->greaterThan($defaultExpiry))
             ? $pass->expires_at
-            : now()->addHours(24);
+            : $defaultExpiry;
 
         $pass->update([
             'status' => 'paid',

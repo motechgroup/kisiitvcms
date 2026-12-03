@@ -6,12 +6,42 @@
     $price = (float) $liveStream->sod_price;
     $formattedPrice = number_format($price, 0);
     $defaultGateway = old('gateway_code', $activeGateways->first()?->code ?? 'paystack');
+    $posterUrl = $liveStream->posterUrl();
+    $scheduledIso = $liveStream->scheduled_at?->toIso8601String();
+    $scheduledFormatted = $liveStream->scheduled_at?->timezone('Africa/Nairobi')->format('D, M j, Y · g:i A') . ' EAT';
 @endphp
 
 <div class="bg-slate-950 text-white border-b-4 border-[#d9252a]"
     x-data="{
         paywallOpen: {{ (! $hasAccess && ($errors->any() || session('error'))) ? 'true' : 'false' }},
-        gateway: '{{ $defaultGateway }}'
+        gateway: '{{ $defaultGateway }}',
+        targetIso: @js($scheduledIso),
+        days: '00',
+        hours: '00',
+        minutes: '00',
+        seconds: '00',
+        countdownDone: false,
+        init() {
+            if (!this.targetIso) return;
+            const update = () => {
+                const diff = new Date(this.targetIso).getTime() - Date.now();
+                if (diff <= 0) {
+                    this.days = '00'; this.hours = '00'; this.minutes = '00'; this.seconds = '00';
+                    this.countdownDone = true;
+                    return;
+                }
+                const d = Math.floor(diff / 86400000);
+                const h = Math.floor((diff % 86400000) / 3600000);
+                const m = Math.floor((diff % 3600000) / 60000);
+                const s = Math.floor((diff % 60000) / 1000);
+                this.days = String(d).padStart(2, '0');
+                this.hours = String(h).padStart(2, '0');
+                this.minutes = String(m).padStart(2, '0');
+                this.seconds = String(s).padStart(2, '0');
+            };
+            update();
+            setInterval(update, 1000);
+        }
     }">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
@@ -51,8 +81,13 @@
                 <button type="button" @click="paywallOpen = true"
                     class="px-4 py-2 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs transition shadow-lg shadow-red-600/25 flex items-center space-x-2 cursor-pointer">
                     <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    <span>Play / Stream Now · {{ $price > 0 ? $currency.' '.$formattedPrice : 'Free' }}</span>
+                    <span>{{ $isScheduled ? 'Pay & Reserve Pass' : 'Play / Stream Now' }} · {{ $price > 0 ? $currency.' '.$formattedPrice : 'Free' }}</span>
                 </button>
+            @elseif($activePass && $isScheduled)
+                <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span>Pass Reserved · Valid Through Event Day</span>
+                </div>
             @elseif($activePass)
                 <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
@@ -65,11 +100,11 @@
             @endif
         </div>
 
-        <!-- Main Player / Paywall Cinema Stage -->
+        <!-- Main Player / Scheduled Countdown / Paywall Cinema Stage -->
         <div class="space-y-5 sm:space-y-6">
             <div class="w-full bg-black border border-slate-800 sm:border-2 shadow-2xl overflow-hidden rounded-lg">
-                <div class="relative w-full aspect-video max-h-[80vh] mx-auto" style="aspect-ratio: 16 / 9;">
-                    @if($hasAccess)
+                <div class="relative w-full {{ $canPlayStream ? 'aspect-video max-h-[80vh]' : 'min-h-[420px] sm:min-h-[480px] md:aspect-video md:max-h-[80vh]' }} mx-auto">
+                    @if($canPlayStream)
                         @if($liveStream->usesTwitchJsPlayer())
                             <div id="kisiitv-sod-twitch-player" class="absolute inset-0 w-full h-full"></div>
                             <script src="https://player.twitch.tv/js/embed/v1.js"></script>
@@ -158,48 +193,127 @@
                             </script>
                         @endif
                     @else
-                        <!-- Locked SOD Paywall Poster (No Embed URL Exposed in DOM) -->
+                        <!-- Locked / Scheduled SOD Poster Stage (No Embed URL Exposed in DOM) -->
                         <div class="absolute inset-0 w-full h-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-[#0a1c3d] to-slate-950">
-                            @if($liveStream->thumbnail)
-                                <img src="{{ $liveStream->thumbnail }}" alt="{{ $liveStream->title }}"
-                                    class="absolute inset-0 w-full h-full object-cover opacity-30 blur-[2px] scale-105">
-                                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/75 to-slate-950/60"></div>
+                            @if($posterUrl)
+                                <img src="{{ $posterUrl }}" alt="{{ $liveStream->title }}"
+                                    class="absolute inset-0 w-full h-full object-cover opacity-35 blur-[2px] scale-105">
+                                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/65"></div>
                             @endif
 
-                            <div class="relative z-10 max-w-2xl mx-auto px-6 py-8 text-center flex flex-col items-center">
-                                <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] sm:text-xs font-black uppercase tracking-widest text-amber-300 mb-4 backdrop-blur-sm">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                                    <span>Exclusive Pay-Per-View Live Stream</span>
-                                </span>
+                            <div class="relative z-10 max-w-3xl mx-auto px-5 py-8 text-center flex flex-col items-center">
+                                @if($posterUrl)
+                                    <img src="{{ $posterUrl }}" alt="{{ $liveStream->title }} Poster"
+                                        class="w-28 sm:w-36 md:w-44 aspect-[16/10] object-cover rounded-xl border-2 border-white/20 shadow-2xl mb-4">
+                                @endif
 
-                                <h1 class="text-xl sm:text-3xl md:text-4xl font-black font-headline text-white leading-tight tracking-tight mb-3">
+                                @if($isScheduled)
+                                    <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-[10px] sm:text-xs font-black uppercase tracking-widest text-amber-300 mb-3 backdrop-blur-sm">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        <span>Upcoming Live Stream{{ $liveStream->scheduled_at ? ' · '.$scheduledFormatted : '' }}</span>
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] sm:text-xs font-black uppercase tracking-widest text-amber-300 mb-3 backdrop-blur-sm">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                        <span>Exclusive Pay-Per-View Live Stream</span>
+                                    </span>
+                                @endif
+
+                                <h1 class="text-xl sm:text-3xl md:text-4xl font-black font-headline text-white leading-tight tracking-tight mb-2.5">
                                     {{ $liveStream->title }}
                                 </h1>
 
                                 @if($liveStream->description)
-                                    <p class="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed mb-6 line-clamp-3">
+                                    <p class="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed mb-4 line-clamp-2">
                                         {{ $liveStream->description }}
                                     </p>
                                 @endif
 
-                                <!-- Primary Play / Stream CTA Button -->
-                                <button type="button" @click="paywallOpen = true"
-                                    class="group relative inline-flex items-center space-x-3 px-7 py-3.5 sm:px-9 sm:py-4 rounded-full bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs sm:text-sm shadow-2xl shadow-red-600/40 ring-4 ring-red-500/20 hover:ring-red-500/40 transition-all duration-200 cursor-pointer">
-                                    <span class="w-9 h-9 rounded-full bg-white text-[#d9252a] flex items-center justify-center shadow-inner group-hover:scale-105 transition">
-                                        <svg class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                    </span>
-                                    <span class="text-left">
-                                        <span class="block leading-none">Play / Stream Now</span>
-                                        <span class="block text-[10px] font-bold text-red-100 mt-1 tracking-normal">
-                                            {{ $price > 0 ? 'Unlock Pass for '.$currency.' '.$formattedPrice : 'Unlock Free Stream Pass' }}
-                                        </span>
-                                    </span>
-                                </button>
+                                <!-- Live Countdown Timer for Scheduled Events -->
+                                @if($isScheduled && $scheduledIso)
+                                    <div class="mb-5">
+                                        <div x-show="!countdownDone" class="grid grid-cols-4 gap-2 sm:gap-3">
+                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
+                                                <span class="block text-lg sm:text-2xl font-black font-mono text-white leading-none" x-text="days">00</span>
+                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Days</span>
+                                            </div>
+                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
+                                                <span class="block text-lg sm:text-2xl font-black font-mono text-white leading-none" x-text="hours">00</span>
+                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Hours</span>
+                                            </div>
+                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
+                                                <span class="block text-lg sm:text-2xl font-black font-mono text-white leading-none" x-text="minutes">00</span>
+                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Mins</span>
+                                            </div>
+                                            <div class="bg-slate-900/90 border border-white/15 rounded-lg px-3 py-2 min-w-[60px] sm:min-w-[74px]">
+                                                <span class="block text-lg sm:text-2xl font-black font-mono text-amber-400 leading-none" x-text="seconds">00</span>
+                                                <span class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mt-1">Secs</span>
+                                            </div>
+                                        </div>
+                                        <p x-show="countdownDone" x-cloak class="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                                            Broadcast starting shortly — please wait...
+                                        </p>
+                                    </div>
+                                @endif
 
-                                <p class="mt-5 text-[11px] text-slate-400 flex items-center justify-center space-x-1.5">
-                                    <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                                    <span>Single-device protected pass — shared links will not play on other devices.</span>
-                                </p>
+                                @if($isScheduled && $hasAccess && $activePass)
+                                    <!-- Paid Advance Pass Holder Waiting Room -->
+                                    <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-xl px-5 py-3.5 max-w-lg text-center space-y-1 shadow-xl">
+                                        <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
+                                            ✓ Pass Confirmed &amp; Reserved on This Device
+                                        </div>
+                                        <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
+                                            Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
+                                            @if($activePass->expires_at)
+                                                &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                            @endif
+                                        </p>
+                                        <p class="text-[11px] text-slate-300">
+                                            Return to this link on event day — the live stream will unlock automatically as soon as we go live.
+                                        </p>
+                                    </div>
+
+                                    <script>
+                                        (function () {
+                                            var heartbeatUrl = @json(route('sod.heartbeat', $liveStream->slug));
+                                            setInterval(function () {
+                                                fetch(heartbeatUrl, {
+                                                    credentials: 'same-origin',
+                                                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                                                }).then(function (res) {
+                                                    return res.json();
+                                                }).then(function (data) {
+                                                    if (data && data.is_live) {
+                                                        window.location.reload();
+                                                    }
+                                                }).catch(function () {});
+                                            }, 20000);
+                                        })();
+                                    </script>
+                                @else
+                                    <!-- Primary Pay / Play CTA Button -->
+                                    <button type="button" @click="paywallOpen = true"
+                                        class="group relative inline-flex items-center space-x-3 px-7 py-3.5 sm:px-9 sm:py-4 rounded-full bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs sm:text-sm shadow-2xl shadow-red-600/40 ring-4 ring-red-500/20 hover:ring-red-500/40 transition-all duration-200 cursor-pointer">
+                                        <span class="w-9 h-9 rounded-full bg-white text-[#d9252a] flex items-center justify-center shadow-inner group-hover:scale-105 transition">
+                                            <svg class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                        </span>
+                                        <span class="text-left">
+                                            <span class="block leading-none">{{ $isScheduled ? 'Pay & Reserve Pass' : 'Play / Stream Now' }}</span>
+                                            <span class="block text-[10px] font-bold text-red-100 mt-1 tracking-normal">
+                                                @if($isScheduled)
+                                                    {{ $price > 0 ? 'Pre-Pay '.$currency.' '.$formattedPrice.' · Valid Through Event Day' : 'Reserve Free Pass' }}
+                                                @else
+                                                    {{ $price > 0 ? 'Unlock Pass for '.$currency.' '.$formattedPrice : 'Unlock Free Stream Pass' }}
+                                                @endif
+                                            </span>
+                                        </span>
+                                    </button>
+
+                                    <p class="mt-4 text-[11px] text-slate-400 flex items-center justify-center space-x-1.5">
+                                        <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                                        <span>Single-device protected pass — {{ $isScheduled ? 'buy now and watch on event day from this browser.' : 'shared links will not play on other devices.' }}</span>
+                                    </p>
+                                @endif
                             </div>
                         </div>
                     @endif
