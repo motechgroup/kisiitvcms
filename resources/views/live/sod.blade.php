@@ -194,130 +194,136 @@
                         @endif
                     @else
                         <!-- Locked / Scheduled SOD Poster & Modern Countdown Stage (No Embed URL Exposed in DOM) -->
-                        <div class="relative w-full min-h-[460px] sm:min-h-[540px] flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-[#0a1c3d] to-slate-950 py-10 px-5">
+                        <div class="relative w-full min-h-[420px] sm:min-h-[460px] flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-[#0a1c3d] to-slate-950 py-8 sm:py-10 px-5 sm:px-8 lg:px-12">
                             @if($posterUrl)
                                 <img src="{{ $posterUrl }}" alt="" aria-hidden="true"
-                                    class="absolute inset-0 w-full h-full object-cover opacity-25 blur-md scale-110">
-                                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-slate-950/70"></div>
+                                    class="absolute inset-0 w-full h-full object-cover opacity-20 blur-xl scale-110">
+                                <div class="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/80 to-slate-950/90"></div>
                             @endif
 
-                            <div class="relative z-10 w-full max-w-3xl mx-auto text-center flex flex-col items-center">
+                            <div class="relative z-10 w-full {{ $posterUrl ? 'max-w-5xl grid grid-cols-1 md:grid-cols-12 gap-7 lg:gap-10 items-center' : 'max-w-2xl mx-auto text-center flex flex-col items-center' }}">
                                 @if($posterUrl)
-                                    <div class="mb-5 p-1.5 rounded-2xl bg-white/10 border border-white/20 shadow-2xl backdrop-blur-sm">
-                                        <img src="{{ $posterUrl }}" alt="{{ $liveStream->title }} Poster"
-                                            class="w-48 sm:w-64 md:w-72 max-h-60 object-cover rounded-xl">
+                                    <!-- Left Side: Event Flyer / Poster -->
+                                    <div class="md:col-span-5 flex justify-center">
+                                        <div class="w-full max-w-[300px] sm:max-w-[340px] p-2 rounded-2xl bg-white/[0.07] border border-white/15 shadow-2xl backdrop-blur-sm">
+                                            <img src="{{ $posterUrl }}" alt="{{ $liveStream->title }} Poster"
+                                                class="w-full max-h-[380px] object-cover rounded-xl shadow-lg">
+                                        </div>
                                     </div>
                                 @endif
 
-                                <h1 class="text-2xl sm:text-3xl md:text-4xl font-black font-headline text-white leading-tight tracking-tight mb-2">
-                                    {{ $liveStream->title }}
-                                </h1>
+                                <!-- Right Side (or Centered if no poster): Title, Countdown & Pay/Unlock CTA -->
+                                <div class="{{ $posterUrl ? 'md:col-span-7 text-center md:text-left flex flex-col items-center md:items-start' : 'w-full flex flex-col items-center text-center' }}">
+                                    <h1 class="text-2xl sm:text-3xl lg:text-4xl font-black font-headline text-white leading-tight tracking-tight mb-2.5">
+                                        {{ $liveStream->title }}
+                                    </h1>
 
-                                @if($liveStream->description)
-                                    <p class="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed mb-5 line-clamp-2">
-                                        {{ $liveStream->description }}
-                                    </p>
-                                @endif
-
-                                <!-- Modern Glassmorphic Live Countdown Clock -->
-                                @if($hasCountdown && $scheduledIso)
-                                    <div class="w-full max-w-md mb-6">
-                                        <div class="flex items-center justify-center gap-2 mb-3">
-                                            <span class="h-px w-8 bg-gradient-to-r from-transparent to-amber-400/60"></span>
-                                            <span class="text-[11px] font-black uppercase tracking-[0.2em] text-amber-300">
-                                                Event Starts In
-                                            </span>
-                                            <span class="h-px w-8 bg-gradient-to-l from-transparent to-amber-400/60"></span>
-                                        </div>
-
-                                        <div x-show="!countdownDone" class="grid grid-cols-4 gap-2.5 sm:gap-3.5">
-                                            <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-3 py-3.5 shadow-xl">
-                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
-                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="days">00</span>
-                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Days</span>
-                                            </div>
-                                            <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-3 py-3.5 shadow-xl">
-                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
-                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="hours">00</span>
-                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Hours</span>
-                                            </div>
-                                            <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-3 py-3.5 shadow-xl">
-                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
-                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="minutes">00</span>
-                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Minutes</span>
-                                            </div>
-                                            <div class="relative overflow-hidden rounded-2xl bg-[#d9252a]/15 backdrop-blur-md border border-[#d9252a]/40 px-3 py-3.5 shadow-xl">
-                                                <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-[#d9252a] to-transparent"></div>
-                                                <span class="block text-2xl sm:text-4xl font-black font-mono tabular-nums text-red-400 leading-none tracking-tight" x-text="seconds">00</span>
-                                                <span class="block text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-red-200/80 mt-1.5">Seconds</span>
-                                            </div>
-                                        </div>
-
-                                        <p x-show="countdownDone" x-cloak class="text-xs font-bold text-amber-300 uppercase tracking-wider py-2">
-                                            Broadcast starting shortly — please stay on this page...
+                                    @if($liveStream->description)
+                                        <p class="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed mb-5 line-clamp-3">
+                                            {{ $liveStream->description }}
                                         </p>
+                                    @endif
 
-                                        @if($scheduledFormatted)
-                                            <p class="mt-3 text-[11px] font-semibold text-slate-300">
-                                                Scheduled: <span class="text-white">{{ $scheduledFormatted }}</span>
+                                    <!-- Modern Glassmorphic Live Countdown Clock -->
+                                    @if($hasCountdown && $scheduledIso)
+                                        <div class="w-full max-w-md mb-6">
+                                            <div class="flex items-center {{ $posterUrl ? 'justify-center md:justify-start' : 'justify-center' }} gap-2 mb-3">
+                                                <span class="h-px w-6 bg-gradient-to-r from-transparent to-amber-400/60"></span>
+                                                <span class="text-[11px] font-black uppercase tracking-[0.2em] text-amber-300">
+                                                    Event Starts In
+                                                </span>
+                                                <span class="h-px w-6 bg-gradient-to-l from-transparent to-amber-400/60"></span>
+                                            </div>
+
+                                            <div x-show="!countdownDone" class="grid grid-cols-4 gap-2.5 sm:gap-3">
+                                                <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-2.5 py-3 shadow-xl text-center">
+                                                    <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
+                                                    <span class="block text-2xl sm:text-3xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="days">00</span>
+                                                    <span class="block text-[9px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Days</span>
+                                                </div>
+                                                <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-2.5 py-3 shadow-xl text-center">
+                                                    <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
+                                                    <span class="block text-2xl sm:text-3xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="hours">00</span>
+                                                    <span class="block text-[9px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Hours</span>
+                                                </div>
+                                                <div class="relative overflow-hidden rounded-2xl bg-white/[0.06] backdrop-blur-md border border-white/15 px-2.5 py-3 shadow-xl text-center">
+                                                    <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-white/40 to-transparent"></div>
+                                                    <span class="block text-2xl sm:text-3xl font-black font-mono tabular-nums text-white leading-none tracking-tight" x-text="minutes">00</span>
+                                                    <span class="block text-[9px] font-bold uppercase tracking-widest text-slate-400 mt-1.5">Minutes</span>
+                                                </div>
+                                                <div class="relative overflow-hidden rounded-2xl bg-[#d9252a]/15 backdrop-blur-md border border-[#d9252a]/40 px-2.5 py-3 shadow-xl text-center">
+                                                    <div class="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-[#d9252a] to-transparent"></div>
+                                                    <span class="block text-2xl sm:text-3xl font-black font-mono tabular-nums text-red-400 leading-none tracking-tight" x-text="seconds">00</span>
+                                                    <span class="block text-[9px] font-bold uppercase tracking-widest text-red-200/80 mt-1.5">Seconds</span>
+                                                </div>
+                                            </div>
+
+                                            <p x-show="countdownDone" x-cloak class="text-xs font-bold text-amber-300 uppercase tracking-wider py-2">
+                                                Broadcast starting shortly — please stay on this page...
                                             </p>
-                                        @endif
-                                    </div>
-                                @endif
 
-                                @if($isScheduled && $hasAccess && $activePass)
-                                    <!-- Paid Advance Pass Holder Waiting Room -->
-                                    <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-2xl px-6 py-4 max-w-lg text-center space-y-1.5 shadow-xl">
-                                        <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
-                                            ✓ Pass Confirmed &amp; Reserved
-                                        </div>
-                                        <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
-                                            Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
-                                            @if($activePass->expires_at)
-                                                &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                            @if($scheduledFormatted)
+                                                <p class="mt-3 text-[11px] font-semibold text-slate-300">
+                                                    Scheduled: <span class="text-white">{{ $scheduledFormatted }}</span>
+                                                </p>
                                             @endif
-                                        </p>
-                                        <p class="text-[11px] text-slate-300">
-                                            Return to this link on event day — the live stream will unlock automatically as soon as we go live.
-                                        </p>
-                                    </div>
+                                        </div>
+                                    @endif
 
-                                    <script>
-                                        (function () {
-                                            var heartbeatUrl = @json(route('sod.heartbeat', $liveStream->slug));
-                                            setInterval(function () {
-                                                fetch(heartbeatUrl, {
-                                                    credentials: 'same-origin',
-                                                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                                                }).then(function (res) {
-                                                    return res.json();
-                                                }).then(function (data) {
-                                                    if (data && data.is_live) {
-                                                        window.location.reload();
-                                                    }
-                                                }).catch(function () {});
-                                            }, 20000);
-                                        })();
-                                    </script>
-                                @else
-                                    <!-- Primary Pay / Play CTA Button -->
-                                    <button type="button" @click="paywallOpen = true"
-                                        class="group relative inline-flex items-center space-x-3 px-7 py-3.5 sm:px-9 sm:py-4 rounded-full bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs sm:text-sm shadow-2xl shadow-red-600/40 ring-4 ring-red-500/20 hover:ring-red-500/40 transition-all duration-200 cursor-pointer">
-                                        <span class="w-9 h-9 rounded-full bg-white text-[#d9252a] flex items-center justify-center shadow-inner group-hover:scale-105 transition">
-                                            <svg class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                        </span>
-                                        <span class="text-left">
-                                            <span class="block leading-none">{{ ($isScheduled || $hasCountdown) ? 'Pay & Reserve Pass' : 'Play / Stream Now' }}</span>
-                                            <span class="block text-[10px] font-bold text-red-100 mt-1 tracking-normal">
-                                                @if($isScheduled || $hasCountdown)
-                                                    {{ $price > 0 ? 'Pre-Pay '.$currency.' '.$formattedPrice.' · Watch on Event Day' : 'Reserve Free Pass' }}
-                                                @else
-                                                    {{ $price > 0 ? 'Unlock Pass for '.$currency.' '.$formattedPrice : 'Unlock Free Stream Pass' }}
+                                    @if($isScheduled && $hasAccess && $activePass)
+                                        <!-- Paid Advance Pass Holder Waiting Room -->
+                                        <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-2xl px-5 py-4 max-w-lg space-y-1.5 shadow-xl">
+                                            <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
+                                                ✓ Pass Confirmed &amp; Reserved
+                                            </div>
+                                            <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
+                                                Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
+                                                @if($activePass->expires_at)
+                                                    &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
                                                 @endif
+                                            </p>
+                                            <p class="text-[11px] text-slate-300">
+                                                Return to this link on event day — the live stream will unlock automatically as soon as we go live.
+                                            </p>
+                                        </div>
+
+                                        <script>
+                                            (function () {
+                                                var heartbeatUrl = @json(route('sod.heartbeat', $liveStream->slug));
+                                                setInterval(function () {
+                                                    fetch(heartbeatUrl, {
+                                                        credentials: 'same-origin',
+                                                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                                                    }).then(function (res) {
+                                                        return res.json();
+                                                    }).then(function (data) {
+                                                        if (data && data.is_live) {
+                                                            window.location.reload();
+                                                        }
+                                                    }).catch(function () {});
+                                                }, 20000);
+                                            })();
+                                        </script>
+                                    @else
+                                        <!-- Primary Pay / Play CTA Button -->
+                                        <button type="button" @click="paywallOpen = true"
+                                            class="group relative inline-flex items-center space-x-3 px-7 py-3.5 sm:px-9 sm:py-4 rounded-full bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs sm:text-sm shadow-2xl shadow-red-600/40 ring-4 ring-red-500/20 hover:ring-red-500/40 transition-all duration-200 cursor-pointer">
+                                            <span class="w-9 h-9 rounded-full bg-white text-[#d9252a] flex items-center justify-center shadow-inner group-hover:scale-105 transition">
+                                                <svg class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                             </span>
-                                        </span>
-                                    </button>
-                                @endif
+                                            <span class="text-left">
+                                                <span class="block leading-none">{{ ($isScheduled || $hasCountdown) ? 'Pay & Reserve Pass' : 'Play / Stream Now' }}</span>
+                                                <span class="block text-[10px] font-bold text-red-100 mt-1 tracking-normal">
+                                                    @if($isScheduled || $hasCountdown)
+                                                        {{ $price > 0 ? 'Pre-Pay '.$currency.' '.$formattedPrice.' · Watch on Event Day' : 'Reserve Free Pass' }}
+                                                    @else
+                                                        {{ $price > 0 ? 'Unlock Pass for '.$currency.' '.$formattedPrice : 'Unlock Free Stream Pass' }}
+                                                    @endif
+                                                </span>
+                                            </span>
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
                         </div>
                     @endif
