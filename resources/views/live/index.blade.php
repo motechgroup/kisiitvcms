@@ -57,14 +57,42 @@
                         class="relative w-full aspect-video max-h-[80vh] mx-auto bg-black select-none overflow-hidden"
                         style="aspect-ratio: 16 / 9;"
                         @contextmenu.prevent
+                        @mousemove="revealTopBadge()"
                         x-data="{
                             isPlaying: false,
                             isFullscreen: false,
+                            showTopBadge: true,
+                            hideBadgeTimer: null,
                             watchSeconds: 0,
                             init() {
                                 setInterval(() => {
                                     this.watchSeconds++;
                                 }, 1000);
+                                @if($activeStream->usesTwitchIframe())
+                                    this.scheduleBadgeHide(8000);
+                                @endif
+                            },
+                            scheduleBadgeHide(ms = 6000) {
+                                clearTimeout(this.hideBadgeTimer);
+                                this.hideBadgeTimer = setTimeout(() => {
+                                    this.showTopBadge = false;
+                                }, ms);
+                            },
+                            revealTopBadge() {
+                                this.showTopBadge = true;
+                                if (this.isPlaying || {{ $activeStream->usesTwitchIframe() ? 'true' : 'false' }}) {
+                                    this.scheduleBadgeHide(6000);
+                                }
+                            },
+                            onPlaybackChange(playing) {
+                                this.isPlaying = playing;
+                                if (playing) {
+                                    this.showTopBadge = true;
+                                    this.scheduleBadgeHide(6000);
+                                } else {
+                                    clearTimeout(this.hideBadgeTimer);
+                                    this.showTopBadge = true;
+                                }
                             },
                             formattedWatchTime() {
                                 const h = Math.floor(this.watchSeconds / 3600);
@@ -82,7 +110,7 @@
                                 }
                             }
                         }"
-                        @kisiitv-live-twitch-playing.window="isPlaying = $event.detail.playing"
+                        @kisiitv-live-twitch-playing.window="onPlaybackChange($event.detail.playing)"
                         @fullscreenchange.document="isFullscreen = Boolean(document.fullscreenElement)">
                         @if($activeStream->usesTwitchJsPlayer())
                             <!-- Original Twitch Player with Play-First Then Lock Shield & Broadcast Graphics -->
@@ -101,7 +129,8 @@
                             <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
 
                             <!-- Red Broadcast Graphic Bug: Completely Masks Twitch Channel Name, Viewer Count & Follow Button -->
-                            <div class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
+                            <div x-show="showTopBadge" x-transition.opacity.duration.500ms
+                                class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
                                 <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-white/15 bg-black/15">
                                     <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
                                         <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
@@ -194,7 +223,8 @@
                                 <!-- Shield Twitch channel header & Watch-on-Twitch logo + Red Broadcast Bug & Watch Timer -->
                                 <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-28 z-20 bg-transparent" @contextmenu.prevent></div>
                                 <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
-                                <div class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
+                                <div x-show="showTopBadge" x-transition.opacity.duration.500ms
+                                class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
                                     <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-white/15 bg-black/15">
                                         <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
                                             <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
