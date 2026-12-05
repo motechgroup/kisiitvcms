@@ -58,16 +58,21 @@ class SodStreamController extends Controller
             $liveStream->increment('viewer_count');
         }
 
+        $currency = $liveStream->sod_currency ?: 'KES';
+        $priceLabel = (float) $liveStream->sod_price > 0
+            ? $currency.' '.number_format((float) $liveStream->sod_price, 0)
+            : 'Free Pass';
         $scheduleNote = ($isScheduled || $liveStream->hasUpcomingCountdown()) && $liveStream->scheduled_at
             ? ' Scheduled for '.$liveStream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j, Y \a\t g:i A').' EAT.'
             : '';
 
         $title = $liveStream->title;
-        $metaDescription = trim(($liveStream->description ?: "Watch {$liveStream->title} live on Kisii TV Streaming On Demand.").$scheduleNote);
-        $ogTitle = $liveStream->title.' — Kisii TV Live Stream';
+        $metaDescription = trim(($liveStream->description ?: "Watch {$liveStream->title} live on Kisii TV ({$priceLabel}).").$scheduleNote);
+        $ogTitle = $liveStream->title.' — '.$priceLabel.' | Kisii TV Live';
         $ogDescription = $metaDescription;
         $ogImage = $liveStream->posterUrl();
         $canonicalUrl = $liveStream->sodUrl();
+        $ogUrl = $request->fullUrl();
 
         return view('live.sod', compact(
             'liveStream',
@@ -84,7 +89,8 @@ class SodStreamController extends Controller
             'ogTitle',
             'ogDescription',
             'ogImage',
-            'canonicalUrl'
+            'canonicalUrl',
+            'ogUrl'
         ));
     }
 

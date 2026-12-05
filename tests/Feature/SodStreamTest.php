@@ -953,4 +953,53 @@ class SodStreamTest extends TestCase
             'device_key' => 'wrong_key_from_another_device_123456',
         ])->assertStatus(403)->assertJson(['restored' => false]);
     }
+
+    public function test_twitch_sod_player_has_full_click_shield_custom_controls_and_accurate_og_price_url(): void
+    {
+        $twitchSod = LiveStream::factory()->create([
+            'title' => 'Protected Twitch Concert',
+            'platform' => 'twitch',
+            'embed_url' => '<iframe src="https://player.twitch.tv/?channel=secret_channel_99&parent=kisiitv.co.ke"></iframe>',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        // 1. Shared URL includes ?v= in og:url and shows actual price KES 300 in OG metadata
+        $shareUrl = $twitchSod->sodShareUrl();
+        $shareResp = $this->get($shareUrl);
+        $shareResp->assertStatus(200);
+        $shareResp->assertSee('property="og:url" content="'.$shareUrl.'"', false);
+        $shareResp->assertSee('KES 300');
+
+        // 2. Paid viewer on Twitch SOD gets full click-blocking shield + pointer-events-none + custom controls
+        $deviceKey = 'paid_twitch_shield_device_key_12345';
+        StreamAccessPass::create([
+            'live_stream_id' => $twitchSod->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-TWSH001',
+            'buyer_name' => 'Twitch Viewer',
+            'buyer_phone' => '254712345678',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', $deviceKey),
+            'paid_at' => now(),
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        $cookieName = StreamAccessPass::deviceCookieName($twitchSod->id);
+        $paidResp = $this->withCookie($cookieName, $deviceKey)
+            ->get(route('sod.show', $twitchSod->slug));
+
+        $paidResp->assertStatus(200);
+        $paidResp->assertSee('id="kisiitv-sod-click-shield"', false);
+        $paidResp->assertSee('pointer-events-none', false);
+        $paidResp->assertSee('options.controls = false;', false);
+        $paidResp->assertSee('Fullscreen');
+    }
 }

@@ -25,7 +25,7 @@
     <meta property="og:type" content="{{ $ogType ?? 'website' }}">
     <meta property="og:title" content="{{ $ogTitle ?? ($title ?? 'Breaking News, Latest Headlines & In-Depth Analysis') . ' - ' . \App\Models\SiteSetting::get('site_name', 'Kisii TV') }}">
     <meta property="og:description" content="{{ $ogDescription ?? ($metaDescription ?? \App\Models\SiteSetting::get('site_description')) }}">
-    <meta property="og:url" content="{{ $canonicalUrl ?? url()->current() }}">
+    <meta property="og:url" content="{{ $ogUrl ?? ($canonicalUrl ?? url()->current()) }}">
     <meta property="og:image" content="{{ $ogImage ?? (\App\Models\SiteSetting::get('site_logo') ?: asset('images/kisii-tv-logo.png')) }}">
     <meta property="og:image:alt" content="{{ \App\Models\SiteSetting::get('site_name', 'Kisii TV') }} Logo">
     @yield('extra_og_tags')
