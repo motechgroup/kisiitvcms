@@ -117,39 +117,39 @@
                             <div id="kisiitv-twitch-player" class="absolute inset-0 w-full h-full"></div>
 
                             <!-- Always Shield Top Bar (Channel Avatar, Channel Name, Stream Title & Follow Redirects) -->
-                            <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-36 z-20 bg-transparent" @contextmenu.prevent></div>
+                            <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-14 sm:h-36 z-20 bg-transparent" @contextmenu.prevent></div>
 
                             <!-- Full-Frame Shield: Drops Automatically Once Playback Starts (Play-First, Then Lock) -->
                             <div x-show="isPlaying" x-cloak
-                                class="absolute top-36 bottom-12 inset-x-0 z-20 bg-transparent"
+                                class="absolute top-14 sm:top-36 bottom-10 sm:bottom-12 inset-x-0 z-20 bg-transparent"
                                 @contextmenu.prevent>
                             </div>
 
                             <!-- Shield Bottom-Right Twitch Logo & Native Fullscreen -->
-                            <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+                            <div class="absolute bottom-0 right-0 w-44 sm:w-60 h-10 sm:h-12 z-20 bg-transparent" @contextmenu.prevent></div>
 
-                            <!-- Red Broadcast Graphic Bug: Completely Masks Twitch Channel Name, Viewer Count, Avatar & Follow Button -->
+                            <!-- Red Broadcast Graphic Bug: Compact on Mobile (Keeps Center Play Clear), Full Height on Desktop (Hides Follow Button) -->
                             <div x-show="showTopBadge" x-transition.opacity.duration.500ms
-                                class="absolute top-1.5 left-1.5 z-30 pointer-events-none w-[265px] sm:w-[305px] min-h-[128px] flex flex-col justify-between rounded-lg overflow-hidden shadow-2xl border border-red-400/50 bg-slate-950">
-                                <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-white/15 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
-                                    <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
-                                        <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                                class="absolute top-1.5 left-1.5 z-30 pointer-events-none w-[180px] sm:w-[305px] sm:min-h-[128px] flex flex-col justify-between rounded-md sm:rounded-lg overflow-hidden shadow-xl sm:shadow-2xl border border-red-400/50 bg-slate-950">
+                                <div class="px-2 py-1 sm:px-3.5 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 border-b border-white/15 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
+                                    <span class="inline-flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-[11px] font-black uppercase tracking-wider sm:tracking-widest text-white">
+                                        <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-white animate-ping"></span>
                                         <span>LIVE EVENT FEED</span>
                                     </span>
-                                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/35 px-1.5 py-0.5 rounded">
+                                    <span class="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/35 px-1 sm:px-1.5 py-0.5 rounded">
                                         ON AIR
                                     </span>
                                 </div>
-                                <div class="px-3.5 py-3 bg-slate-950 flex-1 flex flex-col justify-between">
+                                <div class="px-2 py-1 sm:px-3.5 sm:py-3 bg-slate-950 flex-1 flex flex-col justify-between">
                                     <div>
-                                        <div class="text-xs sm:text-sm font-black text-white truncate font-headline">
+                                        <div class="text-[10px] sm:text-sm font-black text-white truncate font-headline leading-tight">
                                             {{ $activeStream->title }}
                                         </div>
-                                        <div class="text-[10px] font-bold uppercase tracking-wider text-red-400 mt-1">
+                                        <div class="hidden sm:block text-[10px] font-bold uppercase tracking-wider text-red-400 mt-1">
                                             Kisii TV Digital Broadcast Studio
                                         </div>
                                     </div>
-                                    <div class="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                    <div class="hidden sm:flex mt-2.5 pt-2 border-t border-white/10 items-center justify-between text-[9px] font-bold uppercase tracking-widest text-slate-400">
                                         <span class="inline-flex items-center gap-1.5 text-emerald-400">
                                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                                             Official HD Feed
@@ -160,13 +160,13 @@
                             </div>
 
                             <!-- Bottom-Right Watch-Time Clock & Kisii TV Fullscreen Bar (Covers Twitch Logo) -->
-                            <div class="absolute bottom-1.5 right-2 z-30 flex items-center gap-2 bg-slate-950/95 border border-white/15 rounded-lg px-2.5 py-1.5 shadow-xl" @contextmenu.prevent>
-                                <div class="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-200 pr-2 border-r border-white/15" title="Time Watched">
-                                    <svg class="w-3.5 h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            <div class="absolute bottom-1 sm:bottom-1.5 right-1.5 sm:right-2 z-30 flex items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-white/15 rounded-md sm:rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-xl" @contextmenu.prevent>
+                                <div class="flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-[10px] font-mono font-bold text-slate-200 pr-1.5 sm:pr-2 border-r border-white/15" title="Time Watched">
+                                    <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     <span class="tabular-nums" x-text="formattedWatchTime()">00:00:00</span>
                                 </div>
                                 <button type="button" @click="toggleFullscreen()"
-                                    class="px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
+                                    class="px-1.5 sm:px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
                                     <span x-text="isFullscreen ? 'Exit' : 'Fullscreen'">Fullscreen</span>
                                 </button>
                             </div>
@@ -230,29 +230,29 @@
                             </iframe>
                             @if($activeStream->usesTwitchIframe())
                                 <!-- Shield Twitch channel header & Watch-on-Twitch logo + Red Broadcast Bug & Watch Timer -->
-                                <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-36 z-20 bg-transparent" @contextmenu.prevent></div>
-                                <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-14 sm:h-36 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <div class="absolute bottom-0 right-0 w-44 sm:w-60 h-10 sm:h-12 z-20 bg-transparent" @contextmenu.prevent></div>
                                 <div x-show="showTopBadge" x-transition.opacity.duration.500ms
-                                    class="absolute top-1.5 left-1.5 z-30 pointer-events-none w-[265px] sm:w-[305px] min-h-[128px] flex flex-col justify-between rounded-lg overflow-hidden shadow-2xl border border-red-400/50 bg-slate-950">
-                                    <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-white/15 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
-                                        <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
-                                            <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                                    class="absolute top-1.5 left-1.5 z-30 pointer-events-none w-[180px] sm:w-[305px] sm:min-h-[128px] flex flex-col justify-between rounded-md sm:rounded-lg overflow-hidden shadow-xl sm:shadow-2xl border border-red-400/50 bg-slate-950">
+                                    <div class="px-2 py-1 sm:px-3.5 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 border-b border-white/15 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
+                                        <span class="inline-flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-[11px] font-black uppercase tracking-wider sm:tracking-widest text-white">
+                                            <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-white animate-ping"></span>
                                             <span>LIVE EVENT FEED</span>
                                         </span>
-                                        <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/35 px-1.5 py-0.5 rounded">
+                                        <span class="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/35 px-1 sm:px-1.5 py-0.5 rounded">
                                             ON AIR
                                         </span>
                                     </div>
-                                    <div class="px-3.5 py-3 bg-slate-950 flex-1 flex flex-col justify-between">
+                                    <div class="px-2 py-1 sm:px-3.5 sm:py-3 bg-slate-950 flex-1 flex flex-col justify-between">
                                         <div>
-                                            <div class="text-xs sm:text-sm font-black text-white truncate font-headline">
+                                            <div class="text-[10px] sm:text-sm font-black text-white truncate font-headline leading-tight">
                                                 {{ $activeStream->title }}
                                             </div>
-                                            <div class="text-[10px] font-bold uppercase tracking-wider text-red-400 mt-1">
+                                            <div class="hidden sm:block text-[10px] font-bold uppercase tracking-wider text-red-400 mt-1">
                                                 Kisii TV Digital Broadcast Studio
                                             </div>
                                         </div>
-                                        <div class="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                        <div class="hidden sm:flex mt-2.5 pt-2 border-t border-white/10 items-center justify-between text-[9px] font-bold uppercase tracking-widest text-slate-400">
                                             <span class="inline-flex items-center gap-1.5 text-emerald-400">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                                                 Official HD Feed
@@ -261,13 +261,13 @@
                                         </div>
                                     </div>
                                 </div>
-                                <div class="absolute bottom-1.5 right-2 z-30 flex items-center gap-2 bg-slate-950/95 border border-white/15 rounded-lg px-2.5 py-1.5 shadow-xl" @contextmenu.prevent>
-                                    <div class="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-200 pr-2 border-r border-white/15" title="Time Watched">
-                                        <svg class="w-3.5 h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <div class="absolute bottom-1 sm:bottom-1.5 right-1.5 sm:right-2 z-30 flex items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-white/15 rounded-md sm:rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-xl" @contextmenu.prevent>
+                                    <div class="flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-[10px] font-mono font-bold text-slate-200 pr-1.5 sm:pr-2 border-r border-white/15" title="Time Watched">
+                                        <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                         <span class="tabular-nums" x-text="formattedWatchTime()">00:00:00</span>
                                     </div>
                                     <button type="button" @click="toggleFullscreen()"
-                                        class="px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
+                                        class="px-1.5 sm:px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
                                         <span x-text="isFullscreen ? 'Exit' : 'Fullscreen'">Fullscreen</span>
                                     </button>
                                 </div>
