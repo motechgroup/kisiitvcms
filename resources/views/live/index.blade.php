@@ -60,6 +60,18 @@
                         x-data="{
                             isPlaying: false,
                             isFullscreen: false,
+                            watchSeconds: 0,
+                            init() {
+                                setInterval(() => {
+                                    this.watchSeconds++;
+                                }, 1000);
+                            },
+                            formattedWatchTime() {
+                                const h = Math.floor(this.watchSeconds / 3600);
+                                const m = Math.floor((this.watchSeconds % 3600) / 60);
+                                const s = this.watchSeconds % 60;
+                                return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+                            },
                             toggleFullscreen() {
                                 const wrap = document.getElementById('kisiitv-live-player-wrapper');
                                 if (!wrap) return;
@@ -73,32 +85,53 @@
                         @kisiitv-live-twitch-playing.window="isPlaying = $event.detail.playing"
                         @fullscreenchange.document="isFullscreen = Boolean(document.fullscreenElement)">
                         @if($activeStream->usesTwitchJsPlayer())
-                            <!-- Original Twitch Player with Play-First Then Lock Shield & Kisii TV Fullscreen -->
+                            <!-- Original Twitch Player with Play-First Then Lock Shield & Broadcast Graphics -->
                             <div id="kisiitv-twitch-player" class="absolute inset-0 w-full h-full"></div>
 
                             <!-- Always Shield Top Bar (Channel Avatar, Channel Name, Stream Title & Follow Redirects) -->
-                            <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-20 z-20 bg-transparent" @contextmenu.prevent></div>
+                            <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-28 z-20 bg-transparent" @contextmenu.prevent></div>
 
                             <!-- Full-Frame Shield: Drops Automatically Once Playback Starts (Play-First, Then Lock) -->
                             <div x-show="isPlaying" x-cloak
-                                class="absolute top-20 bottom-12 inset-x-0 z-20 bg-transparent"
+                                class="absolute top-28 bottom-12 inset-x-0 z-20 bg-transparent"
                                 @contextmenu.prevent>
                             </div>
 
-                            <!-- Shield Bottom-Right Twitch Logo & Native Fullscreen (Replaced by Kisii TV Fullscreen) -->
-                            <div class="absolute bottom-0 right-0 w-44 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+                            <!-- Shield Bottom-Right Twitch Logo & Native Fullscreen -->
+                            <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
 
-                            <!-- Top-Left Channel Name / Avatar Mask -->
-                            <div class="absolute top-3 left-3 z-30 pointer-events-none inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-950/95 border border-white/15 text-[10px] font-black uppercase tracking-wider text-white shadow-lg">
-                                <span class="w-1.5 h-1.5 rounded-full bg-[#d9252a] animate-ping"></span>
-                                <span>Kisii TV Live</span>
+                            <!-- Red Broadcast Graphic Bug: Completely Masks Twitch Channel Name, Viewer Count & Follow Button -->
+                            <div class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
+                                <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-white/15 bg-black/15">
+                                    <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
+                                        <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                                        <span>LIVE EVENT FEED</span>
+                                    </span>
+                                    <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/30 px-1.5 py-0.5 rounded">
+                                        ON AIR
+                                    </span>
+                                </div>
+                                <div class="px-3 py-2 bg-slate-950/90">
+                                    <div class="text-[11px] sm:text-xs font-black text-white truncate font-headline">
+                                        {{ $activeStream->title }}
+                                    </div>
+                                    <div class="text-[9px] font-bold uppercase tracking-wider text-red-400 mt-0.5">
+                                        Kisii TV Digital Broadcast Studio
+                                    </div>
+                                </div>
                             </div>
 
-                            <!-- Kisii TV Fullscreen Button (Keeps Shield Active in Fullscreen Mode) -->
-                            <button type="button" @click="toggleFullscreen()" @contextmenu.prevent
-                                class="absolute bottom-2 right-2 z-30 px-2.5 py-1 rounded bg-slate-950/90 hover:bg-[#d9252a] text-white border border-white/20 text-[10px] font-black uppercase tracking-wider shadow transition cursor-pointer">
-                                <span x-text="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'">Fullscreen</span>
-                            </button>
+                            <!-- Bottom-Right Watch-Time Clock & Kisii TV Fullscreen Bar (Covers Twitch Logo) -->
+                            <div class="absolute bottom-1.5 right-2 z-30 flex items-center gap-2 bg-slate-950/95 border border-white/15 rounded-lg px-2.5 py-1.5 shadow-xl" @contextmenu.prevent>
+                                <div class="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-200 pr-2 border-r border-white/15" title="Time Watched">
+                                    <svg class="w-3.5 h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <span class="tabular-nums" x-text="formattedWatchTime()">00:00:00</span>
+                                </div>
+                                <button type="button" @click="toggleFullscreen()"
+                                    class="px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
+                                    <span x-text="isFullscreen ? 'Exit' : 'Fullscreen'">Fullscreen</span>
+                                </button>
+                            </div>
 
                             <script src="https://player.twitch.tv/js/embed/v1.js"></script>
                             <script>
@@ -158,17 +191,38 @@
                                 allowfullscreen>
                             </iframe>
                             @if($activeStream->usesTwitchIframe())
-                                <!-- Shield Twitch channel header & Watch-on-Twitch logo + Kisii TV Fullscreen -->
-                                <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-20 z-20 bg-transparent" @contextmenu.prevent></div>
-                                <div class="absolute bottom-0 right-0 w-44 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
-                                <div class="absolute top-3 left-3 z-30 pointer-events-none inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-950/95 border border-white/15 text-[10px] font-black uppercase tracking-wider text-white shadow-lg">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-[#d9252a] animate-ping"></span>
-                                    <span>Kisii TV Live</span>
+                                <!-- Shield Twitch channel header & Watch-on-Twitch logo + Red Broadcast Bug & Watch Timer -->
+                                <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-28 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <div class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
+                                    <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-white/15 bg-black/15">
+                                        <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
+                                            <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                                            <span>LIVE EVENT FEED</span>
+                                        </span>
+                                        <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/30 px-1.5 py-0.5 rounded">
+                                            ON AIR
+                                        </span>
+                                    </div>
+                                    <div class="px-3 py-2 bg-slate-950/90">
+                                        <div class="text-[11px] sm:text-xs font-black text-white truncate font-headline">
+                                            {{ $activeStream->title }}
+                                        </div>
+                                        <div class="text-[9px] font-bold uppercase tracking-wider text-red-400 mt-0.5">
+                                            Kisii TV Digital Broadcast Studio
+                                        </div>
+                                    </div>
                                 </div>
-                                <button type="button" @click="toggleFullscreen()" @contextmenu.prevent
-                                    class="absolute bottom-2 right-2 z-30 px-2.5 py-1 rounded bg-slate-950/90 hover:bg-[#d9252a] text-white border border-white/20 text-[10px] font-black uppercase tracking-wider shadow transition cursor-pointer">
-                                    <span x-text="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'">Fullscreen</span>
-                                </button>
+                                <div class="absolute bottom-1.5 right-2 z-30 flex items-center gap-2 bg-slate-950/95 border border-white/15 rounded-lg px-2.5 py-1.5 shadow-xl" @contextmenu.prevent>
+                                    <div class="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-200 pr-2 border-r border-white/15" title="Time Watched">
+                                        <svg class="w-3.5 h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                        <span class="tabular-nums" x-text="formattedWatchTime()">00:00:00</span>
+                                    </div>
+                                    <button type="button" @click="toggleFullscreen()"
+                                        class="px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
+                                        <span x-text="isFullscreen ? 'Exit' : 'Fullscreen'">Fullscreen</span>
+                                    </button>
+                                </div>
                                 <script>
                                     (function () {
                                         if (window.location.hostname === '0.0.0.0' || window.location.hostname === '127.0.0.1') {

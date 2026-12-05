@@ -999,7 +999,8 @@ class SodStreamTest extends TestCase
         $paidResp->assertStatus(200);
         $paidResp->assertSee('id="kisiitv-sod-click-shield"', false);
         $paidResp->assertSee('id="kisiitv-sod-iframe"', false);
-        $paidResp->assertSee('h-20 z-20', false);
+        $paidResp->assertSee('LIVE EVENT FEED');
+        $paidResp->assertSee('formattedWatchTime()');
         $paidResp->assertSee('Fullscreen');
     }
 }
