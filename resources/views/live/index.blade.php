@@ -53,15 +53,52 @@
             <!-- Full-Width Responsive Video Player & Stream Details -->
             <div class="space-y-5 sm:space-y-6">
                 <div class="w-full bg-black border border-slate-800 sm:border-2 shadow-2xl overflow-hidden rounded-md sm:rounded-lg">
-                    <div class="relative w-full aspect-video max-h-[80vh] mx-auto select-none" style="aspect-ratio: 16 / 9;" @contextmenu.prevent>
+                    <div id="kisiitv-live-player-wrapper"
+                        class="relative w-full aspect-video max-h-[80vh] mx-auto bg-black select-none overflow-hidden"
+                        style="aspect-ratio: 16 / 9;"
+                        @contextmenu.prevent
+                        x-data="{
+                            isPlaying: false,
+                            isFullscreen: false,
+                            toggleFullscreen() {
+                                const wrap = document.getElementById('kisiitv-live-player-wrapper');
+                                if (!wrap) return;
+                                if (!document.fullscreenElement) {
+                                    wrap.requestFullscreen().then(() => { this.isFullscreen = true; }).catch(() => {});
+                                } else {
+                                    document.exitFullscreen().then(() => { this.isFullscreen = false; }).catch(() => {});
+                                }
+                            }
+                        }"
+                        @kisiitv-live-twitch-playing.window="isPlaying = $event.detail.playing"
+                        @fullscreenchange.document="isFullscreen = Boolean(document.fullscreenElement)">
                         @if($activeStream->usesTwitchJsPlayer())
-                            <!-- Original Twitch Player with Targeted Shields Blocking Redirects to twitch.tv -->
+                            <!-- Original Twitch Player with Play-First Then Lock Shield & Kisii TV Fullscreen -->
                             <div id="kisiitv-twitch-player" class="absolute inset-0 w-full h-full"></div>
 
-                            <!-- Shield Top Bar (Blocks Channel Avatar, Channel Name, Title & Follow Redirects) -->
+                            <!-- Always Shield Top Bar (Channel Avatar, Channel Name, Stream Title & Follow Redirects) -->
                             <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-20 z-20 bg-transparent" @contextmenu.prevent></div>
-                            <!-- Shield Bottom-Right Twitch Logo ("Watch on Twitch" Link) while keeping Fullscreen clickable -->
-                            <div class="absolute bottom-0 right-12 w-32 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+
+                            <!-- Full-Frame Shield: Drops Automatically Once Playback Starts (Play-First, Then Lock) -->
+                            <div x-show="isPlaying" x-cloak
+                                class="absolute top-20 bottom-12 inset-x-0 z-20 bg-transparent"
+                                @contextmenu.prevent>
+                            </div>
+
+                            <!-- Shield Bottom-Right Twitch Logo & Native Fullscreen (Replaced by Kisii TV Fullscreen) -->
+                            <div class="absolute bottom-0 right-0 w-44 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+
+                            <!-- Top-Left Channel Name / Avatar Mask -->
+                            <div class="absolute top-3 left-3 z-30 pointer-events-none inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-950/95 border border-white/15 text-[10px] font-black uppercase tracking-wider text-white shadow-lg">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#d9252a] animate-ping"></span>
+                                <span>Kisii TV Live</span>
+                            </div>
+
+                            <!-- Kisii TV Fullscreen Button (Keeps Shield Active in Fullscreen Mode) -->
+                            <button type="button" @click="toggleFullscreen()" @contextmenu.prevent
+                                class="absolute bottom-2 right-2 z-30 px-2.5 py-1 rounded bg-slate-950/90 hover:bg-[#d9252a] text-white border border-white/20 text-[10px] font-black uppercase tracking-wider shadow transition cursor-pointer">
+                                <span x-text="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'">Fullscreen</span>
+                            </button>
 
                             <script src="https://player.twitch.tv/js/embed/v1.js"></script>
                             <script>
@@ -95,6 +132,12 @@
                                                 player.play();
                                             } catch (e) {}
                                         });
+                                        player.addEventListener(Twitch.Player.PLAYING, function () {
+                                            window.dispatchEvent(new CustomEvent('kisiitv-live-twitch-playing', { detail: { playing: true } }));
+                                        });
+                                        player.addEventListener(Twitch.Player.PAUSE, function () {
+                                            window.dispatchEvent(new CustomEvent('kisiitv-live-twitch-playing', { detail: { playing: false } }));
+                                        });
                                     };
 
                                     if (document.readyState === 'loading') {
@@ -115,9 +158,17 @@
                                 allowfullscreen>
                             </iframe>
                             @if($activeStream->usesTwitchIframe())
-                                <!-- Shield Twitch channel header & Watch-on-Twitch logo while keeping Play/Volume/Fullscreen working -->
+                                <!-- Shield Twitch channel header & Watch-on-Twitch logo + Kisii TV Fullscreen -->
                                 <div id="kisiitv-live-click-shield" class="absolute top-0 inset-x-0 h-20 z-20 bg-transparent" @contextmenu.prevent></div>
-                                <div class="absolute bottom-0 right-12 w-32 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <div class="absolute bottom-0 right-0 w-44 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <div class="absolute top-3 left-3 z-30 pointer-events-none inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-950/95 border border-white/15 text-[10px] font-black uppercase tracking-wider text-white shadow-lg">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-[#d9252a] animate-ping"></span>
+                                    <span>Kisii TV Live</span>
+                                </div>
+                                <button type="button" @click="toggleFullscreen()" @contextmenu.prevent
+                                    class="absolute bottom-2 right-2 z-30 px-2.5 py-1 rounded bg-slate-950/90 hover:bg-[#d9252a] text-white border border-white/20 text-[10px] font-black uppercase tracking-wider shadow transition cursor-pointer">
+                                    <span x-text="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'">Fullscreen</span>
+                                </button>
                                 <script>
                                     (function () {
                                         if (window.location.hostname === '0.0.0.0' || window.location.hostname === '127.0.0.1') {
