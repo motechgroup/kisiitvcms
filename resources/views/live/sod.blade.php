@@ -111,21 +111,48 @@
                                 class="relative w-full h-full bg-black select-none overflow-hidden"
                                 @contextmenu.prevent
                                 x-data="{
-                                    playing: true,
-                                    muted: false,
+                                    playing: false,
+                                    muted: true,
                                     volume: 100,
                                     isFullscreen: false,
+                                    onShieldClick() {
+                                        const p = window.__kisiitvSodTwitchPlayer;
+                                        if (!p) return;
+                                        if (!this.playing) {
+                                            p.setMuted(false);
+                                            this.muted = false;
+                                            p.play();
+                                            this.playing = true;
+                                        } else if (this.muted) {
+                                            p.setMuted(false);
+                                            this.muted = false;
+                                        } else {
+                                            p.pause();
+                                            this.playing = false;
+                                        }
+                                    },
                                     togglePlay() {
                                         const p = window.__kisiitvSodTwitchPlayer;
                                         if (!p) return;
-                                        if (this.playing) { p.pause(); this.playing = false; }
-                                        else { p.play(); this.playing = true; }
+                                        if (this.playing) {
+                                            p.pause();
+                                            this.playing = false;
+                                        } else {
+                                            p.setMuted(false);
+                                            this.muted = false;
+                                            p.play();
+                                            this.playing = true;
+                                        }
                                     },
                                     toggleMute() {
                                         const p = window.__kisiitvSodTwitchPlayer;
                                         if (!p) return;
                                         this.muted = !this.muted;
                                         p.setMuted(this.muted);
+                                        if (!this.muted && this.volume === 0) {
+                                            this.volume = 100;
+                                            p.setVolume(1);
+                                        }
                                     },
                                     setVol(val) {
                                         const p = window.__kisiitvSodTwitchPlayer;
@@ -144,16 +171,22 @@
                                             document.exitFullscreen().then(() => { this.isFullscreen = false; }).catch(() => {});
                                         }
                                     }
-                                }">
+                                }"
+                                @kisiitv-sod-twitch-state.window="playing = $event.detail.playing">
                                 <!-- Non-clickable Twitch Embed Container -->
                                 <div id="kisiitv-sod-twitch-player" class="absolute inset-0 w-full h-full pointer-events-none select-none"></div>
 
                                 <!-- Full-Screen Anti-Click & Anti-Right-Click Shield (Blocks Twitch Logo, Channel & External Links) -->
                                 <div id="kisiitv-sod-click-shield"
-                                    @click="togglePlay()"
+                                    @click="onShieldClick()"
                                     @contextmenu.prevent
-                                    class="absolute inset-0 z-20 cursor-pointer bg-transparent"
-                                    title="Protected Kisii TV Live Stream">
+                                    class="absolute inset-0 z-20 cursor-pointer bg-transparent flex items-center justify-center"
+                                    title="Click to Play / Unmute">
+                                    <div x-show="!playing || muted" x-cloak
+                                        class="px-5 py-2.5 rounded-full bg-slate-950/85 border border-white/25 text-white text-xs font-black uppercase tracking-wider shadow-2xl backdrop-blur-sm flex items-center gap-2 hover:bg-[#d9252a] transition">
+                                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                        <span x-text="!playing ? 'Click to Play Stream' : 'Click to Unmute Sound'">Click to Play Stream</span>
+                                    </div>
                                 </div>
 
                                 <!-- Top Corner Kisii TV Broadcast Mask -->
@@ -219,15 +252,22 @@
                                         options.width = '100%';
                                         options.height = '100%';
                                         options.autoplay = true;
+                                        options.muted = true;
                                         options.controls = false;
 
                                         var player = new Twitch.Player('kisiitv-sod-twitch-player', options);
                                         window.__kisiitvSodTwitchPlayer = player;
                                         player.addEventListener(Twitch.Player.READY, function () {
                                             try {
-                                                player.setMuted(false);
+                                                player.setMuted(true);
                                                 player.play();
                                             } catch (e) {}
+                                        });
+                                        player.addEventListener(Twitch.Player.PLAYING, function () {
+                                            window.dispatchEvent(new CustomEvent('kisiitv-sod-twitch-state', { detail: { playing: true } }));
+                                        });
+                                        player.addEventListener(Twitch.Player.PAUSE, function () {
+                                            window.dispatchEvent(new CustomEvent('kisiitv-sod-twitch-state', { detail: { playing: false } }));
                                         });
                                     };
 
