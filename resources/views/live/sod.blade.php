@@ -168,35 +168,44 @@
                                 <div id="kisiitv-sod-twitch-player" class="absolute inset-0 w-full h-full"></div>
 
                                 <!-- Always Shield Top Bar (Blocks Channel Avatar, Channel Name, Title & Follow Redirects) -->
-                                <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-28 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-36 z-20 bg-transparent" @contextmenu.prevent></div>
 
                                 <!-- Full-Frame Shield: Drops Automatically Once Playback Starts (Play-First, Then Lock) -->
                                 <div x-show="isPlaying" x-cloak
-                                    class="absolute top-28 bottom-12 inset-x-0 z-20 bg-transparent"
+                                    class="absolute top-36 bottom-12 inset-x-0 z-20 bg-transparent"
                                     @contextmenu.prevent>
                                 </div>
 
                                 <!-- Shield Bottom-Right Twitch Logo & Native Fullscreen -->
                                 <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
 
-                                <!-- Red Broadcast Graphic Bug: Completely Masks Twitch Channel Name, Viewer Count & Follow Button -->
+                                <!-- Red Broadcast Graphic Bug: Completely Masks Twitch Channel Name, Viewer Count, Avatar & Follow Button -->
                                 <div x-show="showTopBadge" x-transition.opacity.duration.500ms
-                                    class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
-                                    <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-white/15 bg-black/15">
+                                    class="absolute top-1.5 left-1.5 z-30 pointer-events-none w-[265px] sm:w-[305px] min-h-[128px] flex flex-col justify-between rounded-lg overflow-hidden shadow-2xl border border-red-400/50 bg-slate-950">
+                                    <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-white/15 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
                                         <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
                                             <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
                                             <span>LIVE EVENT FEED</span>
                                         </span>
-                                        <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/30 px-1.5 py-0.5 rounded">
+                                        <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/35 px-1.5 py-0.5 rounded">
                                             ON AIR
                                         </span>
                                     </div>
-                                    <div class="px-3 py-2 bg-slate-950/90">
-                                        <div class="text-[11px] sm:text-xs font-black text-white truncate font-headline">
-                                            {{ $liveStream->title }}
+                                    <div class="px-3.5 py-3 bg-slate-950 flex-1 flex flex-col justify-between">
+                                        <div>
+                                            <div class="text-xs sm:text-sm font-black text-white truncate font-headline">
+                                                {{ $liveStream->title }}
+                                            </div>
+                                            <div class="text-[10px] font-bold uppercase tracking-wider text-red-400 mt-1">
+                                                Kisii TV Exclusive Stream
+                                            </div>
                                         </div>
-                                        <div class="text-[9px] font-bold uppercase tracking-wider text-red-400 mt-0.5">
-                                            Kisii TV Exclusive Stream
+                                        <div class="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                            <span class="inline-flex items-center gap-1.5 text-emerald-400">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                                Official HD Feed
+                                            </span>
+                                            <span>kisiitv.co.ke</span>
                                         </div>
                                     </div>
                                 </div>
@@ -269,25 +278,34 @@
                                 </iframe>
                                 @if($liveStream->usesTwitchIframe())
                                     <!-- Shield Twitch channel header & Watch-on-Twitch logo + Red Broadcast Bug & Watch Timer -->
-                                    <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-28 z-20 bg-transparent" @contextmenu.prevent></div>
+                                    <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-36 z-20 bg-transparent" @contextmenu.prevent></div>
                                     <div class="absolute bottom-0 right-0 w-60 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
                                     <div x-show="showTopBadge" x-transition.opacity.duration.500ms
-                                    class="absolute top-2 left-2 z-30 pointer-events-none w-[250px] sm:w-[290px] rounded-lg overflow-hidden shadow-2xl border border-red-400/40 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
-                                        <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-white/15 bg-black/15">
+                                        class="absolute top-1.5 left-1.5 z-30 pointer-events-none w-[265px] sm:w-[305px] min-h-[128px] flex flex-col justify-between rounded-lg overflow-hidden shadow-2xl border border-red-400/50 bg-slate-950">
+                                        <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-white/15 bg-gradient-to-r from-[#d9252a] via-[#b91c1c] to-[#0a1c3d]">
                                             <span class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-white">
                                                 <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
                                                 <span>LIVE EVENT FEED</span>
                                             </span>
-                                            <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/30 px-1.5 py-0.5 rounded">
+                                            <span class="text-[9px] font-extrabold uppercase tracking-wider text-red-100 bg-black/35 px-1.5 py-0.5 rounded">
                                                 ON AIR
                                             </span>
                                         </div>
-                                        <div class="px-3 py-2 bg-slate-950/90">
-                                            <div class="text-[11px] sm:text-xs font-black text-white truncate font-headline">
-                                                {{ $liveStream->title }}
+                                        <div class="px-3.5 py-3 bg-slate-950 flex-1 flex flex-col justify-between">
+                                            <div>
+                                                <div class="text-xs sm:text-sm font-black text-white truncate font-headline">
+                                                    {{ $liveStream->title }}
+                                                </div>
+                                                <div class="text-[10px] font-bold uppercase tracking-wider text-red-400 mt-1">
+                                                    Kisii TV Exclusive Stream
+                                                </div>
                                             </div>
-                                            <div class="text-[9px] font-bold uppercase tracking-wider text-red-400 mt-0.5">
-                                                Kisii TV Exclusive Stream
+                                            <div class="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between text-[9px] font-bold uppercase tracking-widest text-slate-400">
+                                                <span class="inline-flex items-center gap-1.5 text-emerald-400">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                                    Official HD Feed
+                                                </span>
+                                                <span>kisiitv.co.ke</span>
                                             </div>
                                         </div>
                                     </div>
