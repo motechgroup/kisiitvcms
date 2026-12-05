@@ -54,13 +54,15 @@
             <div class="space-y-5 sm:space-y-6">
                 <div class="w-full bg-black border border-slate-800 sm:border-2 shadow-2xl overflow-hidden rounded-md sm:rounded-lg">
                     <div id="kisiitv-live-player-wrapper"
-                        class="relative w-full aspect-video max-h-[80vh] mx-auto bg-black select-none overflow-hidden"
-                        style="aspect-ratio: 16 / 9;"
+                        class="bg-black select-none overflow-hidden"
+                        :class="isRotated ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 z-[9999] rounded-none border-0 max-h-none' : 'relative w-full aspect-video max-h-[80vh] mx-auto'"
+                        :style="isRotated ? 'width: 100dvh; height: 100dvw;' : 'aspect-ratio: 16 / 9;'"
                         @contextmenu.prevent
                         @mousemove="revealTopBadge()"
                         x-data="{
                             isPlaying: false,
                             isFullscreen: false,
+                            isRotated: false,
                             showTopBadge: true,
                             hideBadgeTimer: null,
                             watchSeconds: 0,
@@ -100,18 +102,103 @@
                                 const s = this.watchSeconds % 60;
                                 return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
                             },
+                            isMobileDevice() {
+                                return window.innerWidth < 768 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+                            },
+                            lockOrientation(mode) {
+                                if (screen.orientation && screen.orientation.lock) {
+                                    return screen.orientation.lock(mode).catch(() => {});
+                                }
+                                return Promise.resolve();
+                            },
+                            unlockOrientation() {
+                                if (screen.orientation && screen.orientation.unlock) {
+                                    try { screen.orientation.unlock(); } catch (e) {}
+                                }
+                            },
+                            enterCssLandscape() {
+                                this.isRotated = true;
+                                this.isFullscreen = true;
+                                document.body.style.overflow = 'hidden';
+                            },
+                            exitCssLandscape() {
+                                this.isRotated = false;
+                                this.isFullscreen = false;
+                                document.body.style.overflow = '';
+                            },
+                            onFullscreenChange() {
+                                const active = Boolean(document.fullscreenElement);
+                                this.isFullscreen = active || this.isRotated;
+                                if (!active && !this.isRotated) {
+                                    this.unlockOrientation();
+                                }
+                            },
                             toggleFullscreen() {
                                 const wrap = document.getElementById('kisiitv-live-player-wrapper');
                                 if (!wrap) return;
+                                if (this.isRotated) {
+                                    this.exitCssLandscape();
+                                    return;
+                                }
                                 if (!document.fullscreenElement) {
-                                    wrap.requestFullscreen().then(() => { this.isFullscreen = true; }).catch(() => {});
+                                    if (wrap.requestFullscreen) {
+                                        wrap.requestFullscreen().then(() => {
+                                            this.isFullscreen = true;
+                                            if (this.isMobileDevice()) {
+                                                this.lockOrientation('landscape');
+                                            }
+                                        }).catch(() => {
+                                            if (this.isMobileDevice()) {
+                                                this.enterCssLandscape();
+                                            }
+                                        });
+                                    } else if (this.isMobileDevice()) {
+                                        this.enterCssLandscape();
+                                    }
                                 } else {
+                                    this.unlockOrientation();
                                     document.exitFullscreen().then(() => { this.isFullscreen = false; }).catch(() => {});
+                                }
+                            },
+                            toggleRotate() {
+                                const wrap = document.getElementById('kisiitv-live-player-wrapper');
+                                if (!wrap) return;
+                                if (this.isRotated) {
+                                    this.exitCssLandscape();
+                                    return;
+                                }
+                                if (document.fullscreenElement) {
+                                    const currentType = (screen.orientation && screen.orientation.type) ? screen.orientation.type : '';
+                                    const nextMode = currentType.startsWith('landscape') ? 'portrait' : 'landscape';
+                                    if (screen.orientation && screen.orientation.lock) {
+                                        screen.orientation.lock(nextMode).catch(() => {
+                                            document.exitFullscreen().catch(() => {});
+                                            this.enterCssLandscape();
+                                        });
+                                    } else {
+                                        document.exitFullscreen().catch(() => {});
+                                        this.enterCssLandscape();
+                                    }
+                                    return;
+                                }
+                                if (wrap.requestFullscreen && screen.orientation && screen.orientation.lock) {
+                                    wrap.requestFullscreen().then(() => {
+                                        this.isFullscreen = true;
+                                        screen.orientation.lock('landscape').catch(() => {
+                                            document.exitFullscreen().catch(() => {});
+                                            this.enterCssLandscape();
+                                        });
+                                    }).catch(() => {
+                                        this.enterCssLandscape();
+                                    });
+                                } else {
+                                    this.enterCssLandscape();
                                 }
                             }
                         }"
                         @kisiitv-live-twitch-playing.window="onPlaybackChange($event.detail.playing)"
-                        @fullscreenchange.document="isFullscreen = Boolean(document.fullscreenElement)">
+                        @fullscreenchange.document="onFullscreenChange()"
+                        @keydown.escape.window="if (isRotated) exitCssLandscape()">
                         @if($activeStream->usesTwitchJsPlayer())
                             <!-- Original Twitch Player with Play-First Then Lock Shield & Broadcast Graphics -->
                             <div id="kisiitv-twitch-player" class="absolute inset-0 w-full h-full"></div>
@@ -159,12 +246,17 @@
                                 </div>
                             </div>
 
-                            <!-- Bottom-Right Watch-Time Clock & Kisii TV Fullscreen Bar (Covers Twitch Logo) -->
+                            <!-- Bottom-Right Watch-Time Clock, Mobile Rotate & Kisii TV Fullscreen Bar (Covers Twitch Logo) -->
                             <div class="absolute bottom-1 sm:bottom-1.5 right-1.5 sm:right-2 z-30 flex items-center gap-1.5 sm:gap-2 bg-slate-950/95 border border-white/15 rounded-md sm:rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-xl" @contextmenu.prevent>
                                 <div class="flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-[10px] font-mono font-bold text-slate-200 pr-1.5 sm:pr-2 border-r border-white/15" title="Time Watched">
                                     <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                     <span class="tabular-nums" x-text="formattedWatchTime()">00:00:00</span>
                                 </div>
+                                <button type="button" x-show="isMobileDevice()" @click="toggleRotate()" title="Rotate Screen"
+                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 text-[9px] font-bold uppercase tracking-wider transition cursor-pointer">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                    <span>Rotate</span>
+                                </button>
                                 <button type="button" @click="toggleFullscreen()"
                                     class="px-1.5 sm:px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
                                     <span x-text="isFullscreen ? 'Exit' : 'Fullscreen'">Fullscreen</span>
@@ -266,6 +358,11 @@
                                         <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#d9252a] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                                         <span class="tabular-nums" x-text="formattedWatchTime()">00:00:00</span>
                                     </div>
+                                    <button type="button" x-show="isMobileDevice()" @click="toggleRotate()" title="Rotate Screen"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 text-[9px] font-bold uppercase tracking-wider transition cursor-pointer">
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                        <span>Rotate</span>
+                                    </button>
                                     <button type="button" @click="toggleFullscreen()"
                                         class="px-1.5 sm:px-2 py-0.5 rounded bg-[#d9252a] hover:bg-red-600 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider transition cursor-pointer">
                                         <span x-text="isFullscreen ? 'Exit' : 'Fullscreen'">Fullscreen</span>
