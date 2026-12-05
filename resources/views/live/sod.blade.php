@@ -105,127 +105,14 @@
             <div class="w-full bg-black border border-slate-800 sm:border-2 shadow-2xl overflow-hidden rounded-lg">
                 <div class="relative w-full {{ $canPlayStream ? 'aspect-video max-h-[80vh]' : 'min-h-[420px] sm:min-h-[480px] md:aspect-video md:max-h-[80vh]' }} mx-auto">
                     @if($canPlayStream)
-                        @if($liveStream->isTwitch())
-                            <!-- Protected Twitch SOD Player: Full Click-Shield + Kisii TV Custom Controls -->
-                            <div id="kisiitv-sod-player-wrapper"
-                                class="relative w-full h-full bg-black select-none overflow-hidden"
-                                @contextmenu.prevent
-                                x-data="{
-                                    playing: false,
-                                    muted: true,
-                                    volume: 100,
-                                    isFullscreen: false,
-                                    onShieldClick() {
-                                        const p = window.__kisiitvSodTwitchPlayer;
-                                        if (!p) return;
-                                        if (!this.playing) {
-                                            p.setMuted(false);
-                                            this.muted = false;
-                                            p.play();
-                                            this.playing = true;
-                                        } else if (this.muted) {
-                                            p.setMuted(false);
-                                            this.muted = false;
-                                        } else {
-                                            p.pause();
-                                            this.playing = false;
-                                        }
-                                    },
-                                    togglePlay() {
-                                        const p = window.__kisiitvSodTwitchPlayer;
-                                        if (!p) return;
-                                        if (this.playing) {
-                                            p.pause();
-                                            this.playing = false;
-                                        } else {
-                                            p.setMuted(false);
-                                            this.muted = false;
-                                            p.play();
-                                            this.playing = true;
-                                        }
-                                    },
-                                    toggleMute() {
-                                        const p = window.__kisiitvSodTwitchPlayer;
-                                        if (!p) return;
-                                        this.muted = !this.muted;
-                                        p.setMuted(this.muted);
-                                        if (!this.muted && this.volume === 0) {
-                                            this.volume = 100;
-                                            p.setVolume(1);
-                                        }
-                                    },
-                                    setVol(val) {
-                                        const p = window.__kisiitvSodTwitchPlayer;
-                                        this.volume = Number(val);
-                                        if (!p) return;
-                                        p.setVolume(this.volume / 100);
-                                        this.muted = this.volume === 0;
-                                        p.setMuted(this.muted);
-                                    },
-                                    toggleFullscreen() {
-                                        const wrap = document.getElementById('kisiitv-sod-player-wrapper');
-                                        if (!wrap) return;
-                                        if (!document.fullscreenElement) {
-                                            wrap.requestFullscreen().then(() => { this.isFullscreen = true; }).catch(() => {});
-                                        } else {
-                                            document.exitFullscreen().then(() => { this.isFullscreen = false; }).catch(() => {});
-                                        }
-                                    }
-                                }"
-                                @kisiitv-sod-twitch-state.window="playing = $event.detail.playing">
-                                <!-- Non-clickable Twitch Embed Container -->
-                                <div id="kisiitv-sod-twitch-player" class="absolute inset-0 w-full h-full pointer-events-none select-none"></div>
-
-                                <!-- Full-Screen Anti-Click & Anti-Right-Click Shield (Blocks Twitch Logo, Channel & External Links) -->
-                                <div id="kisiitv-sod-click-shield"
-                                    @click="onShieldClick()"
-                                    @contextmenu.prevent
-                                    class="absolute inset-0 z-20 cursor-pointer bg-transparent flex items-center justify-center"
-                                    title="Click to Play / Unmute">
-                                    <div x-show="!playing || muted" x-cloak
-                                        class="px-5 py-2.5 rounded-full bg-slate-950/85 border border-white/25 text-white text-xs font-black uppercase tracking-wider shadow-2xl backdrop-blur-sm flex items-center gap-2 hover:bg-[#d9252a] transition">
-                                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                        <span x-text="!playing ? 'Click to Play Stream' : 'Click to Unmute Sound'">Click to Play Stream</span>
-                                    </div>
-                                </div>
-
-                                <!-- Top Corner Kisii TV Broadcast Mask -->
-                                <div class="absolute top-3 left-3 z-30 pointer-events-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-950/85 border border-white/15 text-[10px] font-black uppercase tracking-wider text-white shadow">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-[#d9252a] animate-ping"></span>
-                                    <span>Kisii TV Live</span>
-                                </div>
-
-                                <!-- Custom Kisii TV Control Bar (Play/Pause, Mute, Volume, Fullscreen) -->
-                                <div class="absolute inset-x-0 bottom-0 z-30 bg-gradient-to-t from-black/95 via-black/75 to-transparent px-4 py-3 flex items-center justify-between gap-3"
-                                    @click.stop @contextmenu.prevent>
-                                    <div class="flex items-center gap-3">
-                                        <button type="button" @click="togglePlay()"
-                                            class="w-9 h-9 rounded-full bg-[#d9252a] hover:bg-red-600 text-white flex items-center justify-center shadow transition cursor-pointer"
-                                            :aria-label="playing ? 'Pause' : 'Play'">
-                                            <svg x-show="playing" class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
-                                            <svg x-show="!playing" x-cloak class="w-4 h-4 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                        </button>
-
-                                        <button type="button" @click="toggleMute()"
-                                            class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition cursor-pointer">
-                                            <span x-text="muted ? 'Unmute' : 'Mute'">Mute</span>
-                                        </button>
-
-                                        <input type="range" min="0" max="100" x-model="volume" @input="setVol($event.target.value)"
-                                            aria-label="Volume"
-                                            class="hidden sm:block w-24 accent-[#d9252a] cursor-pointer">
-                                    </div>
-
-                                    <div class="flex items-center gap-2.5">
-                                        <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider text-slate-300">
-                                            {{ $liveStream->title }}
-                                        </span>
-                                        <button type="button" @click="toggleFullscreen()"
-                                            class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer">
-                                            <span x-text="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'">Fullscreen</span>
-                                        </button>
-                                    </div>
-                                </div>
+                        @if($liveStream->usesTwitchJsPlayer())
+                            <!-- Original Twitch Player with Targeted Shields Blocking Redirects to twitch.tv -->
+                            <div class="relative w-full h-full select-none" @contextmenu.prevent>
+                                <div id="kisiitv-sod-twitch-player" class="absolute inset-0 w-full h-full"></div>
+                                <!-- Shield Top Bar (Blocks Channel Avatar, Channel Name, Title & Follow Redirects) -->
+                                <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-20 z-20 bg-transparent" @contextmenu.prevent></div>
+                                <!-- Shield Bottom-Right Twitch Logo ("Watch on Twitch" Link) while keeping Play/Volume/Fullscreen clickable -->
+                                <div class="absolute bottom-0 right-12 w-32 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
                             </div>
 
                             <script src="https://player.twitch.tv/js/embed/v1.js"></script>
@@ -252,22 +139,10 @@
                                         options.width = '100%';
                                         options.height = '100%';
                                         options.autoplay = true;
-                                        options.muted = true;
-                                        options.controls = false;
 
                                         var player = new Twitch.Player('kisiitv-sod-twitch-player', options);
-                                        window.__kisiitvSodTwitchPlayer = player;
                                         player.addEventListener(Twitch.Player.READY, function () {
-                                            try {
-                                                player.setMuted(true);
-                                                player.play();
-                                            } catch (e) {}
-                                        });
-                                        player.addEventListener(Twitch.Player.PLAYING, function () {
-                                            window.dispatchEvent(new CustomEvent('kisiitv-sod-twitch-state', { detail: { playing: true } }));
-                                        });
-                                        player.addEventListener(Twitch.Player.PAUSE, function () {
-                                            window.dispatchEvent(new CustomEvent('kisiitv-sod-twitch-state', { detail: { playing: false } }));
+                                            try { player.play(); } catch (e) {}
                                         });
                                     };
 
@@ -289,9 +164,31 @@
                                     referrerpolicy="strict-origin-when-cross-origin"
                                     allowfullscreen>
                                 </iframe>
-                                <!-- Shield top title/share strip & bottom-right platform logo to prevent clicking out -->
-                                <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-16 z-20 bg-transparent" @contextmenu.prevent></div>
-                                <div class="absolute bottom-0 right-0 w-44 h-14 z-20 bg-transparent" @contextmenu.prevent></div>
+                                @if($liveStream->usesTwitchIframe())
+                                    <!-- Shield Twitch channel header & Watch-on-Twitch logo while keeping Play/Volume/Fullscreen clickable -->
+                                    <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-20 z-20 bg-transparent" @contextmenu.prevent></div>
+                                    <div class="absolute bottom-0 right-12 w-32 h-12 z-20 bg-transparent" @contextmenu.prevent></div>
+                                    <script>
+                                        (function () {
+                                            if (window.location.hostname === '0.0.0.0' || window.location.hostname === '127.0.0.1') {
+                                                window.location.replace(window.location.href.replace(window.location.hostname, 'localhost'));
+                                                return;
+                                            }
+                                            var iframe = document.getElementById('kisiitv-sod-iframe');
+                                            if (iframe && iframe.src && iframe.src.indexOf('player.twitch.tv') !== -1) {
+                                                var currentHost = window.location.hostname || 'localhost';
+                                                var updatedSrc = iframe.src.replace(/parent=[^&]+/, 'parent=' + encodeURIComponent(currentHost));
+                                                if (updatedSrc !== iframe.src) {
+                                                    iframe.src = updatedSrc;
+                                                }
+                                            }
+                                        })();
+                                    </script>
+                                @else
+                                    <!-- Shield top title/share strip & bottom-right platform logo to prevent clicking out -->
+                                    <div id="kisiitv-sod-click-shield" class="absolute top-0 inset-x-0 h-16 z-20 bg-transparent" @contextmenu.prevent></div>
+                                    <div class="absolute bottom-0 right-0 w-44 h-14 z-20 bg-transparent" @contextmenu.prevent></div>
+                                @endif
                             </div>
                         @endif
 
