@@ -239,22 +239,25 @@
                             Ticket sales are not open for this event yet.
                         </div>
                     @else
-                        <!-- Ticket Tier Rows with Inline Stepper (Madfun Style) -->
-                        <div class="divide-y divide-slate-100 px-6">
+                        <!-- Ticket Tier Rows with Inline Stepper & Tactile Hover Effect -->
+                        <div class="space-y-2 px-4 pb-4">
                             @foreach($event->activeTicketTypes as $tier)
                                 @php $soldOut = $tier->isSoldOut(); @endphp
                                 <div @if(! $soldOut) @click="selectedTierId = {{ $tier->id }}" @endif
-                                    class="py-4 flex items-center justify-between gap-4 {{ $soldOut ? 'opacity-55' : 'cursor-pointer' }}">
+                                    :class="selectedTierId == {{ $tier->id }}
+                                        ? 'bg-amber-50/75 border-amber-300 shadow-sm'
+                                        : 'border-transparent {{ $soldOut ? '' : 'hover:bg-slate-50 hover:border-slate-200 hover:shadow-sm' }}'"
+                                    class="group px-3.5 py-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-4 {{ $soldOut ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer' }}">
                                     <div class="min-w-0 space-y-0.5">
                                         <div class="text-xs sm:text-[13px] font-extrabold uppercase tracking-tight transition"
-                                            :class="selectedTierId == {{ $tier->id }} ? 'text-slate-950' : 'text-slate-700'">
+                                            :class="selectedTierId == {{ $tier->id }} ? 'text-slate-950' : 'text-slate-700 group-hover:text-slate-950'">
                                             {{ $tier->name }}
                                         </div>
                                         <div class="text-xs font-bold text-slate-900">
                                             {{ (float) $tier->price > 0 ? $event->currency.' '.number_format((float) $tier->price, 0) : 'FREE' }}
                                         </div>
                                         @if($tier->description)
-                                            <div class="text-[11px] text-slate-400 line-clamp-1">{{ $tier->description }}</div>
+                                            <div class="text-[11px] text-slate-400 group-hover:text-slate-500 transition line-clamp-1">{{ $tier->description }}</div>
                                         @endif
                                         @if($tier->remaining() !== null)
                                             <div class="text-[10px] font-semibold {{ $soldOut ? 'text-red-500' : 'text-slate-400' }}">
@@ -270,13 +273,13 @@
                                             </span>
                                         @else
                                             <div class="inline-flex items-center gap-2.5 rounded-full border px-2 py-1 transition"
-                                                :class="selectedTierId == {{ $tier->id }} ? 'border-slate-900 bg-slate-50' : 'border-slate-200'">
+                                                :class="selectedTierId == {{ $tier->id }} ? 'border-slate-900 bg-white shadow-xs' : 'border-slate-200 bg-white group-hover:border-slate-400'">
                                                 <button type="button" @click="selectTierQty({{ $tier->id }}, -1)"
-                                                    class="w-6 h-6 rounded-full hover:bg-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer">&minus;</button>
+                                                    class="w-6 h-6 rounded-full hover:bg-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer transition">&minus;</button>
                                                 <span class="w-4 text-center font-mono font-bold text-xs text-slate-900"
                                                     x-text="selectedTierId == {{ $tier->id }} ? quantity : 0">0</span>
                                                 <button type="button" @click="selectTierQty({{ $tier->id }}, 1)"
-                                                    class="w-6 h-6 rounded-full hover:bg-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer">+</button>
+                                                    class="w-6 h-6 rounded-full hover:bg-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center cursor-pointer transition">+</button>
                                             </div>
                                         @endif
                                     </div>
