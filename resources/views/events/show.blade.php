@@ -23,6 +23,7 @@
     x-data="{
         ticketModalOpen: {{ ($errors->any() || session('error')) ? 'true' : 'false' }},
         detailsModalOpen: false,
+        changeTierInModal: false,
         tiers: @js($tiersJson),
         selectedTierId: {{ (int) old('event_ticket_type_id', $firstAvailableTier?->id ?? 0) }},
         quantity: {{ (int) old('quantity', 1) }},
@@ -462,58 +463,68 @@
                         </div>
                     @endif
 
-                    <!-- 1. Ticket Tier -->
-                    <div class="space-y-2">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            1. Ticket Tier
-                        </label>
-                        <div class="space-y-2">
-                            @foreach($event->activeTicketTypes as $tier)
-                                @php $soldOut = $tier->isSoldOut(); @endphp
-                                <label @if(! $soldOut) @click="selectedTierId = {{ $tier->id }}" @endif
-                                    :class="selectedTierId == {{ $tier->id }} ? 'border-slate-900 bg-amber-50/50 ring-1 ring-slate-900/15' : 'border-slate-200 bg-white hover:border-slate-400'"
-                                    class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border-2 transition {{ $soldOut ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer' }}">
-                                    <div class="flex items-start gap-2.5 min-w-0">
-                                        <input type="radio" name="event_ticket_type_id" value="{{ $tier->id }}"
-                                            x-model="selectedTierId" {{ $soldOut ? 'disabled' : '' }}
-                                            class="mt-1 text-slate-900 border-slate-300">
-                                        <div class="min-w-0">
-                                            <div class="font-bold text-slate-900 text-sm">{{ $tier->name }}</div>
-                                            @if($tier->description)
-                                                <div class="text-[11px] text-slate-500 mt-0.5">{{ $tier->description }}</div>
-                                            @endif
+                    <!-- Compact Selected Ticket Summary (Expandable via "Change") -->
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Selected Ticket</span>
+                                <div class="text-sm font-black text-slate-900 truncate">
+                                    <span x-text="activeTier.name"></span>
+                                    <span class="text-slate-500 font-semibold">&times; <span x-text="quantity"></span></span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2.5 shrink-0">
+                                <span class="font-mono font-black text-sm text-slate-900">
+                                    <span x-show="totalAmount > 0">{{ $event->currency }} <span x-text="totalAmount.toLocaleString()"></span></span>
+                                    <span x-show="totalAmount <= 0" x-cloak class="text-emerald-600">FREE</span>
+                                </span>
+                                <button type="button" @click="changeTierInModal = !changeTierInModal"
+                                    class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-[11px] font-bold text-slate-700 transition cursor-pointer"
+                                    x-text="changeTierInModal ? 'Done' : 'Change'">
+                                    Change
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Tier & Quantity Picker -->
+                        <div x-show="changeTierInModal" x-cloak class="pt-3 border-t border-slate-200/80 space-y-3">
+                            <div class="space-y-1.5">
+                                @foreach($event->activeTicketTypes as $tier)
+                                    @php $soldOut = $tier->isSoldOut(); @endphp
+                                    <label @if(! $soldOut) @click="selectedTierId = {{ $tier->id }}" @endif
+                                        :class="selectedTierId == {{ $tier->id }} ? 'border-slate-900 bg-amber-50/70' : 'border-slate-200 bg-white hover:border-slate-400'"
+                                        class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border transition {{ $soldOut ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer' }}">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <input type="radio" name="event_ticket_type_id" value="{{ $tier->id }}"
+                                                x-model="selectedTierId" {{ $soldOut ? 'disabled' : '' }}
+                                                class="text-slate-900 border-slate-300">
+                                            <span class="font-bold text-slate-900 text-xs truncate">{{ $tier->name }}</span>
                                         </div>
-                                    </div>
-                                    <div class="text-right shrink-0">
-                                        <span class="font-mono font-black text-sm text-slate-900">
+                                        <span class="font-mono font-black text-xs text-slate-900 shrink-0">
                                             {{ (float) $tier->price > 0 ? $event->currency.' '.number_format((float) $tier->price, 0) : 'FREE' }}
                                         </span>
-                                    </div>
-                                </label>
-                            @endforeach
+                                    </label>
+                                @endforeach
+                            </div>
+
+                            <div class="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3 py-2">
+                                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Quantity</span>
+                                <div class="flex items-center gap-2.5">
+                                    <button type="button" @click="if (quantity > 1) quantity--"
+                                        class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 font-black text-sm cursor-pointer">&minus;</button>
+                                    <input type="number" name="quantity" x-model.number="quantity" min="1" max="20" readonly
+                                        class="w-8 text-center bg-transparent text-slate-900 font-mono font-black text-sm focus:outline-none">
+                                    <button type="button" @click="if (quantity < 20) quantity++"
+                                        class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-900 font-black text-sm cursor-pointer">+</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <!-- 2. Quantity -->
-                    <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3">
-                        <div>
-                            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-700">Quantity</div>
-                            <div class="text-[11px] text-slate-500">Number of passes</div>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <button type="button" @click="if (quantity > 1) quantity--"
-                                class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-slate-100 text-slate-900 font-black text-base cursor-pointer">&minus;</button>
-                            <input type="number" name="quantity" x-model.number="quantity" min="1" max="20" readonly
-                                class="w-10 text-center bg-transparent text-slate-900 font-mono font-black text-base focus:outline-none">
-                            <button type="button" @click="if (quantity < 20) quantity++"
-                                class="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-slate-100 text-slate-900 font-black text-base cursor-pointer">+</button>
-                        </div>
-                    </div>
-
-                    <!-- 3. Where to Send Ticket -->
-                    <div class="space-y-3">
+                    <!-- 1. Where to Send Ticket -->
+                    <div class="space-y-2.5">
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            2. Where Should We Send Your Ticket?
+                            1. Where Should We Send Your Ticket?
                         </label>
 
                         <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-full">
@@ -558,10 +569,10 @@
                         </div>
                     </div>
 
-                    <!-- 4. Payment Gateway (Only when Total > 0) -->
+                    <!-- 2. Payment Gateway (Only when Total > 0) -->
                     <div x-show="totalAmount > 0" x-cloak class="space-y-2">
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            3. Payment Method
+                            2. Payment Method
                         </label>
                         <div class="grid gap-2.5 {{ $activeGateways->count() === 1 ? 'grid-cols-1 max-w-[240px] mx-auto' : 'grid-cols-2' }}">
                             @foreach($activeGateways as $gw)
