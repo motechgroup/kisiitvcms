@@ -135,7 +135,7 @@ class PaymentGateway extends Model
     {
         return match ($this->code) {
             'mpesa' => asset('images/gateways/mpesa.jpg'),
-            'paystack' => asset('images/gateways/paystack.png'),
+            'paystack' => asset('images/gateways/visa-mastercard.png'),
             default => null,
         };
     }

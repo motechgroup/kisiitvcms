@@ -77,9 +77,9 @@
                     class="relative border-2 rounded-2xl overflow-hidden cursor-pointer transition flex flex-col">
                     <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="{{ $gatewayModel }}" class="sr-only">
 
-                    <div class="h-16 sm:h-20 w-full flex items-center justify-center overflow-hidden bg-slate-950">
+                    <div class="h-16 sm:h-20 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2.5' : 'bg-slate-950' }}">
                         @if($gwLogo = $gw->logoUrl())
-                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full object-cover">
+                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'paystack' ? 'object-contain' : 'object-cover' }}">
                         @else
                             <div class="p-3 text-center">
                                 <span class="text-sm font-black uppercase tracking-wide text-white block">

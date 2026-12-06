@@ -34,7 +34,7 @@
                 <div class="bg-[#0a1c3d] text-white px-5 py-4 flex items-start justify-between gap-3">
                     <div class="flex items-start space-x-3">
                         @if($gwLogo = $gateway->logoUrl())
-                            <img src="{{ $gwLogo }}" alt="{{ $gateway->name }}" class="h-10 w-16 object-cover rounded-lg border border-slate-700 shadow-sm shrink-0">
+                            <img src="{{ $gwLogo }}" alt="{{ $gateway->name }}" class="h-10 w-16 {{ $gateway->code === 'paystack' ? 'object-contain bg-white p-1.5' : 'object-cover' }} rounded-lg border border-slate-700 shadow-sm shrink-0">
                         @endif
                         <div>
                             <div class="flex items-center space-x-2">

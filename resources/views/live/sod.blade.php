@@ -781,9 +781,11 @@
                                             :class="gateway === '{{ $gw->code }}' ? 'border-[#d9252a] bg-[#d9252a]/10 ring-1 ring-[#d9252a]' : 'border-slate-700 bg-slate-950 hover:border-slate-500'"
                                             class="relative flex items-center justify-center p-3 rounded-lg border cursor-pointer transition {{ $activeGateways->count() === 1 ? 'w-full max-w-xs' : '' }}">
                                             <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="gateway" class="sr-only">
-                                            <div class="text-center">
+                                            <div class="text-center w-full">
                                                 @if($gw->logoUrl())
-                                                    <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-7 mx-auto object-contain mb-1">
+                                                    <div class="h-9 mx-auto mb-1.5 rounded-md overflow-hidden flex items-center justify-center {{ $gw->code === 'paystack' ? 'bg-white px-2.5 py-1.5' : '' }}">
+                                                        <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-full max-w-full object-contain">
+                                                    </div>
                                                 @endif
                                                 <span class="block text-xs font-bold text-white">{{ $gw->provider_label ?: $gw->name }}</span>
                                             </div>

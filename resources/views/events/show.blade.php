@@ -311,9 +311,9 @@
                                         :class="gateway === '{{ $gw->code }}' ? 'border-emerald-400 ring-2 ring-emerald-400/40' : 'border-slate-800 opacity-80 hover:opacity-100'"
                                         class="relative border-2 rounded-xl overflow-hidden cursor-pointer transition bg-slate-950 flex flex-col">
                                         <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="gateway" class="sr-only">
-                                        <div class="h-14 w-full flex items-center justify-center overflow-hidden">
+                                        <div class="h-14 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2' : '' }}">
                                             @if($gwLogo = $gw->logoUrl())
-                                                <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full object-cover">
+                                                <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'paystack' ? 'object-contain' : 'object-cover' }}">
                                             @else
                                                 <span class="font-black text-white uppercase">{{ ucfirst($gw->code) }}</span>
                                             @endif
