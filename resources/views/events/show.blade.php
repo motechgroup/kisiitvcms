@@ -328,7 +328,7 @@
     <!-- EVENT DETAILS MODAL (FULL DESCRIPTION & HIGHLIGHTS)        -->
     <!-- ========================================================== -->
     <div x-show="detailsModalOpen" x-cloak style="display: none;"
-        class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4"
+        class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
         x-transition:enter="transition ease-out duration-200"
         x-transition:enter-start="opacity-0"
         x-transition:enter-end="opacity-100"
@@ -337,9 +337,9 @@
         x-transition:leave-end="opacity-0">
 
         <div @click.outside="detailsModalOpen = false"
-            class="bg-white text-slate-900 border border-slate-200 rounded-3xl w-full max-w-2xl shadow-2xl overflow-hidden my-4 sm:my-8">
+            class="bg-white text-slate-900 border border-slate-200 rounded-3xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
 
-            <div class="px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
+            <div class="shrink-0 px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
                 <div>
                     <span class="text-[10px] font-bold uppercase tracking-widest text-amber-600">Event Details</span>
                     <h2 class="text-lg sm:text-xl font-black text-slate-900 leading-snug mt-0.5">{{ $event->title }}</h2>
@@ -350,7 +350,7 @@
                 </button>
             </div>
 
-            <div class="p-6 space-y-5">
+            <div class="flex-1 overflow-y-auto overscroll-contain p-6 space-y-5">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4">
                         <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Date &amp; Time</div>
@@ -409,7 +409,7 @@
     <!-- ========================================================== -->
     @if(! $isPastEvent && $event->activeTicketTypes->isNotEmpty())
         <div x-show="ticketModalOpen" x-cloak style="display: none;"
-            class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4"
+            class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
             x-transition:enter="transition ease-out duration-200"
             x-transition:enter-start="opacity-0"
             x-transition:enter-end="opacity-100"
@@ -418,10 +418,10 @@
             x-transition:leave-end="opacity-0">
 
             <div @click.outside="ticketModalOpen = false"
-                class="bg-white text-slate-900 border border-slate-200 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden my-4 sm:my-8">
+                class="bg-white text-slate-900 border border-slate-200 rounded-3xl w-full max-w-lg max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
 
-                <!-- Modal Header -->
-                <div class="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-4 bg-slate-50/70">
+                <!-- Pinned Modal Header -->
+                <div class="shrink-0 px-5 sm:px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-4 bg-slate-50/70">
                     <div>
                         <span class="inline-block text-[10px] font-black uppercase tracking-widest text-emerald-700">
                             Instant Digital Ticket
@@ -439,9 +439,11 @@
                     </button>
                 </div>
 
-                <!-- Modal Checkout Form -->
-                <form method="POST" action="{{ route('events.purchase', $event->slug) }}" class="p-5 sm:p-6 space-y-5 text-xs">
+                <!-- Scrollable Modal Checkout Form with Pinned Submit Footer -->
+                <form method="POST" action="{{ route('events.purchase', $event->slug) }}" class="flex flex-col flex-1 min-h-0 text-xs">
                     @csrf
+
+                    <div class="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-5">
 
                     @if(session('error'))
                         <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
@@ -589,8 +591,10 @@
                         </div>
                     </div>
 
-                    <!-- Total & Submit -->
-                    <div class="pt-3 border-t border-slate-100 space-y-3">
+                    </div>
+
+                    <!-- Pinned Total & Submit Footer -->
+                    <div class="shrink-0 px-5 sm:px-6 py-4 border-t border-slate-100 bg-slate-50/90 space-y-3">
                         <div class="flex items-center justify-between text-sm">
                             <span class="text-slate-500 font-semibold">Total Payable</span>
                             <span class="font-mono font-black text-lg text-slate-950">
