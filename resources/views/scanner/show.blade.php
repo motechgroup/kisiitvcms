@@ -7,7 +7,31 @@
     <title>{{ $scanner->name }} — Gate Scanner | {{ $scanner->event->title }}</title>
     <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
-    <style>[x-cloak] { display: none !important; }</style>
+    <style>
+        [x-cloak] { display: none !important; }
+        #kisiitv-qr-reader {
+            width: 100% !important;
+            height: 100% !important;
+            border: 0 !important;
+            padding: 0 !important;
+        }
+        #kisiitv-qr-reader video {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            display: block !important;
+        }
+        #kisiitv-qr-reader img,
+        #kisiitv-qr-reader__dashboard,
+        #kisiitv-qr-reader__scan_region img {
+            display: none !important;
+        }
+        #kisiitv-qr-reader__scan_region {
+            width: 100% !important;
+            height: 100% !important;
+            min-height: 100% !important;
+        }
+    </style>
 </head>
 <body class="min-h-full bg-slate-950 text-white antialiased">
     <div class="max-w-lg mx-auto min-h-screen flex flex-col px-4 py-5 space-y-5">
@@ -112,13 +136,14 @@
             <div class="flex-1 space-y-4"
                 x-data="{
                     manualCode: '',
-                    scanning: false,
                     cameraActive: false,
                     cameraError: '',
+                    armed: false,
+                    armTimer: null,
                     processing: false,
                     lastResult: null,
-                    lastScannedCode: '',
-                    lastScannedAt: 0,
+                    liveDetectedCode: '',
+                    liveDetectedAt: 0,
                     stats: @js($stats),
                     recentScans: @js($recentScans->map(fn ($s) => [
                         'code' => $s->scanned_code,
@@ -158,8 +183,8 @@
                             }
                             await this.html5QrCode.start(
                                 { facingMode: 'environment' },
-                                { fps: 10, qrbox: { width: 240, height: 240 } },
-                                (decodedText) => this.handleQrScan(decodedText),
+                                { fps: 12 },
+                                (decodedText) => this.handleQrFrame(decodedText),
                                 () => {}
                             );
                             this.cameraActive = true;
@@ -169,6 +194,7 @@
                         }
                     },
                     async stopCamera() {
+                        this.disarmScanner();
                         if (this.html5QrCode && this.cameraActive) {
                             try {
                                 await this.html5QrCode.stop();
@@ -176,15 +202,51 @@
                             this.cameraActive = false;
                         }
                     },
-                    handleQrScan(decodedText) {
-                        const now = Date.now();
-                        if (this.processing) return;
-                        if (decodedText === this.lastScannedCode && (now - this.lastScannedAt) < 3500) {
+                    triggerScan() {
+                        if (!this.cameraActive) {
+                            this.startCamera().then(() => {
+                                if (this.cameraActive) {
+                                    this.armScanner();
+                                }
+                            });
                             return;
                         }
-                        this.lastScannedCode = decodedText;
-                        this.lastScannedAt = now;
-                        this.verifyCode(decodedText);
+                        if (this.armed) {
+                            this.disarmScanner();
+                            return;
+                        }
+                        // If a QR code is already visible in the camera right now, verify it immediately!
+                        if (this.liveDetectedCode && (Date.now() - this.liveDetectedAt) < 900) {
+                            const code = this.liveDetectedCode;
+                            this.liveDetectedCode = '';
+                            this.verifyCode(code);
+                            return;
+                        }
+                        this.armScanner();
+                    },
+                    armScanner() {
+                        this.armed = true;
+                        clearTimeout(this.armTimer);
+                        this.armTimer = setTimeout(() => {
+                            this.armed = false;
+                        }, 15000);
+                    },
+                    disarmScanner() {
+                        this.armed = false;
+                        clearTimeout(this.armTimer);
+                    },
+                    handleQrFrame(decodedText) {
+                        const cleaned = (decodedText || '').trim();
+                        if (!cleaned) return;
+                        // Keep freshest seen QR for instant trigger response, but NEVER auto-scan unless armed
+                        this.liveDetectedCode = cleaned;
+                        this.liveDetectedAt = Date.now();
+                        if (!this.armed || this.processing) {
+                            return;
+                        }
+                        this.disarmScanner();
+                        this.liveDetectedCode = '';
+                        this.verifyCode(cleaned);
                     },
                     async verifyCode(code) {
                         const trimmed = (code || '').trim();
@@ -277,12 +339,16 @@
                     </div>
                 </template>
 
-                <!-- Camera QR Scanner Box -->
+                <!-- Full-Width Edge-to-Edge Camera QR Scanner with Manual Trigger Button -->
                 <div class="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl">
                     <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
                         <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 rounded-full" :class="cameraActive ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"></span>
-                            <span class="text-xs font-bold uppercase tracking-wider text-slate-200">QR Camera Scanner</span>
+                            <span class="w-2.5 h-2.5 rounded-full"
+                                :class="armed ? 'bg-emerald-400 animate-ping' : (cameraActive ? 'bg-emerald-400' : 'bg-slate-500')"></span>
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-200"
+                                x-text="armed ? 'Scanning Active — Hold Steady' : (cameraActive ? 'Camera Ready (Standby)' : 'QR Camera Scanner')">
+                                QR Camera Scanner
+                            </span>
                         </div>
                         <button type="button" @click="cameraActive ? stopCamera() : startCamera()"
                             class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-white transition cursor-pointer"
@@ -291,11 +357,45 @@
                         </button>
                     </div>
 
-                    <div class="relative bg-black min-h-[260px] flex items-center justify-center">
-                        <div id="kisiitv-qr-reader" class="w-full"></div>
-                        <div x-show="!cameraActive" class="p-6 text-center space-y-2">
-                            <p class="text-xs text-slate-400" x-text="cameraError || 'Tap Start Camera to scan guest QR codes.'"></p>
+                    <!-- Edge-to-Edge Full-Fit Camera Viewport -->
+                    <div class="relative w-full h-[300px] sm:h-[340px] bg-black overflow-hidden">
+                        <div id="kisiitv-qr-reader" class="absolute inset-0 w-full h-full"></div>
+
+                        <!-- Viewfinder Overlay (Lights Up Green Only When Armed) -->
+                        <div x-show="cameraActive" class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                            <div class="w-52 h-52 sm:w-56 sm:h-56 rounded-2xl border-2 transition-all duration-200 relative"
+                                :class="armed ? 'border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]' : 'border-white/40 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]'">
+                                <span class="absolute -top-0.5 -left-0.5 w-6 h-6 border-t-4 border-l-4 rounded-tl-xl"
+                                    :class="armed ? 'border-emerald-400' : 'border-white/80'"></span>
+                                <span class="absolute -top-0.5 -right-0.5 w-6 h-6 border-t-4 border-r-4 rounded-tr-xl"
+                                    :class="armed ? 'border-emerald-400' : 'border-white/80'"></span>
+                                <span class="absolute -bottom-0.5 -left-0.5 w-6 h-6 border-b-4 border-l-4 rounded-bl-xl"
+                                    :class="armed ? 'border-emerald-400' : 'border-white/80'"></span>
+                                <span class="absolute -bottom-0.5 -right-0.5 w-6 h-6 border-b-4 border-r-4 rounded-br-xl"
+                                    :class="armed ? 'border-emerald-400' : 'border-white/80'"></span>
+                                <div x-show="armed" class="absolute inset-x-3 top-1/2 -translate-y-1/2 h-0.5 bg-emerald-400 shadow-[0_0_12px_#34d399] animate-pulse"></div>
+                            </div>
                         </div>
+
+                        <div x-show="!cameraActive" class="absolute inset-0 flex items-center justify-center p-6 text-center">
+                            <p class="text-xs text-slate-400" x-text="cameraError || 'Tap Start Camera to open the rear scanner.'"></p>
+                        </div>
+                    </div>
+
+                    <!-- Dedicated Push-to-Scan Trigger Button -->
+                    <div class="p-3.5 bg-slate-950/90 border-t border-slate-800">
+                        <button type="button" @click="triggerScan()" :disabled="processing"
+                            :class="armed
+                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20'"
+                            class="w-full py-4 px-5 rounded-2xl font-black uppercase tracking-wider text-sm transition flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+                            </svg>
+                            <span x-show="processing">Verifying Ticket...</span>
+                            <span x-show="!processing && armed">Scanning... Point at QR (Tap to Cancel)</span>
+                            <span x-show="!processing && !armed">Tap to Scan Ticket</span>
+                        </button>
                     </div>
                 </div>
 
