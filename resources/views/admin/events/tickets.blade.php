@@ -68,10 +68,15 @@
                             @endphp
                             <tr class="hover:bg-slate-50" x-data="{ copied: false }">
                                 <td class="px-4 py-3">
-                                    <div class="font-bold text-slate-900">{{ $scanner->name }}</div>
-                                    <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $scanner->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700' }}">
-                                        {{ $scanner->is_active ? 'Active' : 'Disabled' }}
-                                    </span>
+                                    <a href="{{ route('admin.events.scanners.show', [$event, $scanner]) }}"
+                                        class="font-bold text-slate-900 hover:text-[#1b52bc] hover:underline transition">
+                                        {{ $scanner->name }}
+                                    </a>
+                                    <div>
+                                        <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $scanner->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700' }}">
+                                            {{ $scanner->is_active ? 'Active' : 'Disabled' }}
+                                        </span>
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3">
                                     <span class="inline-block px-3 py-1 rounded-lg bg-slate-900 text-emerald-400 font-mono font-black text-sm tracking-[0.25em]">
@@ -103,6 +108,10 @@
                                 </td>
                                 <td class="px-4 py-3 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center gap-1.5">
+                                        <a href="{{ route('admin.events.scanners.show', [$event, $scanner]) }}"
+                                            class="px-2.5 py-1 rounded bg-[#0a1c3d] hover:bg-slate-800 text-white font-bold text-[11px] transition">
+                                            View Details
+                                        </a>
                                         <form method="POST" action="{{ route('admin.events.scanners.regenerate-code', [$event, $scanner]) }}">
                                             @csrf
                                             @method('PATCH')

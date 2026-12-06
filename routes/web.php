@@ -191,6 +191,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/events/{event}/duplicate', [AdminEventController::class, 'duplicate'])->name('events.duplicate');
         Route::get('/events/{event}/tickets', [AdminEventController::class, 'tickets'])->name('events.tickets');
         Route::post('/events/{event}/scanners', [AdminEventController::class, 'storeScanner'])->name('events.scanners.store');
+        Route::get('/events/{event}/scanners/{scanner}', [AdminEventController::class, 'showScanner'])->name('events.scanners.show');
+        Route::put('/events/{event}/scanners/{scanner}', [AdminEventController::class, 'updateScanner'])->name('events.scanners.update');
+        Route::get('/events/{event}/scanners/{scanner}/export', [AdminEventController::class, 'exportScannerScans'])->name('events.scanners.export');
         Route::patch('/events/{event}/scanners/{scanner}/toggle', [AdminEventController::class, 'toggleScanner'])->name('events.scanners.toggle');
         Route::patch('/events/{event}/scanners/{scanner}/regenerate-code', [AdminEventController::class, 'regenerateScannerCode'])->name('events.scanners.regenerate-code');
         Route::delete('/events/{event}/scanners/{scanner}', [AdminEventController::class, 'destroyScanner'])->name('events.scanners.destroy');

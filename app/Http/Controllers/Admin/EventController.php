@@ -12,7 +12,9 @@ use App\Services\TicketFulfillmentService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventController extends Controller
 {
@@ -353,6 +355,112 @@ class EventController extends Controller
         ]);
 
         return back()->with('success', "Scanner '{$scanner->name}' created! Activation Code: {$scanner->activation_code}");
+    }
+
+    /**
+     * Inspect a single event scanner: credentials, tier breakdown, live stats, and filterable scan audit log.
+     */
+    public function showScanner(Request $request, Event $event, EventScanner $scanner): View
+    {
+        abort_unless($scanner->event_id === $event->id, 404);
+
+        $scanner->load('creator');
+
+        $resultFilter = trim((string) $request->query('result', ''));
+        $search = trim((string) $request->query('q', ''));
+
+        $scans = $scanner->scans()
+            ->with(['ticket.ticketType'])
+            ->when($resultFilter !== '', fn ($q) => $q->where('result', $resultFilter))
+            ->when($search !== '', function ($q) use ($search): void {
+                $q->where(function ($sub) use ($search): void {
+                    $sub->where('scanned_code', 'like', "%{$search}%")
+                        ->orWhere('notes', 'like', "%{$search}%")
+                        ->orWhereHas('ticket', function ($tq) use ($search): void {
+                            $tq->where('attendee_name', 'like', "%{$search}%")
+                                ->orWhere('attendee_phone', 'like', "%{$search}%")
+                                ->orWhere('attendee_email', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->latest('scanned_at')
+            ->paginate(25)
+            ->withQueryString();
+
+        $summary = [
+            'total_scans' => $scanner->scans()->count(),
+            'admitted' => $scanner->scans()->where('result', 'admitted')->count(),
+            'duplicates' => $scanner->scans()->where('result', 'already_checked_in')->count(),
+            'blocked' => $scanner->scans()->whereIn('result', ['wrong_event', 'invalid', 'cancelled'])->count(),
+        ];
+
+        $tierBreakdown = $scanner->admittedTickets()
+            ->with('ticketType')
+            ->get()
+            ->groupBy(fn (EventTicket $t): string => $t->ticketType?->name ?? 'General')
+            ->map(fn ($group): int => $group->count())
+            ->sortDesc();
+
+        return view('admin.events.scanner-show', compact(
+            'event',
+            'scanner',
+            'scans',
+            'summary',
+            'tierBreakdown',
+            'resultFilter',
+            'search'
+        ));
+    }
+
+    /**
+     * Rename an event scanner.
+     */
+    public function updateScanner(Request $request, Event $event, EventScanner $scanner): RedirectResponse
+    {
+        abort_unless($scanner->event_id === $event->id, 404);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+        ]);
+
+        $scanner->update(['name' => trim($validated['name'])]);
+
+        return back()->with('success', "Scanner renamed to '{$scanner->name}'.");
+    }
+
+    /**
+     * Export a scanner's complete scan audit trail to CSV.
+     */
+    public function exportScannerScans(Event $event, EventScanner $scanner): StreamedResponse
+    {
+        abort_unless($scanner->event_id === $event->id, 404);
+
+        $filename = Str::slug($event->slug.'-'.$scanner->name).'-scans.csv';
+        $scans = $scanner->scans()->with(['ticket.ticketType'])->latest('scanned_at')->get();
+
+        return response()->streamDownload(function () use ($scans, $scanner, $event): void {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Event', 'Scanner', 'Scanned At (EAT)', 'Ticket Code', 'Attendee Name', 'Attendee Phone', 'Ticket Tier', 'Result', 'Notes', 'IP Address']);
+
+            foreach ($scans as $scan) {
+                fputcsv($out, [
+                    $event->title,
+                    $scanner->name,
+                    $scan->scanned_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s'),
+                    $scan->scanned_code,
+                    $scan->ticket?->attendee_name ?? '',
+                    $scan->ticket?->attendee_phone ?? '',
+                    $scan->ticket?->ticketType?->name ?? '',
+                    $scan->result,
+                    $scan->notes ?? '',
+                    $scan->ip_address ?? '',
+                ]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     /**

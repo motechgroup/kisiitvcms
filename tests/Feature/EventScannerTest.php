@@ -270,4 +270,57 @@ class EventScannerTest extends TestCase
             'code' => $data['ticket']->ticket_code,
         ])->assertStatus(403);
     }
+
+    public function test_admin_can_open_scanner_details_rename_filter_and_export_csv(): void
+    {
+        $data = $this->createEventWithTicket('Audit Detail Event', 'audit-detail-event');
+        $event = $data['event'];
+        $ticket = $data['ticket'];
+
+        $scanner = EventScanner::create([
+            'event_id' => $event->id,
+            'name' => 'South Gate',
+            'scanner_token' => EventScanner::generateToken(),
+            'activation_code' => '3141',
+            'is_active' => true,
+        ]);
+
+        // Activate and perform one valid scan + one duplicate scan
+        $this->post(route('scanner.activate', $scanner->scanner_token), ['activation_code' => '3141']);
+        $this->postJson(route('scanner.verify', $scanner->scanner_token), ['code' => $ticket->ticket_code])->assertOk();
+        $this->postJson(route('scanner.verify', $scanner->scanner_token), ['code' => $ticket->ticket_code])->assertStatus(409);
+
+        // Admin opens scanner details page
+        $this->actingAs($this->admin)
+            ->get(route('admin.events.scanners.show', [$event, $scanner]))
+            ->assertOk()
+            ->assertSee('South Gate')
+            ->assertSee('3141')
+            ->assertSee('Jane Kemunto')
+            ->assertSee('VIP Pass');
+
+        // Filter by duplicates only
+        $this->actingAs($this->admin)
+            ->get(route('admin.events.scanners.show', [$event, $scanner, 'result' => 'already_checked_in']))
+            ->assertOk()
+            ->assertSee('already checked in');
+
+        // Rename scanner
+        $this->actingAs($this->admin)
+            ->put(route('admin.events.scanners.update', [$event, $scanner]), ['name' => 'South VIP Gate'])
+            ->assertRedirect();
+
+        $this->assertSame('South VIP Gate', $scanner->fresh()->name);
+
+        // Export scanner CSV audit report
+        $export = $this->actingAs($this->admin)
+            ->get(route('admin.events.scanners.export', [$event, $scanner]));
+        $export->assertOk();
+        $export->assertHeader('content-type', 'text/csv; charset=UTF-8');
+        $csv = $export->streamedContent();
+        $this->assertStringContainsString('South VIP Gate', $csv);
+        $this->assertStringContainsString($ticket->ticket_code, $csv);
+        $this->assertStringContainsString('admitted', $csv);
+        $this->assertStringContainsString('already_checked_in', $csv);
+    }
 }
