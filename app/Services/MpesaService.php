@@ -387,25 +387,46 @@ class MpesaService
                 ]);
 
             $data = $response->json() ?? [];
+            $errorCode = (string) ($data['errorCode'] ?? '');
+            $errorMessage = (string) ($data['errorMessage'] ?? '');
 
             // Safaricom returns 500.001.1001 while user has not yet completed PIN entry
-            if (($data['errorCode'] ?? null) === '500.001.1001') {
+            if (
+                $errorCode === '500.001.1001'
+                || str_contains(strtolower($errorMessage), 'being processed')
+                || str_contains(strtolower($errorMessage), 'still under processing')
+            ) {
                 return [
                     'status' => 'pending',
                     'result_code' => null,
-                    'result_desc' => $data['errorMessage'] ?? 'Waiting for M-Pesa PIN confirmation...',
+                    'result_desc' => $errorMessage ?: 'Waiting for M-Pesa PIN confirmation...',
                 ];
             }
 
             if (array_key_exists('ResultCode', $data)) {
                 $resultCode = (int) $data['ResultCode'];
                 $resultDesc = (string) ($data['ResultDesc'] ?? '');
+                $lowerDesc = strtolower($resultDesc);
 
                 if ($resultCode === 0) {
                     return [
                         'status' => 'paid',
                         'result_code' => 0,
                         'result_desc' => $resultDesc ?: 'Payment confirmed via M-Pesa.',
+                    ];
+                }
+
+                // Safaricom returns ResultCode 4999 ("The transaction is still under processing")
+                // while STK push is still in progress — MUST stay pending, never fail.
+                if (
+                    $resultCode === 4999
+                    || str_contains($lowerDesc, 'still under processing')
+                    || str_contains($lowerDesc, 'being processed')
+                ) {
+                    return [
+                        'status' => 'pending',
+                        'result_code' => $resultCode,
+                        'result_desc' => $resultDesc ?: 'The transaction is still under processing...',
                     ];
                 }
 

@@ -342,6 +342,53 @@ class MpesaTicketingAndSodCheckoutTest extends TestCase
             ]);
     }
 
+    public function test_stk_query_keeps_polling_when_safaricom_returns_4999_still_under_processing(): void
+    {
+        Http::fake([
+            'https://api.safaricom.co.ke/oauth/v1/generate*' => Http::response([
+                'access_token' => 'test_daraja_token_4999',
+            ], 200),
+            'https://api.safaricom.co.ke/mpesa/stkpushquery/v1/query' => Http::response([
+                'ResultCode' => '4999',
+                'ResultDesc' => 'The transaction is still under processing',
+            ], 200),
+        ]);
+
+        $stream = LiveStream::create([
+            'title' => 'Processing Test SOD',
+            'slug' => 'processing-test-sod',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 200,
+            'sod_currency' => 'KES',
+        ]);
+
+        $pass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'mpesa',
+            'order_reference' => StreamAccessPass::generateOrderReference(),
+            'checkout_request_id' => 'ws_CO_PROCESSING_4999',
+            'buyer_name' => 'Test Viewer',
+            'buyer_phone' => '254712345678',
+            'amount' => 200,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'metadata' => ['stk_status' => 'sent'],
+        ]);
+
+        $this->getJson(route('sod.status', $pass->order_reference))
+            ->assertOk()
+            ->assertJson([
+                'status' => 'pending',
+                'is_paid' => false,
+                'error' => null,
+            ]);
+    }
+
     public function test_admin_payment_gateway_is_populated_with_live_mpesa_credentials(): void
     {
         $mpesa = PaymentGateway::where('code', 'mpesa')->firstOrFail();
