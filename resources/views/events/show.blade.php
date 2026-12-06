@@ -11,6 +11,7 @@
     ])->values()->all();
     $firstAvailableTier = $event->activeTicketTypes->first(fn ($t) => ! $t->isSoldOut()) ?? $event->activeTicketTypes->first();
     $lowestPrice = $event->activeTicketTypes->min(fn ($t) => (float) $t->price);
+    $posterUrl = $event->flyerImageUrl() ?: $event->coverImageUrl();
     $defaultGateway = $activeGateways->first()?->code ?? 'paystack';
     $isPastEvent = $event->isPast();
 @endphp
@@ -19,6 +20,7 @@
 <div class="bg-slate-950 text-white min-h-screen py-6 sm:py-10"
     x-data="{
         ticketModalOpen: {{ ($errors->any() || session('error')) ? 'true' : 'false' }},
+        detailsModalOpen: false,
         tiers: @js($tiersJson),
         selectedTierId: {{ (int) old('event_ticket_type_id', $firstAvailableTier?->id ?? 0) }},
         quantity: {{ (int) old('quantity', 1) }},
@@ -63,7 +65,7 @@
             }, 350);
         }
     }"
-    @keydown.escape.window="ticketModalOpen = false">
+    @keydown.escape.window="ticketModalOpen = false; detailsModalOpen = false">
     <div class="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8">
 
         <div class="mb-5 flex items-center justify-between">
@@ -80,67 +82,62 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
 
-            <!-- Left Column: Modern Event Hero, Details & Flyer (7 cols) -->
-            <div class="lg:col-span-7 space-y-6">
+            <!-- Left Column: Clean Event Poster & Compact Summary Card (7 cols) -->
+            <div class="lg:col-span-7">
                 <div class="rounded-3xl overflow-hidden border border-slate-800 bg-slate-900 shadow-2xl">
-                    <div class="relative aspect-[16/10] bg-slate-950">
-                        <img src="{{ $event->coverImageUrl() }}" alt="{{ $event->title }}" class="w-full h-full object-cover">
-                        <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent"></div>
-                        <div class="absolute bottom-5 left-5 right-5">
-                            <span class="inline-flex items-center gap-1.5 bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full mb-2.5 shadow">
+                    <!-- Event Poster Showcase -->
+                    <div class="relative bg-slate-950">
+                        <a href="{{ $posterUrl }}" target="_blank" rel="noopener" class="block">
+                            <img src="{{ $posterUrl }}" alt="{{ $event->title }}"
+                                class="w-full max-h-[520px] object-contain mx-auto bg-slate-950">
+                        </a>
+                        <div class="absolute top-4 left-4">
+                            <span class="inline-flex items-center gap-1.5 bg-emerald-500 text-slate-950 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-lg">
                                 {{ $event->starts_at->timezone('Africa/Nairobi')->format('D, M j, Y · g:i A') }} EAT
                             </span>
-                            <h1 class="text-2xl sm:text-4xl font-black font-headline text-white leading-tight">
-                                {{ $event->title }}
-                            </h1>
                         </div>
+                        <a href="{{ $posterUrl }}" target="_blank" rel="noopener"
+                            class="absolute top-4 right-4 px-2.5 py-1 rounded-full bg-slate-950/80 hover:bg-slate-900 border border-white/15 text-[10px] font-bold text-slate-200 backdrop-blur-sm transition">
+                            Full Poster &nearr;
+                        </a>
                     </div>
 
-                    <div class="p-5 sm:p-7 space-y-5">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Date &amp; Time</div>
-                                <div class="font-bold text-white text-sm mt-1">{{ $event->starts_at->timezone('Africa/Nairobi')->format('l, F j, Y') }}</div>
-                                <div class="text-slate-400 mt-0.5">
-                                    {{ $event->starts_at->timezone('Africa/Nairobi')->format('g:i A') }}
-                                    @if($event->ends_at)
-                                        &ndash; {{ $event->ends_at->timezone('Africa/Nairobi')->format('g:i A') }}
-                                    @endif
-                                    EAT
-                                </div>
-                            </div>
-                            <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
-                                <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Location</div>
-                                <div class="font-bold text-white text-sm mt-1">{{ $event->venue }}</div>
-                                @if($event->city)
-                                    <div class="text-slate-400 mt-0.5">{{ $event->city }}</div>
-                                @endif
+                    <!-- Compact Title, Date/Venue & More Details Trigger -->
+                    <div class="p-5 sm:p-6 space-y-4 border-t border-slate-800">
+                        <div>
+                            <h1 class="text-xl sm:text-3xl font-black font-headline text-white leading-tight">
+                                {{ $event->title }}
+                            </h1>
+                            <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-300">
+                                <span class="inline-flex items-center gap-1.5">
+                                    <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                    <span>{{ $event->starts_at->timezone('Africa/Nairobi')->format('l, F j, Y · g:i A') }} EAT</span>
+                                </span>
+                                <span class="inline-flex items-center gap-1.5">
+                                    <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                    <span>{{ $event->venue }}@if($event->city), {{ $event->city }}@endif</span>
+                                </span>
                             </div>
                         </div>
 
                         @if($event->summary)
-                            <p class="text-sm sm:text-base text-slate-200 font-medium leading-relaxed">{{ $event->summary }}</p>
+                            <p class="text-xs sm:text-sm text-slate-400 leading-relaxed line-clamp-2">
+                                {{ $event->summary }}
+                            </p>
                         @endif
 
-                        @if($event->description)
-                            <div class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line pt-4 border-t border-slate-800">
-                                {{ $event->description }}
-                            </div>
-                        @endif
+                        <div class="pt-1 flex flex-wrap items-center justify-between gap-3">
+                            <button type="button" @click="detailsModalOpen = true"
+                                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition cursor-pointer">
+                                <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                <span>More Event Details</span>
+                                <span class="text-slate-400">&rarr;</span>
+                            </button>
 
-                        @if($flyerUrl = $event->flyerImageUrl())
-                            <div class="pt-5 border-t border-slate-800 space-y-3">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Official Event Flyer</span>
-                                    <a href="{{ $flyerUrl }}" target="_blank" rel="noopener" class="text-xs font-bold text-emerald-400 hover:underline">
-                                        Open Full Size &nearr;
-                                    </a>
-                                </div>
-                                <a href="{{ $flyerUrl }}" target="_blank" rel="noopener" class="block overflow-hidden rounded-2xl border border-slate-800 bg-slate-950">
-                                    <img src="{{ $flyerUrl }}" alt="{{ $event->title }} Flyer" class="w-full max-h-[520px] object-contain mx-auto">
-                                </a>
-                            </div>
-                        @endif
+                            <span class="text-[11px] text-slate-500">
+                                Official Kisii TV Event
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -236,6 +233,92 @@
                         @endif
                     </div>
                 @endif
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- EVENT DETAILS MODAL (OPENS FROM "MORE EVENT DETAILS")      -->
+    <!-- ========================================================== -->
+    <div x-show="detailsModalOpen" x-cloak style="display: none;"
+        class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4"
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0"
+        x-transition:enter-end="opacity-100"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0">
+
+        <div @click.outside="detailsModalOpen = false"
+            class="bg-slate-900 border border-slate-700/80 rounded-3xl w-full max-w-2xl shadow-2xl overflow-hidden my-4 sm:my-8">
+
+            <div class="bg-gradient-to-r from-[#0a1c3d] to-slate-950 px-5 sm:px-6 py-4 border-b border-slate-800 flex items-start justify-between gap-4">
+                <div>
+                    <span class="inline-block text-[10px] font-black uppercase tracking-widest text-emerald-400">
+                        Event Information
+                    </span>
+                    <h2 class="text-base sm:text-xl font-black font-headline text-white leading-snug mt-0.5">
+                        {{ $event->title }}
+                    </h2>
+                </div>
+                <button type="button" @click="detailsModalOpen = false"
+                    class="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="p-5 sm:p-6 space-y-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Date &amp; Time</div>
+                        <div class="font-bold text-white text-sm mt-1">{{ $event->starts_at->timezone('Africa/Nairobi')->format('l, F j, Y') }}</div>
+                        <div class="text-slate-400 mt-0.5">
+                            {{ $event->starts_at->timezone('Africa/Nairobi')->format('g:i A') }}
+                            @if($event->ends_at)
+                                &ndash; {{ $event->ends_at->timezone('Africa/Nairobi')->format('g:i A') }}
+                            @endif
+                            EAT
+                        </div>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Location</div>
+                        <div class="font-bold text-white text-sm mt-1">{{ $event->venue }}</div>
+                        @if($event->city)
+                            <div class="text-slate-400 mt-0.5">{{ $event->city }}</div>
+                        @endif
+                    </div>
+                </div>
+
+                @if($event->summary)
+                    <p class="text-sm sm:text-base text-slate-200 font-medium leading-relaxed">
+                        {{ $event->summary }}
+                    </p>
+                @endif
+
+                @if($event->description)
+                    <div class="text-xs sm:text-sm text-slate-300 leading-relaxed whitespace-pre-line pt-4 border-t border-slate-800">
+                        {{ $event->description }}
+                    </div>
+                @endif
+
+                <div class="pt-4 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <a href="{{ $posterUrl }}" target="_blank" rel="noopener"
+                        class="text-xs font-bold text-emerald-400 hover:underline">
+                        Open Full-Size Poster &nearr;
+                    </a>
+                    <div class="flex items-center gap-2">
+                        <button type="button" @click="detailsModalOpen = false"
+                            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition cursor-pointer">
+                            Close
+                        </button>
+                        @if(! $isPastEvent && $event->activeTicketTypes->isNotEmpty())
+                            <button type="button" @click="detailsModalOpen = false; openTicketModal()"
+                                class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider transition cursor-pointer">
+                                Get Tickets &rarr;
+                            </button>
+                        @endif
+                    </div>
+                </div>
             </div>
         </div>
     </div>
