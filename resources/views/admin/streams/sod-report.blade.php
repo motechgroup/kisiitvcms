@@ -66,6 +66,85 @@
         </div>
     </div>
 
+    <!-- Shareable Partner Finance Report (4-Digit Auth Code Protected) -->
+    @php
+        $partnerReportUrl = $liveStream->reportShareUrl();
+        $partnerWaText = $partnerReportUrl
+            ? "Kisii TV SOD Finance Report — {$liveStream->title}\nReport Link: {$partnerReportUrl}\n4-Digit Auth Code: {$liveStream->report_auth_code}"
+            : '';
+    @endphp
+    <div class="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden" x-data="{ copiedReport: false }">
+        <div class="px-5 py-3.5 bg-[#0a1c3d] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h3 class="text-xs font-black uppercase tracking-wider text-white">Shareable Partner Finance Report</h3>
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $liveStream->report_share_enabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-700 text-slate-300' }}">
+                        {{ $liveStream->report_share_enabled ? 'Sharing Active' : 'Sharing Off' }}
+                    </span>
+                </div>
+                <p class="text-[11px] text-blue-200 mt-0.5">
+                    Share a read-only link + 4-digit authentication code so partners can view SOD purchases and revenue without admin login.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                @if($liveStream->report_share_enabled && $partnerReportUrl)
+                    <form method="POST" action="{{ route('admin.streams.sod.share-regenerate-code', $liveStream) }}">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit"
+                            class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-black uppercase tracking-wider transition cursor-pointer">
+                            New 4-Digit Code
+                        </button>
+                    </form>
+                @endif
+                <form method="POST" action="{{ route('admin.streams.sod.share-toggle', $liveStream) }}">
+                    @csrf
+                    @method('PATCH')
+                    <button type="submit"
+                        class="px-3.5 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider transition cursor-pointer {{ $liveStream->report_share_enabled ? 'bg-red-600 hover:bg-red-500 text-white' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950' }}">
+                        {{ $liveStream->report_share_enabled ? 'Disable Sharing' : 'Enable Report Link' }}
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        @if($liveStream->report_share_enabled && $partnerReportUrl)
+            <div class="p-4 sm:px-5 bg-slate-50 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div>
+                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">4-Digit Auth Code</span>
+                        <span class="inline-block mt-0.5 px-3 py-1 rounded-lg bg-slate-900 text-emerald-400 font-mono font-black text-sm tracking-[0.25em]">
+                            {{ $liveStream->report_auth_code }}
+                        </span>
+                    </div>
+                    <div class="min-w-0">
+                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Public Report URL</span>
+                        <code class="inline-block mt-0.5 text-[11px] text-[#1b52bc] bg-white border border-slate-200 px-2.5 py-1 rounded font-mono break-all">
+                            {{ $partnerReportUrl }}
+                        </code>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <a href="{{ $partnerReportUrl }}" target="_blank"
+                        class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 font-bold text-[11px] transition">
+                        Open Report &nearr;
+                    </a>
+                    <button type="button"
+                        @click="navigator.clipboard.writeText(@js($partnerReportUrl)); copiedReport = true; setTimeout(() => copiedReport = false, 2000)"
+                        class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 text-white font-bold text-[11px] transition cursor-pointer">
+                        <span x-text="copiedReport ? 'Link Copied!' : 'Copy Link'">Copy Link</span>
+                    </button>
+                    <a href="https://api.whatsapp.com/send?text={{ urlencode($partnerWaText) }}" target="_blank" rel="noopener"
+                        class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition">
+                        WhatsApp Link &amp; Code
+                    </a>
+                </div>
+            </div>
+        @endif
+    </div>
+
     <!-- Finance KPI Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div class="bg-white p-4 border border-slate-200 shadow-sm">

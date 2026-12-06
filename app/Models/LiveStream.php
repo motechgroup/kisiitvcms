@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 
 class LiveStream extends Model
 {
@@ -30,6 +31,9 @@ class LiveStream extends Model
         'sod_price',
         'sod_currency',
         'serve_on_main_live',
+        'report_share_token',
+        'report_auth_code',
+        'report_share_enabled',
         'promote_in_header',
         'donations_enabled',
         'donation_goal',
@@ -49,6 +53,7 @@ class LiveStream extends Model
             'is_sod' => 'boolean',
             'sod_price' => 'decimal:2',
             'serve_on_main_live' => 'boolean',
+            'report_share_enabled' => 'boolean',
             'promote_in_header' => 'boolean',
             'donations_enabled' => 'boolean',
             'donation_goal' => 'decimal:2',
@@ -135,6 +140,39 @@ class LiveStream extends Model
     public function sodUrl(): string
     {
         return route('sod.show', $this->slug);
+    }
+
+    public function reportShareUrl(): ?string
+    {
+        if (! $this->report_share_token) {
+            return null;
+        }
+
+        return route('sod-report.show', $this->report_share_token);
+    }
+
+    public static function reportSessionKey(int $streamId): string
+    {
+        return "kisiitv_sod_report_auth_{$streamId}";
+    }
+
+    public function expectedReportSessionHash(): string
+    {
+        return hash('sha256', (string) $this->report_share_token.'|'.(string) $this->report_auth_code);
+    }
+
+    public static function generateReportShareToken(): string
+    {
+        do {
+            $token = Str::random(36);
+        } while (self::where('report_share_token', $token)->exists());
+
+        return $token;
+    }
+
+    public static function generateReportAuthCode(): string
+    {
+        return str_pad((string) random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
     }
 
     /**

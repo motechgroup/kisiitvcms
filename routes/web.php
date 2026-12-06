@@ -22,6 +22,7 @@ use App\Http\Controllers\LiveStreamController;
 use App\Http\Controllers\MpesaCheckoutCallbackController;
 use App\Http\Controllers\PublicCategoryController;
 use App\Http\Controllers\SeoController;
+use App\Http\Controllers\SodReportShareController;
 use App\Http\Controllers\SodStreamController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -55,6 +56,12 @@ Route::post('/sod/checkout/{pass}/stk-push', [SodStreamController::class, 'initi
 Route::get('/sod/checkout/{pass}/status', [SodStreamController::class, 'status'])->name('sod.status');
 Route::get('/sod/checkout/{pass}/unlock', [SodStreamController::class, 'unlock'])->name('sod.unlock');
 Route::post('/sod/checkout/{pass}/complete', [SodStreamController::class, 'complete'])->name('sod.complete');
+Route::get('/sod-report/{token}', [SodReportShareController::class, 'show'])->name('sod-report.show');
+Route::post('/sod-report/{token}/authenticate', [SodReportShareController::class, 'authenticate'])
+    ->middleware('throttle:10,1')
+    ->name('sod-report.authenticate');
+Route::post('/sod-report/{token}/lock', [SodReportShareController::class, 'lock'])->name('sod-report.lock');
+Route::get('/sod-report/{token}/export', [SodReportShareController::class, 'export'])->name('sod-report.export');
 Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->name('mpesa.checkout.callback');
 Route::get('/donate', [DonationController::class, 'index'])->name('donations.index');
 Route::get('/campaigns', [DonationCampaignController::class, 'index'])->name('campaigns.index');
@@ -170,6 +177,8 @@ Route::middleware('auth')->group(function () {
         Route::patch('/streams/{liveStream}/toggle-donations', [AdminLiveStreamController::class, 'toggleDonations'])->name('streams.toggle-donations');
         Route::get('/streams/{liveStream}/sod', [AdminLiveStreamController::class, 'sodReport'])->name('streams.sod');
         Route::get('/streams/{liveStream}/sod/export', [AdminLiveStreamController::class, 'exportSodReport'])->name('streams.sod.export');
+        Route::patch('/streams/{liveStream}/sod/share-toggle', [AdminLiveStreamController::class, 'toggleSodReportShare'])->name('streams.sod.share-toggle');
+        Route::patch('/streams/{liveStream}/sod/share-regenerate-code', [AdminLiveStreamController::class, 'regenerateSodReportCode'])->name('streams.sod.share-regenerate-code');
         Route::patch('/streams/{liveStream}/sod/passes/{pass}/status', [AdminLiveStreamController::class, 'updateSodPassStatus'])->name('streams.sod.passes.status');
         Route::post('/streams/{liveStream}/sod/passes/{pass}/resend', [AdminLiveStreamController::class, 'resendSodPassConfirmation'])->name('streams.sod.passes.resend');
         Route::delete('/streams/{liveStream}', [AdminLiveStreamController::class, 'destroy'])->name('streams.destroy');

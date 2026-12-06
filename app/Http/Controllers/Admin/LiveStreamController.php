@@ -609,6 +609,53 @@ class LiveStreamController extends Controller
     }
 
     /**
+     * Enable or disable public code-protected sharing for an SOD stream's finance report.
+     */
+    public function toggleSodReportShare(LiveStream $liveStream): RedirectResponse
+    {
+        $nextEnabled = ! $liveStream->report_share_enabled;
+
+        $updates = [
+            'report_share_enabled' => $nextEnabled,
+        ];
+
+        if ($nextEnabled) {
+            if (blank($liveStream->report_share_token)) {
+                $updates['report_share_token'] = LiveStream::generateReportShareToken();
+            }
+            if (blank($liveStream->report_auth_code)) {
+                $updates['report_auth_code'] = LiveStream::generateReportAuthCode();
+            }
+        }
+
+        $liveStream->update($updates);
+        $liveStream->refresh();
+
+        $message = $nextEnabled
+            ? "Shareable SOD finance report enabled! 4-Digit Auth Code: {$liveStream->report_auth_code}"
+            : 'Shareable SOD finance report link disabled.';
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    /**
+     * Rotate the 4-digit authentication code for a shared SOD finance report (locks out previous viewers).
+     */
+    public function regenerateSodReportCode(LiveStream $liveStream): RedirectResponse
+    {
+        $newCode = LiveStream::generateReportAuthCode();
+
+        $liveStream->update([
+            'report_share_token' => $liveStream->report_share_token ?: LiveStream::generateReportShareToken(),
+            'report_auth_code' => $newCode,
+            'report_share_enabled' => true,
+        ]);
+
+        return redirect()->back()
+            ->with('success', "New 4-digit report authentication code generated: {$newCode} (previous viewers locked out).");
+    }
+
+    /**
      * Export SOD subscribers and finance ledger for a given SOD stream as CSV.
      */
     public function exportSodReport(LiveStream $liveStream): StreamedResponse

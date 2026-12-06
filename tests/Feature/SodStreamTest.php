@@ -1003,4 +1003,97 @@ class SodStreamTest extends TestCase
         $paidResp->assertSee('formattedWatchTime()');
         $paidResp->assertSee('Fullscreen');
     }
+
+    public function test_admin_can_share_sod_finance_report_with_4_digit_auth_code_without_admin_access(): void
+    {
+        $sod = LiveStream::create([
+            'title' => 'Partner Revenue Concert SOD',
+            'slug' => 'partner-revenue-concert-sod',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+        ]);
+
+        StreamAccessPass::create([
+            'live_stream_id' => $sod->id,
+            'gateway_code' => 'mpesa',
+            'order_reference' => 'KTV-SOD-PARTNER1',
+            'external_reference' => 'UBC91K22L8',
+            'buyer_name' => 'Samuel Nyambane',
+            'buyer_phone' => '254722334455',
+            'buyer_email' => 'samuel@example.com',
+            'amount' => 500,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'paid_at' => now(),
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        // 1. Admin enables shareable report link -> generates token & 4-digit auth code
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.sod.share-toggle', $sod))
+            ->assertRedirect();
+
+        $sod->refresh();
+        $this->assertTrue($sod->report_share_enabled);
+        $this->assertNotEmpty($sod->report_share_token);
+        $this->assertMatchesRegularExpression('/^\d{4}$/', (string) $sod->report_auth_code);
+
+        $code = (string) $sod->report_auth_code;
+        $token = (string) $sod->report_share_token;
+
+        // 2. Guest (not logged into admin) opens shared report link -> sees 4-digit code gate, NO revenue or buyer leak
+        auth()->logout();
+        $this->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertSee('4-Digit Authentication Code')
+            ->assertDontSee('Samuel Nyambane')
+            ->assertDontSee('KTV-SOD-PARTNER1');
+
+        // Unauthenticated CSV export is blocked
+        $this->get(route('sod-report.export', $token))
+            ->assertRedirect(route('sod-report.show', $token));
+
+        // Wrong 4-digit code is rejected
+        $wrongCode = $code === '0000' ? '9999' : '0000';
+        $this->post(route('sod-report.authenticate', $token), ['auth_code' => $wrongCode])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        // 3. Correct 4-digit code unlocks full read-only finance report & CSV export without admin access
+        $this->post(route('sod-report.authenticate', $token), ['auth_code' => $code])
+            ->assertRedirect(route('sod-report.show', $token));
+
+        $this->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertSee('Gross Paid Revenue')
+            ->assertSee('KES 500.00')
+            ->assertSee('Samuel Nyambane')
+            ->assertSee('KTV-SOD-PARTNER1')
+            ->assertSee('UBC91K22L8');
+
+        $csvExport = $this->get(route('sod-report.export', $token));
+        $csvExport->assertOk();
+        $csvContent = $csvExport->streamedContent();
+        $this->assertStringContainsString('KTV-SOD-PARTNER1', $csvContent);
+        $this->assertStringContainsString('Samuel Nyambane', $csvContent);
+
+        // 4. Admin rotates 4-digit code -> previously authenticated partner is immediately locked out
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.sod.share-regenerate-code', $sod))
+            ->assertRedirect();
+
+        $this->assertNotSame($code, $sod->fresh()->report_auth_code);
+
+        auth()->logout();
+        $this->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertSee('4-Digit Authentication Code')
+            ->assertDontSee('Samuel Nyambane');
+    }
 }
