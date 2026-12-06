@@ -249,12 +249,12 @@ HTML;
         $indexResponse->assertSee('showPublic');
         $indexResponse->assertSee('showSecret');
         $indexResponse->assertSee('showPasskey');
-        $indexResponse->assertSee('https://kisiitv.co.ke/donations/webhook/mpesa');
+        $indexResponse->assertSee('https://kisiitv.co.ke/mpesa/checkout/callback');
 
         $mpesa = PaymentGateway::where('code', 'mpesa')->firstOrFail();
-        $this->assertSame('9a7lKfNJxw0eIiCay8OqFHeBGNXSfBLQTxWRACneeKEfSBjD', $mpesa->public_key);
-        $this->assertSame('174379', $mpesa->shortcode_or_merchant_id);
-        $this->assertSame('https://kisiitv.co.ke/donations/webhook/mpesa', $mpesa->callback_url);
+        $this->assertSame(config('services.mpesa_checkout.consumer_key'), $mpesa->public_key);
+        $this->assertSame('3573723', $mpesa->shortcode_or_merchant_id);
+        $this->assertSame('https://kisiitv.co.ke/mpesa/checkout/callback', $mpesa->callback_url);
 
         $updateResponse = $this->actingAs($this->superAdmin)->put(route('admin.payment-gateways.update', $mpesa), [
             'name' => 'M-Pesa Daraja Express',
@@ -479,6 +479,14 @@ HTML;
 
     public function test_mpesa_stk_push_and_status_polling_endpoints(): void
     {
+        Http::fake([
+            'https://api.safaricom.co.ke/oauth/v1/generate*' => Http::response(['access_token' => 'test-token'], 200),
+            'https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest' => Http::response([
+                'ResponseCode' => '0',
+                'CheckoutRequestID' => 'ws_CO_TEST_DONATION_001',
+            ], 200),
+        ]);
+
         $donation = Donation::factory()->create([
             'gateway_code' => 'mpesa',
             'amount' => 500,
@@ -526,6 +534,14 @@ HTML;
 
     public function test_mpesa_donation_requires_only_amount_and_phone_and_auto_triggers_stk_push(): void
     {
+        Http::fake([
+            'https://api.safaricom.co.ke/oauth/v1/generate*' => Http::response(['access_token' => 'test-token'], 200),
+            'https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest' => Http::response([
+                'ResponseCode' => '0',
+                'CheckoutRequestID' => 'ws_CO_TEST_DONATION_002',
+            ], 200),
+        ]);
+
         $response = $this->post(route('donations.store'), [
             'gateway_code' => 'mpesa',
             'amount' => 250,

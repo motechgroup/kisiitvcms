@@ -341,4 +341,16 @@ class MpesaTicketingAndSodCheckoutTest extends TestCase
                 'error' => 'Request cancelled by user',
             ]);
     }
+
+    public function test_admin_payment_gateway_is_populated_with_live_mpesa_credentials(): void
+    {
+        $mpesa = PaymentGateway::where('code', 'mpesa')->firstOrFail();
+
+        $this->assertFalse($mpesa->is_test_mode);
+        $this->assertSame('3573723', $mpesa->shortcode_or_merchant_id);
+        $this->assertSame(config('services.mpesa_checkout.consumer_key'), $mpesa->public_key);
+        $this->assertSame(config('services.mpesa_checkout.consumer_secret'), $mpesa->secret_key);
+        $this->assertSame(config('services.mpesa_checkout.passkey'), $mpesa->passkey_or_webhook_secret);
+        $this->assertSame('https://kisiitv.co.ke/mpesa/checkout/callback', $mpesa->callback_url);
+    }
 }

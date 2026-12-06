@@ -44,6 +44,11 @@
                                 <span class="px-2 py-0.5 rounded bg-slate-800 text-blue-300 font-mono text-[10px] uppercase">
                                     {{ $gateway->code }}
                                 </span>
+                                @if($gateway->code === 'mpesa')
+                                    <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold uppercase tracking-wider">
+                                        Ticketing &amp; SOD
+                                    </span>
+                                @endif
                             </div>
                             <p class="text-[11px] text-slate-300 mt-1 line-clamp-2">
                                 {{ $gateway->description }}
@@ -135,6 +140,11 @@
                                 <span class="px-2 py-0.5 rounded bg-slate-800 text-blue-300 font-mono text-[10px] uppercase">
                                     {{ $gateway->code }}
                                 </span>
+                                @if($gateway->code === 'mpesa')
+                                    <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold uppercase tracking-wider">
+                                        Ticketing &amp; SOD
+                                    </span>
+                                @endif
                             </div>
                             <p class="text-[11px] text-slate-300 mt-0.5">{{ $gateway->description }}</p>
                         </div>

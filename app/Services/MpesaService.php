@@ -163,6 +163,42 @@ class MpesaService
     }
 
     /**
+     * Resolve Ticketing & SOD M-Pesa credentials, preferring Admin Dashboard (PaymentGateway DB)
+     * values and falling back to config('services.mpesa_checkout.*').
+     *
+     * @return array{consumer_key: string, consumer_secret: string, passkey: string, shortcode: string, party_b: string, transaction_type: string, account_reference: string, callback_url: string, is_sandbox: bool}
+     */
+    public static function resolveCheckoutCredentials(): array
+    {
+        $gateway = PaymentGateway::where('code', 'mpesa')->first();
+
+        $shortcode = trim((string) ($gateway?->shortcode_or_merchant_id ?: config('services.mpesa_checkout.shortcode')));
+        $configPartyB = trim((string) config('services.mpesa_checkout.party_b'));
+        $partyB = ($gateway?->shortcode_or_merchant_id && $gateway->shortcode_or_merchant_id !== config('services.mpesa_checkout.shortcode'))
+            ? $shortcode
+            : ($configPartyB !== '' ? $configPartyB : $shortcode);
+
+        $callbackUrl = trim((string) ($gateway?->callback_url ?: config('services.mpesa_checkout.callback_url')));
+        if ($callbackUrl === '' || str_contains($callbackUrl, '/donations/webhook/mpesa')) {
+            $callbackUrl = trim((string) config('services.mpesa_checkout.callback_url')) ?: route('mpesa.checkout.callback');
+        }
+
+        return [
+            'consumer_key' => trim((string) ($gateway?->public_key ?: config('services.mpesa_checkout.consumer_key'))),
+            'consumer_secret' => trim((string) ($gateway?->secret_key ?: config('services.mpesa_checkout.consumer_secret'))),
+            'passkey' => trim((string) ($gateway?->passkey_or_webhook_secret ?: config('services.mpesa_checkout.passkey'))),
+            'shortcode' => $shortcode,
+            'party_b' => $partyB,
+            'transaction_type' => trim((string) config('services.mpesa_checkout.transaction_type', 'CustomerPayBillOnline')),
+            'account_reference' => trim((string) ($gateway?->account_reference ?: config('services.mpesa_checkout.account_reference', 'KISIITV'))),
+            'callback_url' => $callbackUrl,
+            'is_sandbox' => $gateway !== null
+                ? (bool) $gateway->is_test_mode
+                : config('services.mpesa_checkout.environment', 'live') === 'sandbox',
+        ];
+    }
+
+    /**
      * Check whether dedicated M-Pesa Daraja checkout (Ticketing & SOD) is enabled and configured.
      */
     public static function isCheckoutConfigured(): bool
@@ -171,10 +207,12 @@ class MpesaService
             return false;
         }
 
-        return filled(config('services.mpesa_checkout.consumer_key'))
-            && filled(config('services.mpesa_checkout.consumer_secret'))
-            && filled(config('services.mpesa_checkout.passkey'))
-            && filled(config('services.mpesa_checkout.shortcode'));
+        $creds = self::resolveCheckoutCredentials();
+
+        return $creds['consumer_key'] !== ''
+            && $creds['consumer_secret'] !== ''
+            && $creds['passkey'] !== ''
+            && $creds['shortcode'] !== '';
     }
 
     /**
@@ -235,22 +273,23 @@ class MpesaService
         }
 
         $intAmount = max(1, (int) ceil($amount));
-        $shortcode = trim((string) config('services.mpesa_checkout.shortcode'));
-        $partyB = trim((string) (config('services.mpesa_checkout.party_b') ?: $shortcode));
-        $transactionType = trim((string) config('services.mpesa_checkout.transaction_type', 'CustomerPayBillOnline'));
-        $passkey = trim((string) config('services.mpesa_checkout.passkey'));
+        $creds = self::resolveCheckoutCredentials();
+        $shortcode = $creds['shortcode'];
+        $partyB = $creds['party_b'];
+        $transactionType = $creds['transaction_type'];
+        $passkey = $creds['passkey'];
 
-        $baseUrl = $this->checkoutBaseUrl();
-        $resolvedCallback = trim((string) ($callbackUrl ?: config('services.mpesa_checkout.callback_url')));
+        $baseUrl = $this->checkoutBaseUrl($creds['is_sandbox']);
+        $resolvedCallback = trim((string) ($callbackUrl ?: $creds['callback_url']));
         if ($resolvedCallback === '') {
             $resolvedCallback = route('mpesa.checkout.callback');
         }
 
-        $cleanAccountRef = substr(preg_replace('/[^A-Za-z0-9]/', '', $accountReference) ?: 'KISIITV', 0, 12);
+        $cleanAccountRef = substr(preg_replace('/[^A-Za-z0-9]/', '', $accountReference) ?: ($creds['account_reference'] ?: 'KISIITV'), 0, 12);
         $cleanDesc = substr(preg_replace('/[^A-Za-z0-9 ]/', '', $transactionDesc) ?: 'Kisii TV', 0, 13);
 
         try {
-            $token = $this->fetchCheckoutAccessToken($baseUrl);
+            $token = $this->fetchCheckoutAccessToken($baseUrl, $creds['consumer_key'], $creds['consumer_secret']);
 
             if (! $token) {
                 return [
@@ -324,12 +363,13 @@ class MpesaService
             return ['status' => 'pending', 'result_code' => null, 'result_desc' => null];
         }
 
-        $shortcode = trim((string) config('services.mpesa_checkout.shortcode'));
-        $passkey = trim((string) config('services.mpesa_checkout.passkey'));
-        $baseUrl = $this->checkoutBaseUrl();
+        $creds = self::resolveCheckoutCredentials();
+        $shortcode = $creds['shortcode'];
+        $passkey = $creds['passkey'];
+        $baseUrl = $this->checkoutBaseUrl($creds['is_sandbox']);
 
         try {
-            $token = $this->fetchCheckoutAccessToken($baseUrl);
+            $token = $this->fetchCheckoutAccessToken($baseUrl, $creds['consumer_key'], $creds['consumer_secret']);
             if (! $token) {
                 return ['status' => 'pending', 'result_code' => null, 'result_desc' => null];
             }
@@ -422,18 +462,15 @@ class MpesaService
         ];
     }
 
-    protected function checkoutBaseUrl(): string
+    protected function checkoutBaseUrl(bool $isSandbox = false): string
     {
-        return config('services.mpesa_checkout.environment', 'live') === 'sandbox'
+        return $isSandbox
             ? 'https://sandbox.safaricom.co.ke'
             : 'https://api.safaricom.co.ke';
     }
 
-    protected function fetchCheckoutAccessToken(string $baseUrl): ?string
+    protected function fetchCheckoutAccessToken(string $baseUrl, string $consumerKey, string $consumerSecret): ?string
     {
-        $consumerKey = trim((string) config('services.mpesa_checkout.consumer_key'));
-        $consumerSecret = trim((string) config('services.mpesa_checkout.consumer_secret'));
-
         $response = Http::timeout(15)
             ->withBasicAuth($consumerKey, $consumerSecret)
             ->get("{$baseUrl}/oauth/v1/generate?grant_type=client_credentials");
