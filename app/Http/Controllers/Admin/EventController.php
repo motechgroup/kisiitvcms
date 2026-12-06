@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Event;
+use App\Models\EventScanner;
 use App\Models\EventTicket;
 use App\Models\EventTicketOrder;
 use App\Models\SiteSetting;
@@ -309,7 +310,7 @@ class EventController extends Controller
             ->paginate(20, ['*'], 'orders_page');
 
         $tickets = $event->tickets()
-            ->with(['ticketType', 'order', 'checkedInBy'])
+            ->with(['ticketType', 'order', 'checkedInBy', 'checkedInScanner'])
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
                     $sub->where('ticket_code', 'like', "%{$search}%")
@@ -321,7 +322,76 @@ class EventController extends Controller
             ->latest()
             ->paginate(25, ['*'], 'tickets_page');
 
-        return view('admin.events.tickets', compact('event', 'orders', 'tickets', 'search'));
+        $scanners = $event->scanners()
+            ->withCount('admittedTickets')
+            ->get();
+
+        $scanAuditLogs = $event->ticketScans()
+            ->with(['scanner', 'ticket.ticketType'])
+            ->take(50)
+            ->get();
+
+        return view('admin.events.tickets', compact('event', 'orders', 'tickets', 'scanners', 'scanAuditLogs', 'search'));
+    }
+
+    /**
+     * Create a new event-locked gate scanner with a system-generated 4-digit activation code.
+     */
+    public function storeScanner(Request $request, Event $event): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+        ]);
+
+        $scanner = EventScanner::create([
+            'event_id' => $event->id,
+            'name' => trim($validated['name']),
+            'scanner_token' => EventScanner::generateToken(),
+            'activation_code' => EventScanner::generateActivationCode($event->id),
+            'is_active' => true,
+            'created_by' => auth()->id(),
+        ]);
+
+        return back()->with('success', "Scanner '{$scanner->name}' created! Activation Code: {$scanner->activation_code}");
+    }
+
+    /**
+     * Toggle a scanner active/disabled (immediately locks out disabled scanners).
+     */
+    public function toggleScanner(Event $event, EventScanner $scanner): RedirectResponse
+    {
+        abort_unless($scanner->event_id === $event->id, 404);
+
+        $scanner->update(['is_active' => ! $scanner->is_active]);
+        $state = $scanner->is_active ? 'enabled' : 'disabled';
+
+        return back()->with('success', "Scanner '{$scanner->name}' has been {$state}.");
+    }
+
+    /**
+     * Rotate a scanner's 4-digit activation code (immediately invalidating old active sessions).
+     */
+    public function regenerateScannerCode(Event $event, EventScanner $scanner): RedirectResponse
+    {
+        abort_unless($scanner->event_id === $event->id, 404);
+
+        $newCode = EventScanner::generateActivationCode($event->id);
+        $scanner->update(['activation_code' => $newCode]);
+
+        return back()->with('success', "New 4-digit activation code for '{$scanner->name}': {$newCode} (previous devices locked out).");
+    }
+
+    /**
+     * Delete an event scanner.
+     */
+    public function destroyScanner(Event $event, EventScanner $scanner): RedirectResponse
+    {
+        abort_unless($scanner->event_id === $event->id, 404);
+
+        $name = $scanner->name;
+        $scanner->delete();
+
+        return back()->with('success', "Scanner '{$name}' deleted.");
     }
 
     /**

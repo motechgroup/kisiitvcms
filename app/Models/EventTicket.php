@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class EventTicket extends Model
@@ -24,6 +25,7 @@ class EventTicket extends Model
         'status',
         'checked_in_at',
         'checked_in_by',
+        'checked_in_scanner_id',
     ];
 
     protected function casts(): array
@@ -61,6 +63,16 @@ class EventTicket extends Model
     public function checkedInBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'checked_in_by');
+    }
+
+    public function checkedInScanner(): BelongsTo
+    {
+        return $this->belongsTo(EventScanner::class, 'checked_in_scanner_id');
+    }
+
+    public function scans(): HasMany
+    {
+        return $this->hasMany(EventTicketScan::class);
     }
 
     public function passUrl(): string

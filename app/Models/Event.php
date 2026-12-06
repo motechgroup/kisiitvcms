@@ -128,6 +128,16 @@ class Event extends Model
         return $this->hasMany(EventTicket::class);
     }
 
+    public function scanners(): HasMany
+    {
+        return $this->hasMany(EventScanner::class)->latest();
+    }
+
+    public function ticketScans(): HasMany
+    {
+        return $this->hasMany(EventTicketScan::class)->latest('scanned_at');
+    }
+
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('is_published', true);

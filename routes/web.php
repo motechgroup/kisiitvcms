@@ -16,6 +16,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\DonationCampaignController;
 use App\Http\Controllers\DonationController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\EventScannerController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LiveStreamController;
 use App\Http\Controllers\MpesaCheckoutCallbackController;
@@ -78,6 +79,14 @@ Route::post('/events/checkout/{order}/stk-push', [EventController::class, 'initi
 Route::get('/events/checkout/{order}/status', [EventController::class, 'status'])->name('events.checkout.status');
 Route::post('/events/checkout/{order}/complete', [EventController::class, 'complete'])->name('events.checkout.complete');
 Route::get('/tickets/{ticket}', [EventController::class, 'showTicket'])->name('tickets.show');
+
+// Public Event Gate Scanner (4-Digit Code Activated, Strictly Locked to Assigned Event)
+Route::get('/scan/{scanner}', [EventScannerController::class, 'show'])->name('scanner.show');
+Route::post('/scan/{scanner}/activate', [EventScannerController::class, 'activate'])
+    ->middleware('throttle:10,1')
+    ->name('scanner.activate');
+Route::post('/scan/{scanner}/lock', [EventScannerController::class, 'lock'])->name('scanner.lock');
+Route::post('/scan/{scanner}/verify', [EventScannerController::class, 'scan'])->name('scanner.verify');
 
 // Guest Authentication Routes
 Route::middleware('guest')->group(function () {
@@ -181,6 +190,10 @@ Route::middleware('auth')->group(function () {
         Route::patch('/events/{event}/toggle-hero', [AdminEventController::class, 'toggleHero'])->name('events.toggle-hero');
         Route::post('/events/{event}/duplicate', [AdminEventController::class, 'duplicate'])->name('events.duplicate');
         Route::get('/events/{event}/tickets', [AdminEventController::class, 'tickets'])->name('events.tickets');
+        Route::post('/events/{event}/scanners', [AdminEventController::class, 'storeScanner'])->name('events.scanners.store');
+        Route::patch('/events/{event}/scanners/{scanner}/toggle', [AdminEventController::class, 'toggleScanner'])->name('events.scanners.toggle');
+        Route::patch('/events/{event}/scanners/{scanner}/regenerate-code', [AdminEventController::class, 'regenerateScannerCode'])->name('events.scanners.regenerate-code');
+        Route::delete('/events/{event}/scanners/{scanner}', [AdminEventController::class, 'destroyScanner'])->name('events.scanners.destroy');
         Route::patch('/events/tickets/{ticket}/check-in', [AdminEventController::class, 'checkInTicket'])->name('events.tickets.check-in');
         Route::patch('/events/orders/{order}/mark-paid', [AdminEventController::class, 'markOrderPaid'])->name('events.orders.mark-paid');
         Route::post('/events/orders/{order}/resend', [AdminEventController::class, 'resendOrderNotifications'])->name('events.orders.resend');
