@@ -9,6 +9,7 @@ use App\Models\EventTicketOrder;
 use App\Models\EventTicketType;
 use App\Models\PaymentGateway;
 use App\Models\User;
+use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
 use App\Services\SmsService;
 use App\Services\TicketFulfillmentService;
@@ -24,7 +25,8 @@ class EventController extends Controller
     public function __construct(
         protected PaymentGatewayService $gatewayService,
         protected TicketFulfillmentService $fulfillmentService,
-        protected SmsService $smsService
+        protected SmsService $smsService,
+        protected MpesaService $mpesaService
     ) {}
 
     /**
@@ -82,7 +84,7 @@ class EventController extends Controller
 
         $event->load('activeTicketTypes');
         $navCategories = Category::cachedNavCategories();
-        $activeGateways = PaymentGateway::cachedActivePublic();
+        $activeGateways = MpesaService::gatewaysForTicketingAndSod();
 
         return view('events.show', compact('event', 'navCategories', 'activeGateways'));
     }
@@ -195,10 +197,14 @@ class EventController extends Controller
                 ->with('success', 'Your free ticket is confirmed! Your digital ticket link has been sent.');
         }
 
-        $gatewayCode = $validated['gateway_code'] ?: PaymentGateway::where('is_active', true)->orderBy('display_order')->value('code');
-        $gateway = PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first();
+        $availableGateways = MpesaService::gatewaysForTicketingAndSod();
+        $gatewayCode = $validated['gateway_code'] ?: $availableGateways->first()?->code;
+        $isMpesaCheckout = $gatewayCode === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $gateway = $isMpesaCheckout
+            ? PaymentGateway::where('code', 'mpesa')->first()
+            : PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first();
 
-        if (! $gateway) {
+        if (! $gateway && ! $isMpesaCheckout) {
             return back()->withInput()->with('error', 'No active payment gateway is currently available. Please try again shortly.');
         }
 
@@ -206,8 +212,8 @@ class EventController extends Controller
             'event_id' => $event->id,
             'event_ticket_type_id' => $ticketType->id,
             'user_id' => $user?->id,
-            'payment_gateway_id' => $gateway->id,
-            'gateway_code' => $gateway->code,
+            'payment_gateway_id' => $gateway?->id,
+            'gateway_code' => $isMpesaCheckout ? 'mpesa' : $gateway->code,
             'order_reference' => EventTicketOrder::generateReference(),
             'buyer_name' => $resolvedName,
             'buyer_email' => $buyerEmail,
@@ -215,12 +221,38 @@ class EventController extends Controller
             'quantity' => $quantity,
             'unit_price' => $unitPrice,
             'total_amount' => $totalAmount,
-            'currency' => $event->currency ?: ($gateway->currency ?: 'KES'),
+            'currency' => $event->currency ?: ($gateway?->currency ?: 'KES'),
             'status' => 'pending',
         ]);
 
+        // M-Pesa Daraja STK Push Checkout (Ticketing Only)
+        if ($isMpesaCheckout) {
+            if ($normalizedPhone) {
+                $stk = $this->mpesaService->initiateCheckoutStkPush(
+                    phone: $normalizedPhone,
+                    amount: $totalAmount,
+                    accountReference: $order->order_reference,
+                    transactionDesc: 'KisiiTV Tkt'
+                );
+
+                $meta = $order->metadata ?? [];
+                $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
+                $meta['stk_message'] = $stk['message'];
+                $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
+                $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
+                $meta['stk_sent_at'] = now()->toDateTimeString();
+
+                $order->update([
+                    'checkout_request_id' => $stk['checkout_request_id'] ?? $order->checkout_request_id,
+                    'metadata' => $meta,
+                ]);
+            }
+
+            return redirect()->route('events.checkout', $order->order_reference);
+        }
+
         // Direct hosted Paystack checkout when secret key is configured
-        if ($gateway->code === 'paystack') {
+        if ($gateway && $gateway->code === 'paystack') {
             $callbackUrl = route('events.checkout.callback', [
                 'gateway' => 'paystack',
                 'order' => $order->order_reference,
@@ -339,8 +371,122 @@ class EventController extends Controller
         }
 
         $navCategories = Category::cachedNavCategories();
+        $isMpesaCheckout = $order->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
 
-        return view('events.checkout', compact('order', 'navCategories'));
+        return view('events.checkout', compact('order', 'navCategories', 'isMpesaCheckout'));
+    }
+
+    /**
+     * Initiate or retry an M-Pesa STK Push for a pending ticket order.
+     */
+    public function initiateStkPush(Request $request, EventTicketOrder $order): JsonResponse
+    {
+        if ($order->status === 'paid') {
+            $firstTicket = $order->tickets()->first();
+
+            return response()->json([
+                'success' => true,
+                'already_paid' => true,
+                'message' => 'This order is already paid.',
+                'redirect_url' => $firstTicket ? route('tickets.show', $firstTicket->access_token) : route('events.index'),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:40'],
+        ]);
+
+        $normalizedPhone = $this->smsService->normalizePhone($validated['phone']);
+        $order->update(['buyer_phone' => $normalizedPhone]);
+
+        $stk = $this->mpesaService->initiateCheckoutStkPush(
+            phone: $normalizedPhone,
+            amount: (float) $order->total_amount,
+            accountReference: $order->order_reference,
+            transactionDesc: 'KisiiTV Tkt'
+        );
+
+        $meta = $order->metadata ?? [];
+        $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
+        $meta['stk_message'] = $stk['message'];
+        $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
+        $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
+        $meta['stk_sent_at'] = now()->toDateTimeString();
+        unset($meta['stk_last_queried_at']);
+
+        $order->update([
+            'checkout_request_id' => $stk['checkout_request_id'] ?? $order->checkout_request_id,
+            'metadata' => $meta,
+        ]);
+
+        return response()->json($stk, $stk['success'] ? 200 : 422);
+    }
+
+    /**
+     * Poll ticket order payment status (with Safaricom STK query fallback for M-Pesa).
+     */
+    public function status(EventTicketOrder $order): JsonResponse
+    {
+        $order->load('tickets');
+
+        if ($order->status === 'paid' && $order->tickets->isNotEmpty()) {
+            return response()->json([
+                'status' => 'paid',
+                'is_paid' => true,
+                'receipt' => $order->external_reference,
+                'redirect_url' => route('tickets.show', $order->tickets->first()->access_token),
+            ]);
+        }
+
+        $meta = $order->metadata ?? [];
+        $stkStatus = $meta['stk_status'] ?? 'pending';
+        $stkError = $meta['stk_error'] ?? null;
+
+        if (
+            $order->status === 'pending'
+            && $order->gateway_code === 'mpesa'
+            && filled($order->checkout_request_id)
+            && $stkStatus !== 'failed'
+        ) {
+            $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
+            if ((time() - $lastQueriedAt) >= 5) {
+                $query = $this->mpesaService->queryCheckoutStkStatus((string) $order->checkout_request_id);
+                $meta['stk_last_queried_at'] = now()->toDateTimeString();
+
+                if ($query['status'] === 'paid') {
+                    $meta['stk_status'] = 'paid';
+                    $meta['stk_error'] = null;
+                    $order->update(['metadata' => $meta]);
+
+                    $receipt = $order->external_reference ?: ('MPESA-'.strtoupper(substr((string) $order->checkout_request_id, -8)));
+                    $order = $this->fulfillmentService->fulfillOrder($order, $receipt);
+
+                    return response()->json([
+                        'status' => 'paid',
+                        'is_paid' => true,
+                        'receipt' => $order->external_reference,
+                        'redirect_url' => route('tickets.show', $order->tickets->firstOrFail()->access_token),
+                    ]);
+                }
+
+                if ($query['status'] === 'failed') {
+                    $stkStatus = 'failed';
+                    $stkError = $query['result_desc'] ?: 'M-Pesa payment was cancelled or failed.';
+                    $meta['stk_status'] = 'failed';
+                    $meta['stk_result_code'] = $query['result_code'];
+                    $meta['stk_error'] = $stkError;
+                }
+
+                $order->update(['metadata' => $meta]);
+            }
+        }
+
+        return response()->json([
+            'status' => $stkStatus === 'failed' ? 'failed' : $order->status,
+            'is_paid' => false,
+            'error' => $stkError,
+            'message' => $meta['stk_message'] ?? null,
+        ]);
     }
 
     /**

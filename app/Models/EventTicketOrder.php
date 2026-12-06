@@ -20,6 +20,7 @@ class EventTicketOrder extends Model
         'gateway_code',
         'order_reference',
         'external_reference',
+        'checkout_request_id',
         'buyer_name',
         'buyer_email',
         'buyer_phone',

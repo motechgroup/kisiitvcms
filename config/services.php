@@ -42,6 +42,19 @@ return [
         'callback_url' => env('PAYSTACK_CALLBACK_URL', 'https://kisiitv.co.ke/donations/callback/paystack'),
     ],
 
+    'mpesa_checkout' => [
+        'enabled' => env('MPESA_CHECKOUT_ENABLED', true),
+        'environment' => env('MPESA_CHECKOUT_ENV', 'live'),
+        'consumer_key' => env('MPESA_CHECKOUT_CONSUMER_KEY', 'DOdE11PAg9kPUt1ZJHi1Z1aRJe50eC50GdVZzjAOZ4f3poCA'),
+        'consumer_secret' => env('MPESA_CHECKOUT_CONSUMER_SECRET', 'jd9yJgvsWtjFdsSBhhwVSjnwlNvGGYgF0aAQhblArZhwMV11EM61xTSFaXSPBMZL'),
+        'passkey' => env('MPESA_CHECKOUT_PASSKEY', 'aa666255a11c4923c7cd9c76c5b7e308b0b5d28cc409cac98259403ffd5398c0'),
+        'shortcode' => env('MPESA_CHECKOUT_SHORTCODE', '3573723'),
+        'party_b' => env('MPESA_CHECKOUT_PARTY_B', '3573723'),
+        'transaction_type' => env('MPESA_CHECKOUT_TRANSACTION_TYPE', 'CustomerPayBillOnline'),
+        'account_reference' => env('MPESA_CHECKOUT_ACCOUNT_REFERENCE', 'KISIITV'),
+        'callback_url' => env('MPESA_CHECKOUT_CALLBACK_URL', 'https://kisiitv.co.ke/mpesa/checkout/callback'),
+    ],
+
     'sms' => [
         'driver' => env('SMS_DRIVER', 'textsms'),
         'sender_id' => env('SMS_SENDER_ID', 'TextSMS'),

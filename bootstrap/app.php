@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'donations/webhook/*',
+            'mpesa/checkout/callback',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

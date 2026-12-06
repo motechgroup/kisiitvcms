@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Donation;
 use App\Models\PaymentGateway;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -159,5 +160,295 @@ class MpesaService
                 'message' => 'Network error connecting to Safaricom. Please try again or use manual Paybill.',
             ];
         }
+    }
+
+    /**
+     * Check whether dedicated M-Pesa Daraja checkout (Ticketing & SOD) is enabled and configured.
+     */
+    public static function isCheckoutConfigured(): bool
+    {
+        if (! config('services.mpesa_checkout.enabled', true)) {
+            return false;
+        }
+
+        return filled(config('services.mpesa_checkout.consumer_key'))
+            && filled(config('services.mpesa_checkout.consumer_secret'))
+            && filled(config('services.mpesa_checkout.passkey'))
+            && filled(config('services.mpesa_checkout.shortcode'));
+    }
+
+    /**
+     * Return active payment gateways for Ticketing & SOD, ensuring M-Pesa is available
+     * without enabling M-Pesa on Donations.
+     *
+     * @return Collection<int, PaymentGateway>
+     */
+    public static function gatewaysForTicketingAndSod(): Collection
+    {
+        $gateways = PaymentGateway::cachedActivePublic()->values();
+
+        if (! self::isCheckoutConfigured()) {
+            return $gateways;
+        }
+
+        if ($gateways->contains(fn (PaymentGateway $gw): bool => $gw->code === 'mpesa')) {
+            return $gateways;
+        }
+
+        $mpesaGateway = new PaymentGateway([
+            'name' => 'M-Pesa',
+            'code' => 'mpesa',
+            'provider_label' => 'Lipa na M-Pesa (STK Push)',
+            'currency' => 'KES',
+            'is_active' => true,
+            'display_order' => 0,
+        ]);
+
+        return collect([$mpesaGateway])->concat($gateways->all())->values();
+    }
+
+    /**
+     * Initiate a live/sandbox Daraja STK Push for Ticketing or SOD checkout.
+     *
+     * @return array{success: bool, message: string, checkout_request_id?: ?string, merchant_request_id?: ?string, phone?: string}
+     */
+    public function initiateCheckoutStkPush(
+        string $phone,
+        float $amount,
+        string $accountReference,
+        string $transactionDesc,
+        ?string $callbackUrl = null
+    ): array {
+        if (! self::isCheckoutConfigured()) {
+            return [
+                'success' => false,
+                'message' => 'M-Pesa checkout is currently unavailable. Please choose another payment method.',
+            ];
+        }
+
+        $formattedPhone = self::formatPhoneNumber($phone);
+        if (! preg_match('/^254[17]\d{8}$/', $formattedPhone)) {
+            return [
+                'success' => false,
+                'message' => 'Please enter a valid Kenyan M-Pesa number (e.g. 0712345678 or 0112345678).',
+            ];
+        }
+
+        $intAmount = max(1, (int) ceil($amount));
+        $shortcode = trim((string) config('services.mpesa_checkout.shortcode'));
+        $partyB = trim((string) (config('services.mpesa_checkout.party_b') ?: $shortcode));
+        $transactionType = trim((string) config('services.mpesa_checkout.transaction_type', 'CustomerPayBillOnline'));
+        $passkey = trim((string) config('services.mpesa_checkout.passkey'));
+
+        $baseUrl = $this->checkoutBaseUrl();
+        $resolvedCallback = trim((string) ($callbackUrl ?: config('services.mpesa_checkout.callback_url')));
+        if ($resolvedCallback === '') {
+            $resolvedCallback = route('mpesa.checkout.callback');
+        }
+
+        $cleanAccountRef = substr(preg_replace('/[^A-Za-z0-9]/', '', $accountReference) ?: 'KISIITV', 0, 12);
+        $cleanDesc = substr(preg_replace('/[^A-Za-z0-9 ]/', '', $transactionDesc) ?: 'Kisii TV', 0, 13);
+
+        try {
+            $token = $this->fetchCheckoutAccessToken($baseUrl);
+
+            if (! $token) {
+                return [
+                    'success' => false,
+                    'message' => 'Could not connect to Safaricom M-Pesa right now. Please try again in a moment.',
+                ];
+            }
+
+            $timestamp = now('Africa/Nairobi')->format('YmdHis');
+            $password = base64_encode($shortcode.$passkey.$timestamp);
+
+            $payload = [
+                'BusinessShortCode' => $shortcode,
+                'Password' => $password,
+                'Timestamp' => $timestamp,
+                'TransactionType' => $transactionType,
+                'Amount' => $intAmount,
+                'PartyA' => $formattedPhone,
+                'PartyB' => $partyB,
+                'PhoneNumber' => $formattedPhone,
+                'CallBackURL' => $resolvedCallback,
+                'AccountReference' => $cleanAccountRef,
+                'TransactionDesc' => $cleanDesc,
+            ];
+
+            $response = Http::timeout(20)
+                ->withToken($token)
+                ->post("{$baseUrl}/mpesa/stkpush/v1/processrequest", $payload);
+
+            $data = $response->json() ?? [];
+
+            if ($response->successful() && (string) ($data['ResponseCode'] ?? '') === '0') {
+                return [
+                    'success' => true,
+                    'message' => "M-Pesa prompt sent to {$formattedPhone}. Enter your M-Pesa PIN on your phone to complete payment.",
+                    'checkout_request_id' => $data['CheckoutRequestID'] ?? null,
+                    'merchant_request_id' => $data['MerchantRequestID'] ?? null,
+                    'phone' => $formattedPhone,
+                ];
+            }
+
+            $errorMsg = $data['errorMessage'] ?? $data['ResponseDescription'] ?? 'Safaricom could not send the M-Pesa prompt. Please try again.';
+            Log::warning('M-Pesa checkout STK push rejected', [
+                'status' => $response->status(),
+                'body' => $data,
+                'account_reference' => $cleanAccountRef,
+            ]);
+
+            return [
+                'success' => false,
+                'message' => $errorMsg,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('M-Pesa checkout STK push exception', ['error' => $e->getMessage()]);
+
+            return [
+                'success' => false,
+                'message' => 'Network error connecting to Safaricom M-Pesa. Please try again.',
+            ];
+        }
+    }
+
+    /**
+     * Query Safaricom Daraja STK Push status as a real-time fallback alongside callbacks.
+     *
+     * @return array{status: string, result_code: ?int, result_desc: ?string}
+     */
+    public function queryCheckoutStkStatus(string $checkoutRequestId): array
+    {
+        if (! self::isCheckoutConfigured() || $checkoutRequestId === '') {
+            return ['status' => 'pending', 'result_code' => null, 'result_desc' => null];
+        }
+
+        $shortcode = trim((string) config('services.mpesa_checkout.shortcode'));
+        $passkey = trim((string) config('services.mpesa_checkout.passkey'));
+        $baseUrl = $this->checkoutBaseUrl();
+
+        try {
+            $token = $this->fetchCheckoutAccessToken($baseUrl);
+            if (! $token) {
+                return ['status' => 'pending', 'result_code' => null, 'result_desc' => null];
+            }
+
+            $timestamp = now('Africa/Nairobi')->format('YmdHis');
+            $password = base64_encode($shortcode.$passkey.$timestamp);
+
+            $response = Http::timeout(15)
+                ->withToken($token)
+                ->post("{$baseUrl}/mpesa/stkpushquery/v1/query", [
+                    'BusinessShortCode' => $shortcode,
+                    'Password' => $password,
+                    'Timestamp' => $timestamp,
+                    'CheckoutRequestID' => $checkoutRequestId,
+                ]);
+
+            $data = $response->json() ?? [];
+
+            // Safaricom returns 500.001.1001 while user has not yet completed PIN entry
+            if (($data['errorCode'] ?? null) === '500.001.1001') {
+                return [
+                    'status' => 'pending',
+                    'result_code' => null,
+                    'result_desc' => $data['errorMessage'] ?? 'Waiting for M-Pesa PIN confirmation...',
+                ];
+            }
+
+            if (array_key_exists('ResultCode', $data)) {
+                $resultCode = (int) $data['ResultCode'];
+                $resultDesc = (string) ($data['ResultDesc'] ?? '');
+
+                if ($resultCode === 0) {
+                    return [
+                        'status' => 'paid',
+                        'result_code' => 0,
+                        'result_desc' => $resultDesc ?: 'Payment confirmed via M-Pesa.',
+                    ];
+                }
+
+                return [
+                    'status' => 'failed',
+                    'result_code' => $resultCode,
+                    'result_desc' => $resultDesc ?: 'M-Pesa transaction was cancelled or failed.',
+                ];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('M-Pesa STK query exception', ['error' => $e->getMessage()]);
+        }
+
+        return ['status' => 'pending', 'result_code' => null, 'result_desc' => null];
+    }
+
+    /**
+     * Parse Safaricom Daraja STK Push callback payload.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return ?array{checkout_request_id: string, merchant_request_id: ?string, result_code: int, result_desc: string, receipt_number: ?string, amount: ?float, phone: ?string}
+     */
+    public static function parseStkCallback(array $payload): ?array
+    {
+        $callback = $payload['Body']['stkCallback'] ?? null;
+
+        if (! is_array($callback) || empty($callback['CheckoutRequestID'])) {
+            return null;
+        }
+
+        $receipt = null;
+        $amount = null;
+        $phone = null;
+
+        foreach ($callback['CallbackMetadata']['Item'] ?? [] as $item) {
+            $name = $item['Name'] ?? '';
+            if ($name === 'MpesaReceiptNumber' && isset($item['Value'])) {
+                $receipt = (string) $item['Value'];
+            } elseif ($name === 'Amount' && isset($item['Value'])) {
+                $amount = (float) $item['Value'];
+            } elseif ($name === 'PhoneNumber' && isset($item['Value'])) {
+                $phone = (string) $item['Value'];
+            }
+        }
+
+        return [
+            'checkout_request_id' => (string) $callback['CheckoutRequestID'],
+            'merchant_request_id' => isset($callback['MerchantRequestID']) ? (string) $callback['MerchantRequestID'] : null,
+            'result_code' => (int) ($callback['ResultCode'] ?? -1),
+            'result_desc' => (string) ($callback['ResultDesc'] ?? ''),
+            'receipt_number' => $receipt,
+            'amount' => $amount,
+            'phone' => $phone,
+        ];
+    }
+
+    protected function checkoutBaseUrl(): string
+    {
+        return config('services.mpesa_checkout.environment', 'live') === 'sandbox'
+            ? 'https://sandbox.safaricom.co.ke'
+            : 'https://api.safaricom.co.ke';
+    }
+
+    protected function fetchCheckoutAccessToken(string $baseUrl): ?string
+    {
+        $consumerKey = trim((string) config('services.mpesa_checkout.consumer_key'));
+        $consumerSecret = trim((string) config('services.mpesa_checkout.consumer_secret'));
+
+        $response = Http::timeout(15)
+            ->withBasicAuth($consumerKey, $consumerSecret)
+            ->get("{$baseUrl}/oauth/v1/generate?grant_type=client_credentials");
+
+        if (! $response->successful()) {
+            Log::error('M-Pesa checkout OAuth token error', [
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
+
+            return null;
+        }
+
+        $token = $response->json('access_token');
+
+        return is_string($token) && $token !== '' ? $token : null;
     }
 }

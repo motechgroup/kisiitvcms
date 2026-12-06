@@ -18,6 +18,7 @@ class StreamAccessPass extends Model
         'gateway_code',
         'order_reference',
         'external_reference',
+        'checkout_request_id',
         'buyer_name',
         'buyer_email',
         'buyer_phone',
@@ -30,6 +31,7 @@ class StreamAccessPass extends Model
         'paid_at',
         'last_watched_at',
         'expires_at',
+        'metadata',
     ];
 
     protected function casts(): array
@@ -39,6 +41,7 @@ class StreamAccessPass extends Model
             'paid_at' => 'datetime',
             'last_watched_at' => 'datetime',
             'expires_at' => 'datetime',
+            'metadata' => 'array',
         ];
     }
 

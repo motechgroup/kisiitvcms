@@ -18,6 +18,7 @@ use App\Http\Controllers\DonationController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LiveStreamController;
+use App\Http\Controllers\MpesaCheckoutCallbackController;
 use App\Http\Controllers\PublicCategoryController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SodStreamController;
@@ -49,7 +50,11 @@ Route::get('/sod/{liveStream}/heartbeat', [SodStreamController::class, 'heartbea
 Route::post('/sod/{liveStream}/sync-device', [SodStreamController::class, 'syncDevice'])->name('sod.sync-device');
 Route::get('/sod/checkout/callback/{gateway}', [SodStreamController::class, 'callback'])->name('sod.callback');
 Route::get('/sod/checkout/{pass}', [SodStreamController::class, 'checkout'])->name('sod.checkout');
+Route::post('/sod/checkout/{pass}/stk-push', [SodStreamController::class, 'initiateStkPush'])->name('sod.stk-push');
+Route::get('/sod/checkout/{pass}/status', [SodStreamController::class, 'status'])->name('sod.status');
+Route::get('/sod/checkout/{pass}/unlock', [SodStreamController::class, 'unlock'])->name('sod.unlock');
 Route::post('/sod/checkout/{pass}/complete', [SodStreamController::class, 'complete'])->name('sod.complete');
+Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->name('mpesa.checkout.callback');
 Route::get('/donate', [DonationController::class, 'index'])->name('donations.index');
 Route::get('/campaigns', [DonationCampaignController::class, 'index'])->name('campaigns.index');
 Route::get('/campaigns/{campaign:slug}', [DonationCampaignController::class, 'show'])->name('campaigns.show');
@@ -69,6 +74,8 @@ Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('even
 Route::post('/events/{event:slug}/purchase', [EventController::class, 'purchase'])->name('events.purchase');
 Route::get('/events/checkout/callback/{gateway}', [EventController::class, 'callback'])->name('events.checkout.callback');
 Route::get('/events/checkout/{order}', [EventController::class, 'checkout'])->name('events.checkout');
+Route::post('/events/checkout/{order}/stk-push', [EventController::class, 'initiateStkPush'])->name('events.checkout.stk-push');
+Route::get('/events/checkout/{order}/status', [EventController::class, 'status'])->name('events.checkout.status');
 Route::post('/events/checkout/{order}/complete', [EventController::class, 'complete'])->name('events.checkout.complete');
 Route::get('/tickets/{ticket}', [EventController::class, 'showTicket'])->name('tickets.show');
 

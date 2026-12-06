@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\StreamAccessPass;
+use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
 use App\Services\SmsService;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +23,8 @@ class SodStreamController extends Controller
 {
     public function __construct(
         protected PaymentGatewayService $gatewayService,
-        protected SmsService $smsService
+        protected SmsService $smsService,
+        protected MpesaService $mpesaService
     ) {}
 
     /**
@@ -42,7 +44,7 @@ class SodStreamController extends Controller
         }
 
         $navCategories = Category::cachedNavCategories();
-        $activeGateways = PaymentGateway::cachedActivePublic();
+        $activeGateways = MpesaService::gatewaysForTicketingAndSod();
 
         $activePass = $this->resolveAuthorizedPass($request, $liveStream);
         $hasAccess = $activePass !== null || $isStaffPreview;
@@ -122,16 +124,20 @@ class SodStreamController extends Controller
             ? trim((string) $validated['buyer_name'])
             : (auth()->user()?->name ?: 'SOD Viewer');
 
+        $availableGateways = MpesaService::gatewaysForTicketingAndSod();
         $gatewayCode = $validated['gateway_code']
-            ?: PaymentGateway::where('is_active', true)->orderBy('display_order')->value('code')
+            ?: $availableGateways->first()?->code
             ?: 'paystack';
-        $gateway = PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first();
+        $isMpesaCheckout = $gatewayCode === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $gateway = $isMpesaCheckout
+            ? PaymentGateway::where('code', 'mpesa')->first()
+            : PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first();
 
         $pass = StreamAccessPass::create([
             'live_stream_id' => $liveStream->id,
             'user_id' => auth()->id(),
             'payment_gateway_id' => $gateway?->id,
-            'gateway_code' => $gateway?->code ?? $gatewayCode,
+            'gateway_code' => $isMpesaCheckout ? 'mpesa' : ($gateway?->code ?? $gatewayCode),
             'order_reference' => StreamAccessPass::generateOrderReference(),
             'buyer_name' => $buyerName,
             'buyer_email' => $buyerEmail,
@@ -148,12 +154,38 @@ class SodStreamController extends Controller
             return $this->bindPassToCurrentDeviceAndRedirect($request, $pass, 'FREE-SOD');
         }
 
-        if (! $gateway) {
+        if (! $gateway && ! $isMpesaCheckout) {
             return back()->withInput()->with('error', 'No active payment gateway is currently configured.');
         }
 
+        // M-Pesa Daraja STK Push Checkout (SOD Only)
+        if ($isMpesaCheckout) {
+            if ($normalizedPhone) {
+                $stk = $this->mpesaService->initiateCheckoutStkPush(
+                    phone: $normalizedPhone,
+                    amount: $amount,
+                    accountReference: $pass->order_reference,
+                    transactionDesc: 'KisiiTV SOD'
+                );
+
+                $meta = $pass->metadata ?? [];
+                $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
+                $meta['stk_message'] = $stk['message'];
+                $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
+                $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
+                $meta['stk_sent_at'] = now()->toDateTimeString();
+
+                $pass->update([
+                    'checkout_request_id' => $stk['checkout_request_id'] ?? $pass->checkout_request_id,
+                    'metadata' => $meta,
+                ]);
+            }
+
+            return redirect()->route('sod.checkout', $pass->order_reference);
+        }
+
         // Direct hosted Paystack checkout
-        if ($gateway->code === 'paystack') {
+        if ($gateway && $gateway->code === 'paystack') {
             $callbackUrl = route('sod.callback', [
                 'gateway' => 'paystack',
                 'order' => $pass->order_reference,
@@ -197,8 +229,180 @@ class SodStreamController extends Controller
         }
 
         $navCategories = Category::cachedNavCategories();
+        $isMpesaCheckout = $pass->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
 
-        return view('live.sod-checkout', compact('pass', 'navCategories'));
+        return view('live.sod-checkout', compact('pass', 'navCategories', 'isMpesaCheckout'));
+    }
+
+    /**
+     * Initiate or retry an M-Pesa STK Push for a pending SOD pass.
+     */
+    public function initiateStkPush(Request $request, StreamAccessPass $pass): JsonResponse
+    {
+        if ($pass->status === 'paid') {
+            return response()->json([
+                'success' => true,
+                'already_paid' => true,
+                'message' => 'This stream pass is already paid.',
+                'redirect_url' => route('sod.unlock', $pass->order_reference),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:40'],
+        ]);
+
+        $normalizedPhone = $this->smsService->normalizePhone($validated['phone']);
+        $pass->update(['buyer_phone' => $normalizedPhone]);
+
+        $stk = $this->mpesaService->initiateCheckoutStkPush(
+            phone: $normalizedPhone,
+            amount: (float) $pass->amount,
+            accountReference: $pass->order_reference,
+            transactionDesc: 'KisiiTV SOD'
+        );
+
+        $meta = $pass->metadata ?? [];
+        $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
+        $meta['stk_message'] = $stk['message'];
+        $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
+        $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
+        $meta['stk_sent_at'] = now()->toDateTimeString();
+        unset($meta['stk_last_queried_at']);
+
+        $pass->update([
+            'checkout_request_id' => $stk['checkout_request_id'] ?? $pass->checkout_request_id,
+            'metadata' => $meta,
+        ]);
+
+        return response()->json($stk, $stk['success'] ? 200 : 422);
+    }
+
+    /**
+     * Poll SOD pass payment status (with Safaricom STK query fallback for M-Pesa).
+     */
+    public function status(StreamAccessPass $pass): JsonResponse
+    {
+        if ($pass->status === 'paid') {
+            return response()->json([
+                'status' => 'paid',
+                'is_paid' => true,
+                'receipt' => $pass->external_reference,
+                'redirect_url' => route('sod.unlock', $pass->order_reference),
+            ]);
+        }
+
+        $meta = $pass->metadata ?? [];
+        $stkStatus = $meta['stk_status'] ?? 'pending';
+        $stkError = $meta['stk_error'] ?? null;
+
+        if (
+            $pass->status === 'pending'
+            && $pass->gateway_code === 'mpesa'
+            && filled($pass->checkout_request_id)
+            && $stkStatus !== 'failed'
+        ) {
+            $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
+            if ((time() - $lastQueriedAt) >= 5) {
+                $query = $this->mpesaService->queryCheckoutStkStatus((string) $pass->checkout_request_id);
+                $meta['stk_last_queried_at'] = now()->toDateTimeString();
+
+                if ($query['status'] === 'paid') {
+                    $meta['stk_status'] = 'paid';
+                    $meta['stk_error'] = null;
+                    $pass->update(['metadata' => $meta]);
+
+                    $receipt = $pass->external_reference ?: ('MPESA-'.strtoupper(substr((string) $pass->checkout_request_id, -8)));
+                    $this->markPaidFromMpesa($pass, $receipt);
+
+                    return response()->json([
+                        'status' => 'paid',
+                        'is_paid' => true,
+                        'receipt' => $pass->fresh()->external_reference,
+                        'redirect_url' => route('sod.unlock', $pass->order_reference),
+                    ]);
+                }
+
+                if ($query['status'] === 'failed') {
+                    $stkStatus = 'failed';
+                    $stkError = $query['result_desc'] ?: 'M-Pesa payment was cancelled or failed.';
+                    $meta['stk_status'] = 'failed';
+                    $meta['stk_result_code'] = $query['result_code'];
+                    $meta['stk_error'] = $stkError;
+                }
+
+                $pass->update(['metadata' => $meta]);
+            }
+        }
+
+        return response()->json([
+            'status' => $stkStatus === 'failed' ? 'failed' : $pass->status,
+            'is_paid' => false,
+            'error' => $stkError,
+            'message' => $meta['stk_message'] ?? null,
+        ]);
+    }
+
+    /**
+     * Mark a pending SOD pass paid from an M-Pesa callback or STK query and dispatch SMS/Email once.
+     */
+    public function markPaidFromMpesa(StreamAccessPass $pass, string $receipt): StreamAccessPass
+    {
+        $pass->loadMissing('liveStream');
+        $wasAlreadyPaid = $pass->status === 'paid';
+
+        $defaultExpiry = $pass->liveStream?->defaultPassExpiresAt() ?? now()->addDay();
+        $expiresAt = ($pass->expires_at && $pass->expires_at->greaterThan($defaultExpiry))
+            ? $pass->expires_at
+            : $defaultExpiry;
+
+        $pass->update([
+            'status' => 'paid',
+            'paid_at' => $pass->paid_at ?? now(),
+            'external_reference' => $receipt,
+            'expires_at' => $expiresAt,
+        ]);
+
+        if (! $wasAlreadyPaid) {
+            $this->sendConfirmationNotifications($pass);
+        }
+
+        return $pass->fresh();
+    }
+
+    /**
+     * Bind a server-confirmed M-Pesa paid pass to the buyer's current browser/device and unlock playback.
+     */
+    public function unlock(Request $request, StreamAccessPass $pass): RedirectResponse
+    {
+        $pass->loadMissing('liveStream');
+
+        if ($pass->status === 'revoked') {
+            return redirect()->route('sod.show', $pass->liveStream->slug)
+                ->with('error', 'This stream pass has been revoked by the administrator.');
+        }
+
+        if ($pass->status !== 'paid') {
+            return redirect()->route('sod.checkout', $pass->order_reference)
+                ->with('error', 'Payment has not been confirmed yet. Please complete the M-Pesa prompt on your phone.');
+        }
+
+        // If already bound to a device, only allow that same device
+        if ($pass->device_fingerprint_hash !== null) {
+            $cookieKey = $request->cookie(StreamAccessPass::deviceCookieName($pass->live_stream_id));
+            if ($pass->matchesDeviceKey($cookieKey)) {
+                return redirect()->route('sod.show', $pass->liveStream->slug);
+            }
+
+            return redirect()->route('sod.show', $pass->liveStream->slug)
+                ->with('error', 'This stream pass is already locked to another device and cannot be shared. Please purchase your own pass to watch.');
+        }
+
+        return $this->bindPassToCurrentDeviceAndRedirect(
+            $request,
+            $pass,
+            $pass->external_reference ?: $pass->order_reference
+        );
     }
 
     /**
