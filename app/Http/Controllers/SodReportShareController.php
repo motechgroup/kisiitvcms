@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -42,8 +43,13 @@ class SodReportShareController extends Controller
             ]);
         }
 
-        $statusFilter = (string) $request->query('status', 'all');
-        $search = trim((string) $request->query('search', ''));
+        $validated = $request->validate([
+            'status' => ['nullable', 'in:all,paid,pending,revoked'],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $statusFilter = (string) ($validated['status'] ?? 'all');
+        $search = trim((string) ($validated['search'] ?? ''));
 
         $allPasses = $liveStream->accessPasses()->get();
         $paidPasses = $allPasses->where('status', 'paid');
@@ -250,8 +256,16 @@ class SodReportShareController extends Controller
             return response()->json(['restored' => false], 403);
         }
 
-        $deviceKey = (string) $request->input('device_key', '');
-        if ($deviceKey === '' || ! $liveStream->matchesReportDeviceKey($deviceKey)) {
+        $validator = Validator::make($request->all(), [
+            'device_key' => ['required', 'string', 'min:16', 'max:128', 'regex:/^[A-Za-z0-9_-]+$/'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['restored' => false], 403);
+        }
+
+        $deviceKey = (string) $validator->validated()['device_key'];
+        if (! $liveStream->matchesReportDeviceKey($deviceKey)) {
             return response()->json(['restored' => false], 403);
         }
 

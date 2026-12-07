@@ -205,7 +205,11 @@ class CategoryController extends Controller
      */
     public function move(Request $request, Category $category): RedirectResponse
     {
-        $direction = $request->input('direction', 'up');
+        $validated = $request->validate([
+            'direction' => ['nullable', 'in:up,down'],
+        ]);
+
+        $direction = $validated['direction'] ?? 'up';
 
         $siblings = Category::where('parent_id', $category->parent_id)
             ->orderBy('display_order')

@@ -3,8 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\BlockedIp;
+use App\Models\Donation;
+use App\Models\Event;
+use App\Models\EventTicketOrder;
+use App\Models\EventTicketType;
+use App\Models\LiveStream;
+use App\Models\PaymentGateway;
 use App\Models\Role;
 use App\Models\SecurityEvent;
+use App\Models\StreamAccessPass;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -222,5 +229,201 @@ class SecurityFirewallTest extends TestCase
         $csv = $this->actingAs($this->superAdmin)->get(route('admin.security.export'));
         $csv->assertOk();
         $this->assertStringContainsString('/wp-login.php', $csv->streamedContent());
+    }
+
+    public function test_rate_limit_abuse_automatically_bans_repeat_offending_ip(): void
+    {
+        $attackerIp = '203.0.113.77';
+
+        // api-lookup allows 15 requests per minute; 16th & 17th trigger 429 + auto-ban at 2 violations
+        for ($i = 1; $i <= 15; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+                ->getJson('/events/lookup-attendee?phone=0712345678')
+                ->assertOk();
+        }
+
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->getJson('/events/lookup-attendee?phone=0712345678')
+            ->assertStatus(429);
+
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->getJson('/events/lookup-attendee?phone=0712345678')
+            ->assertStatus(429);
+
+        $this->assertDatabaseHas('security_events', [
+            'ip_address' => $attackerIp,
+            'attack_type' => 'rate_limit_abuse',
+            'action_taken' => 'blocked_and_ip_banned',
+        ]);
+        $this->assertTrue(BlockedIp::isIpBlocked($attackerIp));
+
+        // Subsequent request from the abusive IP is stopped at the firewall with 403
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->get(route('home'))
+            ->assertStatus(403);
+
+        // Clean IP remains unaffected
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->get(route('home'))
+            ->assertOk();
+    }
+
+    public function test_manual_payment_complete_bypass_on_live_gateway_is_blocked_and_bans_ip(): void
+    {
+        config()->set([
+            'services.mpesa_checkout.consumer_key' => 'test-key',
+            'services.mpesa_checkout.consumer_secret' => 'test-secret',
+            'services.mpesa_checkout.shortcode' => '174379',
+            'services.mpesa_checkout.passkey' => 'test-passkey',
+        ]);
+
+        $event = Event::create([
+            'title' => 'Hardened Event',
+            'slug' => 'hardened-event',
+            'venue' => 'Kisii Stadium',
+            'city' => 'Kisii',
+            'starts_at' => now()->addDays(4),
+            'currency' => 'KES',
+            'is_published' => true,
+        ]);
+
+        $ticketType = EventTicketType::create([
+            'event_id' => $event->id,
+            'name' => 'VIP',
+            'price' => 1000,
+            'is_active' => true,
+        ]);
+
+        $order = EventTicketOrder::create([
+            'event_id' => $event->id,
+            'event_ticket_type_id' => $ticketType->id,
+            'order_reference' => 'ORD-HARDEN-001',
+            'buyer_name' => 'Bypass Attacker',
+            'buyer_phone' => '+254712345678',
+            'quantity' => 1,
+            'unit_price' => 1000,
+            'total_amount' => 1000,
+            'currency' => 'KES',
+            'gateway_code' => 'mpesa',
+            'status' => 'pending',
+        ]);
+
+        $attackerIp = '203.0.113.88';
+
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->post(route('events.checkout.complete', $order->order_reference))
+            ->assertStatus(403);
+
+        $this->assertSame('pending', $order->fresh()->status);
+        $this->assertDatabaseHas('security_events', [
+            'ip_address' => $attackerIp,
+            'attack_type' => 'payment_tampering',
+            'action_taken' => 'blocked_and_ip_banned',
+        ]);
+        $this->assertTrue(BlockedIp::isIpBlocked($attackerIp));
+
+        $stream = LiveStream::create([
+            'title' => 'Hardened SOD Stream',
+            'slug' => 'hardened-sod-stream',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        $pass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'order_reference' => 'SOD-HARDEN-001',
+            'access_token' => 'SOD-ACCESS-HARDEN-001',
+            'buyer_name' => 'SOD Bypass Attacker',
+            'buyer_phone' => '+254712345678',
+            'amount' => 300,
+            'currency' => 'KES',
+            'gateway_code' => 'mpesa',
+            'status' => 'pending',
+        ]);
+
+        $attackerIp2 = '203.0.113.89';
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp2])
+            ->post(route('sod.complete', $pass->order_reference))
+            ->assertStatus(403);
+
+        $this->assertSame('pending', $pass->fresh()->status);
+        $this->assertTrue(BlockedIp::isIpBlocked($attackerIp2));
+
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1']);
+    }
+
+    public function test_forged_paystack_webhook_signature_is_rejected_and_auto_bans_attacker_ip(): void
+    {
+        PaymentGateway::updateOrCreate(
+            ['code' => 'paystack'],
+            [
+                'name' => 'Paystack',
+                'provider_label' => 'Paystack',
+                'is_active' => true,
+                'is_test_mode' => false,
+                'secret_key' => 'sk_live_kisiitv_secret_key',
+                'currency' => 'KES',
+                'display_order' => 1,
+            ]
+        );
+
+        $donation = Donation::create([
+            'transaction_reference' => 'DON-TEST-SEC-01',
+            'donor_name' => 'Test Donor',
+            'donor_email' => 'donor@example.com',
+            'amount' => 500,
+            'currency' => 'KES',
+            'gateway_code' => 'paystack',
+            'status' => 'pending',
+        ]);
+
+        $attackerIp = '198.51.100.91';
+        $this->withServerVariables(['REMOTE_ADDR' => $attackerIp])
+            ->postJson(route('donations.webhook', 'paystack'), [
+                'event' => 'charge.success',
+                'data' => ['reference' => 'DON-TEST-SEC-01'],
+            ], [
+                'x-paystack-signature' => 'forged-hmac-signature',
+            ])
+            ->assertStatus(401);
+
+        $this->assertSame('pending', $donation->fresh()->status);
+        $this->assertDatabaseHas('security_events', [
+            'ip_address' => $attackerIp,
+            'attack_type' => 'webhook_forgery',
+            'action_taken' => 'blocked_and_ip_banned',
+        ]);
+        $this->assertTrue(BlockedIp::isIpBlocked($attackerIp));
+
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1']);
+    }
+
+    public function test_public_lookup_protects_pii_email_and_validates_inputs(): void
+    {
+        User::factory()->create([
+            'name' => 'PII Protected User',
+            'email' => 'private.person@example.com',
+            'phone' => '+254712345678',
+            'is_active' => true,
+        ]);
+
+        // Unauthenticated lookup returns attendee name for checkout convenience, but NEVER leaks email PII
+        $this->getJson('/events/lookup-attendee?phone=0712345678')
+            ->assertOk()
+            ->assertJson([
+                'found' => true,
+                'name' => 'PII Protected User',
+                'email' => '',
+            ]);
+
+        // Malformed phone triggers strict 422 validation error
+        $this->getJson('/events/lookup-attendee?phone=abc')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('phone');
     }
 }

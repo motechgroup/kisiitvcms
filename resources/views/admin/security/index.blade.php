@@ -12,23 +12,28 @@
             <div class="flex flex-wrap items-center gap-2">
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-black uppercase tracking-wider">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                    WAF Active
+                    Auto-Ban WAF Active
                 </span>
-                <h2 class="text-lg font-black font-headline text-white">Real-Time Attack Monitor &amp; IP Firewall</h2>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[10px] font-bold uppercase tracking-wider">
+                    Zero Manual Action Required
+                </span>
+                <h2 class="text-lg font-black font-headline text-white">Real-Time Attack Monitor &amp; Automated IP Firewall</h2>
             </div>
             <p class="text-xs text-blue-200 mt-1">
-                Automatically detects and blocks SQL Injection, XSS, Path Traversal, RCE, Penetration Scanners, and Brute Force attempts — and bans attacker IPs immediately.
+                Every SQLi, XSS, SSTI/SSRF, Path Traversal, Webhook Forgery, Payment Tampering, Scanner Probe, Brute Force (&ge;3 failed logins), and Rate-Limit Abuse (&ge;2 throttles) IP is blocked &amp; banned automatically in real time.
             </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <form method="POST" action="{{ route('admin.security.block-all-attackers') }}">
-                @csrf
-                <button type="submit"
-                    class="px-4 py-2 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer shadow">
-                    Block All Attacker IPs ({{ $stats['unblocked_attackers'] }})
-                </button>
-            </form>
+            @if ($stats['unblocked_attackers'] > 0)
+                <form method="POST" action="{{ route('admin.security.block-all-attackers') }}">
+                    @csrf
+                    <button type="submit"
+                        class="px-4 py-2 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer shadow">
+                        Sweep Legacy Attacker IPs ({{ $stats['unblocked_attackers'] }})
+                    </button>
+                </form>
+            @endif
             <a href="{{ route('admin.security.export') }}"
                 class="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider transition">
                 Export CSV &darr;

@@ -11,6 +11,7 @@ use App\Models\PaymentGateway;
 use App\Models\User;
 use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
+use App\Services\SecurityShieldService;
 use App\Services\SmsService;
 use App\Services\TicketFulfillmentService;
 use Illuminate\Http\JsonResponse;
@@ -94,8 +95,13 @@ class EventController extends Controller
      */
     public function lookupAttendee(Request $request): JsonResponse
     {
-        $rawPhone = trim((string) $request->query('phone', ''));
-        if (strlen(preg_replace('/\D/', '', $rawPhone) ?? '') < 9) {
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:25', 'regex:/^[0-9+\-\s()]{9,25}$/'],
+        ]);
+
+        $rawPhone = trim($validated['phone']);
+        $digits = preg_replace('/\D/', '', $rawPhone) ?? '';
+        if (strlen($digits) < 9 || strlen($digits) > 15) {
             return response()->json(['found' => false]);
         }
 
@@ -110,14 +116,10 @@ class EventController extends Controller
             return response()->json(['found' => false]);
         }
 
-        $realEmail = str_ends_with(strtolower((string) $user->email), '@guests.kisiitv.co.ke')
-            ? ''
-            : (string) $user->email;
-
         return response()->json([
             'found' => true,
             'name' => $user->name,
-            'email' => $realEmail,
+            'email' => '',
         ]);
     }
 
@@ -393,7 +395,7 @@ class EventController extends Controller
         }
 
         $validated = $request->validate([
-            'phone' => ['required', 'string', 'max:40'],
+            'phone' => ['required', 'string', 'max:20', 'regex:/^[0-9+\-\s()]{9,20}$/'],
         ]);
 
         $normalizedPhone = $this->smsService->normalizePhone($validated['phone']);
@@ -538,6 +540,28 @@ class EventController extends Controller
      */
     public function complete(Request $request, EventTicketOrder $order): RedirectResponse
     {
+        if ($order->status === 'paid') {
+            $firstTicket = $order->tickets()->firstOrFail();
+
+            return redirect()->route('tickets.show', $firstTicket->access_token);
+        }
+
+        $gateway = PaymentGateway::where('code', $order->gateway_code)->first();
+        $isLiveMpesa = $order->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $isLiveExternalGateway = $gateway && ! $gateway->is_test_mode && filled($gateway->secret_key);
+
+        if ($isLiveMpesa || $isLiveExternalGateway) {
+            app(SecurityShieldService::class)->logAttackAndBan(
+                request: $request,
+                attackType: 'payment_tampering',
+                severity: 'critical',
+                payloadSnippet: "Ticket order manual complete bypass attempt: {$order->order_reference}",
+                reason: 'Unauthorized manual completion attempt on live ticket payment order.'
+            );
+
+            abort(403, 'Live payments must be verified automatically by the payment gateway.');
+        }
+
         $validated = $request->validate([
             'external_reference' => ['nullable', 'string', 'max:120'],
         ]);

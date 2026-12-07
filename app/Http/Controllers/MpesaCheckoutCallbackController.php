@@ -9,6 +9,7 @@ use App\Services\TicketFulfillmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 class MpesaCheckoutCallbackController extends Controller
 {
@@ -22,6 +23,18 @@ class MpesaCheckoutCallbackController extends Controller
      */
     public function __invoke(Request $request): JsonResponse
     {
+        $validator = Validator::make($request->all(), [
+            'Body' => ['nullable', 'array'],
+            'Body.stkCallback' => ['nullable', 'array'],
+            'Body.stkCallback.CheckoutRequestID' => ['nullable', 'string', 'max:120'],
+            'Body.stkCallback.ResultCode' => ['nullable', 'integer'],
+            'Body.stkCallback.ResultDesc' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['ResultCode' => 1, 'ResultDesc' => 'Invalid callback payload structure'], 422);
+        }
+
         $payload = $request->all();
         Log::info('M-Pesa checkout callback received', ['payload' => $payload]);
 

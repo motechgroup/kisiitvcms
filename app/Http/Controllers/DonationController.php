@@ -11,6 +11,7 @@ use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
 use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
+use App\Services\SecurityShieldService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -228,8 +229,12 @@ class DonationController extends Controller
             ], 422);
         }
 
-        if ($request->filled('phone')) {
-            $donation->update(['donor_phone' => $request->input('phone')]);
+        $validated = $request->validate([
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\-\s()]{9,20}$/'],
+        ]);
+
+        if (! empty($validated['phone'])) {
+            $donation->update(['donor_phone' => trim($validated['phone'])]);
         }
 
         $result = $mpesaService->initiateStkPush($donation);
@@ -257,6 +262,53 @@ class DonationController extends Controller
      */
     public function webhook(Request $request, string $gateway): JsonResponse
     {
+        if (! in_array($gateway, ['mpesa', 'paystack', 'flutterwave', 'paypal'], true)) {
+            app(SecurityShieldService::class)->logAttackAndBan(
+                request: $request,
+                attackType: 'webhook_forgery',
+                severity: 'high',
+                payloadSnippet: "Unsupported webhook gateway: {$gateway}",
+                reason: 'Invalid payment webhook gateway probe detected.'
+            );
+
+            return response()->json(['error' => 'Unsupported gateway.'], 404);
+        }
+
+        if ($gateway === 'paystack') {
+            $paystackGateway = PaymentGateway::where('code', 'paystack')->first();
+            if ($paystackGateway && filled($paystackGateway->secret_key)) {
+                $signature = (string) $request->header('x-paystack-signature', '');
+                $computed = hash_hmac('sha512', $request->getContent(), (string) $paystackGateway->secret_key);
+                if ($signature === '' || ! hash_equals($computed, $signature)) {
+                    app(SecurityShieldService::class)->logAttackAndBan(
+                        request: $request,
+                        attackType: 'webhook_forgery',
+                        severity: 'critical',
+                        payloadSnippet: 'Paystack webhook HMAC signature mismatch',
+                        reason: 'Forged or unsigned Paystack webhook payload blocked.'
+                    );
+
+                    return response()->json(['error' => 'Invalid signature.'], 401);
+                }
+            }
+        } elseif ($gateway === 'flutterwave') {
+            $flutterwaveGateway = PaymentGateway::where('code', 'flutterwave')->first();
+            if ($flutterwaveGateway && filled($flutterwaveGateway->passkey_or_webhook_secret)) {
+                $verifHash = (string) $request->header('verif-hash', '');
+                if ($verifHash === '' || ! hash_equals((string) $flutterwaveGateway->passkey_or_webhook_secret, $verifHash)) {
+                    app(SecurityShieldService::class)->logAttackAndBan(
+                        request: $request,
+                        attackType: 'webhook_forgery',
+                        severity: 'critical',
+                        payloadSnippet: 'Flutterwave webhook verif-hash mismatch',
+                        reason: 'Forged or unsigned Flutterwave webhook payload blocked.'
+                    );
+
+                    return response()->json(['error' => 'Invalid webhook hash.'], 401);
+                }
+            }
+        }
+
         Log::info("Payment webhook received for [{$gateway}]", ['payload' => $request->all()]);
 
         if ($gateway === 'mpesa') {
@@ -328,7 +380,7 @@ class DonationController extends Controller
     public function complete(Request $request, Donation $donation): RedirectResponse
     {
         $validated = $request->validate([
-            'external_reference' => ['nullable', 'string', 'max:150'],
+            'external_reference' => ['nullable', 'string', 'max:150', 'regex:/^[A-Za-z0-9\-_. ]*$/'],
         ]);
 
         if ($donation->status !== 'completed') {

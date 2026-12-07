@@ -25,91 +25,92 @@ use App\Http\Controllers\PublicCategoryController;
 use App\Http\Controllers\SeoController;
 use App\Http\Controllers\SodReportShareController;
 use App\Http\Controllers\SodStreamController;
+use App\Services\SecurityShieldService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 // Public Editorial Homepage
-Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/', [HomeController::class, 'index'])->middleware('throttle:public-browse')->name('home');
 
 // Public SEO, Sitemap & Syndication Feeds
-Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('seo.sitemap');
-Route::get('/feed', [SeoController::class, 'rss'])->name('seo.rss');
-Route::get('/rss.xml', [SeoController::class, 'rss']);
-Route::get('/ads.txt', [SeoController::class, 'adsTxt'])->name('seo.ads-txt');
+Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->middleware('throttle:public-browse')->name('seo.sitemap');
+Route::get('/feed', [SeoController::class, 'rss'])->middleware('throttle:public-browse')->name('seo.rss');
+Route::get('/rss.xml', [SeoController::class, 'rss'])->middleware('throttle:public-browse');
+Route::get('/ads.txt', [SeoController::class, 'adsTxt'])->middleware('throttle:public-browse')->name('seo.ads-txt');
 
 // Public Article & Category Routes
-Route::get('/articles/{article}', [ArticleController::class, 'show'])->name('articles.show');
-Route::get('/category/{category}', [PublicCategoryController::class, 'show'])->name('categories.show');
+Route::get('/articles/{article}', [ArticleController::class, 'show'])->middleware('throttle:public-browse')->name('articles.show');
+Route::get('/category/{category}', [PublicCategoryController::class, 'show'])->middleware('throttle:public-browse')->name('categories.show');
 
 // Public Live Streaming & Viewer Donations Routes
-Route::get('/live', [LiveStreamController::class, 'index'])->name('live.index');
-Route::get('/live/{liveStream}', [LiveStreamController::class, 'show'])->name('live.show');
+Route::get('/live', [LiveStreamController::class, 'index'])->middleware('throttle:public-browse')->name('live.index');
+Route::get('/live/{liveStream}', [LiveStreamController::class, 'show'])->middleware('throttle:public-browse')->name('live.show');
 
 // SOD (Streaming On Demand — Paid, Device-Locked Streams)
-Route::get('/sod/{liveStream}', [SodStreamController::class, 'show'])->name('sod.show');
-Route::post('/sod/{liveStream}/purchase', [SodStreamController::class, 'purchase'])->name('sod.purchase');
-Route::get('/sod/{liveStream}/heartbeat', [SodStreamController::class, 'heartbeat'])->name('sod.heartbeat');
-Route::post('/sod/{liveStream}/sync-device', [SodStreamController::class, 'syncDevice'])->name('sod.sync-device');
-Route::get('/sod/checkout/callback/{gateway}', [SodStreamController::class, 'callback'])->name('sod.callback');
-Route::get('/sod/checkout/{pass}', [SodStreamController::class, 'checkout'])->name('sod.checkout');
-Route::post('/sod/checkout/{pass}/stk-push', [SodStreamController::class, 'initiateStkPush'])->name('sod.stk-push');
-Route::get('/sod/checkout/{pass}/status', [SodStreamController::class, 'status'])->name('sod.status');
-Route::get('/sod/checkout/{pass}/unlock', [SodStreamController::class, 'unlock'])->name('sod.unlock');
-Route::post('/sod/checkout/{pass}/complete', [SodStreamController::class, 'complete'])->name('sod.complete');
-Route::get('/sod-report/{token}', [SodReportShareController::class, 'show'])->name('sod-report.show');
+Route::get('/sod/{liveStream}', [SodStreamController::class, 'show'])->middleware('throttle:public-browse')->name('sod.show');
+Route::post('/sod/{liveStream}/purchase', [SodStreamController::class, 'purchase'])->middleware('throttle:checkout-submit')->name('sod.purchase');
+Route::get('/sod/{liveStream}/heartbeat', [SodStreamController::class, 'heartbeat'])->middleware('throttle:api-polling')->name('sod.heartbeat');
+Route::post('/sod/{liveStream}/sync-device', [SodStreamController::class, 'syncDevice'])->middleware('throttle:api-polling')->name('sod.sync-device');
+Route::get('/sod/checkout/callback/{gateway}', [SodStreamController::class, 'callback'])->middleware('throttle:checkout-submit')->name('sod.callback');
+Route::get('/sod/checkout/{pass}', [SodStreamController::class, 'checkout'])->middleware('throttle:public-browse')->name('sod.checkout');
+Route::post('/sod/checkout/{pass}/stk-push', [SodStreamController::class, 'initiateStkPush'])->middleware('throttle:stk-push')->name('sod.stk-push');
+Route::get('/sod/checkout/{pass}/status', [SodStreamController::class, 'status'])->middleware('throttle:api-polling')->name('sod.status');
+Route::get('/sod/checkout/{pass}/unlock', [SodStreamController::class, 'unlock'])->middleware('throttle:checkout-submit')->name('sod.unlock');
+Route::post('/sod/checkout/{pass}/complete', [SodStreamController::class, 'complete'])->middleware('throttle:checkout-submit')->name('sod.complete');
+Route::get('/sod-report/{token}', [SodReportShareController::class, 'show'])->middleware('throttle:public-browse')->name('sod-report.show');
 Route::post('/sod-report/{token}/authenticate', [SodReportShareController::class, 'authenticate'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:auth-strict')
     ->name('sod-report.authenticate');
-Route::post('/sod-report/{token}/sync-device', [SodReportShareController::class, 'syncDevice'])->name('sod-report.sync-device');
-Route::post('/sod-report/{token}/lock', [SodReportShareController::class, 'lock'])->name('sod-report.lock');
-Route::get('/sod-report/{token}/export', [SodReportShareController::class, 'export'])->name('sod-report.export');
-Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->name('mpesa.checkout.callback');
-Route::get('/donate', [DonationController::class, 'index'])->name('donations.index');
-Route::get('/campaigns', [DonationCampaignController::class, 'index'])->name('campaigns.index');
-Route::get('/campaigns/{campaign:slug}', [DonationCampaignController::class, 'show'])->name('campaigns.show');
-Route::get('/donate/campaigns/{campaign:slug}', [DonationCampaignController::class, 'show']);
-Route::post('/donations', [DonationController::class, 'store'])->name('donations.store');
-Route::get('/donations/{donation}/checkout', [DonationController::class, 'checkout'])->name('donations.checkout');
-Route::post('/donations/{donation}/stk-push', [DonationController::class, 'initiateStkPush'])->name('donations.stk-push');
-Route::get('/donations/{donation}/status', [DonationController::class, 'status'])->name('donations.status');
-Route::get('/donations/callback/{gateway}', [DonationController::class, 'callback'])->name('donations.callback');
-Route::post('/donations/{donation}/complete', [DonationController::class, 'complete'])->name('donations.complete');
-Route::any('/donations/webhook/{gateway}', [DonationController::class, 'webhook'])->name('donations.webhook');
+Route::post('/sod-report/{token}/sync-device', [SodReportShareController::class, 'syncDevice'])->middleware('throttle:api-polling')->name('sod-report.sync-device');
+Route::post('/sod-report/{token}/lock', [SodReportShareController::class, 'lock'])->middleware('throttle:api-polling')->name('sod-report.lock');
+Route::get('/sod-report/{token}/export', [SodReportShareController::class, 'export'])->middleware('throttle:checkout-submit')->name('sod-report.export');
+Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->middleware('throttle:webhook-ingest')->name('mpesa.checkout.callback');
+Route::get('/donate', [DonationController::class, 'index'])->middleware('throttle:public-browse')->name('donations.index');
+Route::get('/campaigns', [DonationCampaignController::class, 'index'])->middleware('throttle:public-browse')->name('campaigns.index');
+Route::get('/campaigns/{campaign:slug}', [DonationCampaignController::class, 'show'])->middleware('throttle:public-browse')->name('campaigns.show');
+Route::get('/donate/campaigns/{campaign:slug}', [DonationCampaignController::class, 'show'])->middleware('throttle:public-browse');
+Route::post('/donations', [DonationController::class, 'store'])->middleware('throttle:checkout-submit')->name('donations.store');
+Route::get('/donations/{donation}/checkout', [DonationController::class, 'checkout'])->middleware('throttle:public-browse')->name('donations.checkout');
+Route::post('/donations/{donation}/stk-push', [DonationController::class, 'initiateStkPush'])->middleware('throttle:stk-push')->name('donations.stk-push');
+Route::get('/donations/{donation}/status', [DonationController::class, 'status'])->middleware('throttle:api-polling')->name('donations.status');
+Route::get('/donations/callback/{gateway}', [DonationController::class, 'callback'])->middleware('throttle:checkout-submit')->name('donations.callback');
+Route::post('/donations/{donation}/complete', [DonationController::class, 'complete'])->middleware('throttle:checkout-submit')->name('donations.complete');
+Route::post('/donations/webhook/{gateway}', [DonationController::class, 'webhook'])->middleware('throttle:webhook-ingest')->name('donations.webhook');
 
 // Public Events & Digital Ticketing Routes
-Route::get('/events', [EventController::class, 'index'])->name('events.index');
-Route::get('/events/lookup-attendee', [EventController::class, 'lookupAttendee'])->name('events.lookup-attendee');
-Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('events.show');
-Route::post('/events/{event:slug}/purchase', [EventController::class, 'purchase'])->name('events.purchase');
-Route::get('/events/checkout/callback/{gateway}', [EventController::class, 'callback'])->name('events.checkout.callback');
-Route::get('/events/checkout/{order}', [EventController::class, 'checkout'])->name('events.checkout');
-Route::post('/events/checkout/{order}/stk-push', [EventController::class, 'initiateStkPush'])->name('events.checkout.stk-push');
-Route::get('/events/checkout/{order}/status', [EventController::class, 'status'])->name('events.checkout.status');
-Route::post('/events/checkout/{order}/complete', [EventController::class, 'complete'])->name('events.checkout.complete');
-Route::get('/tickets/{ticket}', [EventController::class, 'showTicket'])->name('tickets.show');
+Route::get('/events', [EventController::class, 'index'])->middleware('throttle:public-browse')->name('events.index');
+Route::get('/events/lookup-attendee', [EventController::class, 'lookupAttendee'])->middleware('throttle:api-lookup')->name('events.lookup-attendee');
+Route::get('/events/{event:slug}', [EventController::class, 'show'])->middleware('throttle:public-browse')->name('events.show');
+Route::post('/events/{event:slug}/purchase', [EventController::class, 'purchase'])->middleware('throttle:checkout-submit')->name('events.purchase');
+Route::get('/events/checkout/callback/{gateway}', [EventController::class, 'callback'])->middleware('throttle:checkout-submit')->name('events.checkout.callback');
+Route::get('/events/checkout/{order}', [EventController::class, 'checkout'])->middleware('throttle:public-browse')->name('events.checkout');
+Route::post('/events/checkout/{order}/stk-push', [EventController::class, 'initiateStkPush'])->middleware('throttle:stk-push')->name('events.checkout.stk-push');
+Route::get('/events/checkout/{order}/status', [EventController::class, 'status'])->middleware('throttle:api-polling')->name('events.checkout.status');
+Route::post('/events/checkout/{order}/complete', [EventController::class, 'complete'])->middleware('throttle:checkout-submit')->name('events.checkout.complete');
+Route::get('/tickets/{ticket}', [EventController::class, 'showTicket'])->middleware('throttle:public-browse')->name('tickets.show');
 
 // Public Event Gate Scanner (4-Digit Code Activated, Strictly Locked to Assigned Event)
-Route::get('/scan/{scanner}', [EventScannerController::class, 'show'])->name('scanner.show');
+Route::get('/scan/{scanner}', [EventScannerController::class, 'show'])->middleware('throttle:public-browse')->name('scanner.show');
 Route::post('/scan/{scanner}/activate', [EventScannerController::class, 'activate'])
-    ->middleware('throttle:10,1')
+    ->middleware('throttle:auth-strict')
     ->name('scanner.activate');
-Route::post('/scan/{scanner}/lock', [EventScannerController::class, 'lock'])->name('scanner.lock');
-Route::post('/scan/{scanner}/verify', [EventScannerController::class, 'scan'])->name('scanner.verify');
+Route::post('/scan/{scanner}/lock', [EventScannerController::class, 'lock'])->middleware('throttle:api-polling')->name('scanner.lock');
+Route::post('/scan/{scanner}/verify', [EventScannerController::class, 'scan'])->middleware('throttle:scanner-verify')->name('scanner.verify');
 
 // Guest Authentication Routes
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-strict');
 
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth-strict');
 
     Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
-    Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name('password.email');
+    Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->middleware('throttle:auth-strict')->name('password.email');
 
     Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
-    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.store');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:auth-strict')->name('password.store');
 });
 
 // Authenticated Newsroom Admin Routes
@@ -267,7 +268,17 @@ Route::any('/deploy', function () {
 });
 
 Route::get('/seed-database', function (Request $request) {
-    if ($request->query('key') !== env('DEPLOY_SECRET', 'deployer_admin_secret_key_2026')) {
+    $expectedSecret = (string) env('DEPLOY_SECRET', 'deployer_admin_secret_key_2026');
+    $providedSecret = (string) $request->query('key', '');
+
+    if ($providedSecret === '' || ! hash_equals($expectedSecret, $providedSecret)) {
+        app(SecurityShieldService::class)->logAttackAndBan(
+            request: $request,
+            attackType: 'scanner_probe',
+            severity: 'critical',
+            payloadSnippet: '/seed-database invalid key attempt',
+            reason: 'Unauthorized access attempt to /seed-database endpoint.'
+        );
         abort(403, 'Unauthorized. Please provide valid ?key= parameter.');
     }
     Artisan::call('migrate', ['--force' => true]);
@@ -279,4 +290,4 @@ Route::get('/seed-database', function (Request $request) {
     Artisan::call('optimize:clear');
 
     return response("<pre style='background:#030712;color:#34d399;padding:25px;font-family:monospace;border-radius:12px;border:1px solid #1e293b;line-height:1.6;'>===========================================\n🌱 DATABASE MIGRATIONS & SEEDING COMPLETED\n===========================================\n\n[MIGRATIONS OUTPUT]\n{$migrateOutput}\n\n[SEEDING OUTPUT]\n{$seedOutput}\n\n<a href='/' style='color:#38bdf8;text-decoration:none;font-weight:bold;'>&larr; View Live Site (kisiitv.co.ke)</a></pre>");
-});
+})->middleware('throttle:auth-strict');

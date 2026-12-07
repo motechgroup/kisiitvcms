@@ -9,6 +9,7 @@ use App\Models\PaymentGateway;
 use App\Models\StreamAccessPass;
 use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
+use App\Services\SecurityShieldService;
 use App\Services\SmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -249,7 +251,7 @@ class SodStreamController extends Controller
         }
 
         $validated = $request->validate([
-            'phone' => ['required', 'string', 'max:40'],
+            'phone' => ['required', 'string', 'max:20', 'regex:/^[0-9+\-\s()]{9,20}$/'],
         ]);
 
         $normalizedPhone = $this->smsService->normalizePhone($validated['phone']);
@@ -478,6 +480,22 @@ class SodStreamController extends Controller
             return redirect()->route('sod.show', $pass->liveStream->slug);
         }
 
+        $gateway = PaymentGateway::where('code', $pass->gateway_code)->first();
+        $isLiveMpesa = $pass->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $isLiveExternalGateway = $gateway && ! $gateway->is_test_mode && filled($gateway->secret_key);
+
+        if ($isLiveMpesa || $isLiveExternalGateway) {
+            app(SecurityShieldService::class)->logAttackAndBan(
+                request: $request,
+                attackType: 'payment_tampering',
+                severity: 'critical',
+                payloadSnippet: "SOD pass manual complete bypass attempt: {$pass->order_reference}",
+                reason: 'Unauthorized manual completion attempt on live SOD stream pass.'
+            );
+
+            abort(403, 'Live payments must be verified automatically by the payment gateway.');
+        }
+
         $validated = $request->validate([
             'external_reference' => ['nullable', 'string', 'max:120'],
         ]);
@@ -529,10 +547,15 @@ class SodStreamController extends Controller
      */
     public function syncDevice(Request $request, LiveStream $liveStream): JsonResponse
     {
-        $deviceKey = (string) $request->input('device_key', '');
-        if ($deviceKey === '' || strlen($deviceKey) < 16) {
+        $validator = Validator::make($request->all(), [
+            'device_key' => ['required', 'string', 'min:16', 'max:128', 'regex:/^[A-Za-z0-9_-]+$/'],
+        ]);
+
+        if ($validator->fails()) {
             return response()->json(['restored' => false], 403);
         }
+
+        $deviceKey = (string) $validator->validated()['device_key'];
 
         $hash = hash('sha256', $deviceKey);
 

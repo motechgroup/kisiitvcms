@@ -65,13 +65,13 @@ class SecurityShieldService
                 continue;
             }
 
-            // 4. RCE / Command Injection / JNDI
+            // 4. RCE / Command Injection / JNDI / SSTI / SSRF
             if ($matchedRce = $this->matchCommandInjection($value)) {
                 return [
                     'attack_type' => 'rce_command_injection',
                     'severity' => 'critical',
                     'payload_snippet' => "{$field}: ".substr($matchedRce, 0, 280),
-                    'reason' => 'Remote code execution / command injection payload detected.',
+                    'reason' => 'Remote code execution / template / SSRF injection payload detected.',
                 ];
             }
 
@@ -198,7 +198,7 @@ class SecurityShieldService
             $attempts = (int) Cache::get($cacheKey, 0) + 1;
             Cache::put($cacheKey, $attempts, now()->addMinutes(10));
 
-            $thresholdReached = $attempts >= 5;
+            $thresholdReached = $attempts >= 3;
 
             SecurityEvent::create([
                 'ip_address' => $ip,
@@ -222,6 +222,49 @@ class SecurityShieldService
             }
         } catch (\Throwable) {
             // Ignore logging failures
+        }
+    }
+
+    /**
+     * Automatically log HTTP 429 rate-limit hits and auto-ban repeat flood/API abusers.
+     */
+    public function recordRateLimitAbuse(Request $request, string $limiterName): void
+    {
+        try {
+            if (! Schema::hasTable('security_events')) {
+                return;
+            }
+
+            $ip = (string) ($request->ip() ?: '0.0.0.0');
+            $cacheKey = 'sec_rl_abuse_'.md5($ip);
+            $hits = (int) Cache::get($cacheKey, 0) + 1;
+            Cache::put($cacheKey, $hits, now()->addMinutes(5));
+
+            $shouldBan = $hits >= 2;
+
+            SecurityEvent::create([
+                'ip_address' => $ip,
+                'attack_type' => 'rate_limit_abuse',
+                'severity' => $shouldBan ? 'high' : 'medium',
+                'target_url' => substr('/'.ltrim($request->getRequestUri(), '/'), 0, 500),
+                'http_method' => strtoupper($request->method()),
+                'payload_snippet' => "Rate limiter [{$limiterName}] exceeded (violation #{$hits} in 5m).",
+                'user_agent' => substr((string) $request->userAgent(), 0, 500),
+                'action_taken' => $shouldBan ? 'blocked_and_ip_banned' : 'blocked_request',
+                'user_id' => auth()->id(),
+                'occurred_at' => now(),
+            ]);
+
+            if ($shouldBan && $ip !== '0.0.0.0' && Schema::hasTable('blocked_ips')) {
+                BlockedIp::ban(
+                    ip: $ip,
+                    reason: "Automated API/rate-limit flood on {$limiterName} ({$hits} violations).",
+                    source: 'auto',
+                    severity: 'high'
+                );
+            }
+        } catch (\Throwable) {
+            // Ignore telemetry failure
         }
     }
 
@@ -351,7 +394,7 @@ class SecurityShieldService
 
     protected function matchCommandInjection(string $value): ?string
     {
-        if (preg_match('/(\$\{jndi:|O:\d+:"[a-zA-Z0-9_\\\\]+":\d+:\{|eval\s*\(\s*base64_decode|shell_exec\s*\(|passthru\s*\(|\|\s*(?:whoami|id|uname|cat\s+\/etc)|;\s*(?:wget|curl)\s+https?:\/\/)/i', $value, $m)) {
+        if (preg_match('/(\$\{jndi:|O:\d+:"[a-zA-Z0-9_\\\\]+":\d+:\{|eval\s*\(\s*base64_decode|shell_exec\s*\(|passthru\s*\(|\|\s*(?:whoami|id|uname|cat\s+\/etc)|;\s*(?:wget|curl)\s+https?:\/\/|@(?:php|inject)\b|169\.254\.169\.254|metadata\.google\.internal)/i', $value, $m)) {
             return $m[0];
         }
 
