@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\EventScanner;
 use App\Models\EventTicket;
 use App\Models\EventTicketScan;
+use App\Services\SecurityShieldService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,12 @@ class EventScannerController extends Controller
         ]);
 
         if (! hash_equals((string) $scanner->activation_code, (string) $validated['activation_code'])) {
+            app(SecurityShieldService::class)->recordBruteForceAttempt(
+                request: $request,
+                targetLabel: "Gate Scanner ({$scanner->name})",
+                detail: 'Invalid 4-digit activation code attempt'
+            );
+
             return back()->withInput()->with('error', 'Incorrect 4-digit activation code. Access denied.');
         }
 

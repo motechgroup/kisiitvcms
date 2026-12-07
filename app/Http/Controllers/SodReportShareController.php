@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\LiveStream;
 use App\Models\StreamAccessPass;
+use App\Services\SecurityShieldService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -159,6 +160,12 @@ class SodReportShareController extends Controller
         ]);
 
         if (! hash_equals((string) $liveStream->report_auth_code, (string) $validated['auth_code'])) {
+            app(SecurityShieldService::class)->recordBruteForceAttempt(
+                request: $request,
+                targetLabel: "SOD Report ({$liveStream->slug})",
+                detail: 'Invalid 4-digit authentication code attempt'
+            );
+
             return back()->withInput()->with('error', 'Incorrect 4-digit authentication code. Access denied.');
         }
 

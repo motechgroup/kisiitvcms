@@ -1,0 +1,348 @@
+@extends('layouts.admin')
+
+@section('title', 'Security & Penetration Firewall')
+@section('page_title', 'Security & Intrusion Prevention Center')
+
+@section('content')
+<div class="space-y-6">
+
+    <!-- Top Security Command Bar -->
+    <div class="bg-[#0a1c3d] text-white border border-slate-800 rounded-xl shadow-sm p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-black uppercase tracking-wider">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    WAF Active
+                </span>
+                <h2 class="text-lg font-black font-headline text-white">Real-Time Attack Monitor &amp; IP Firewall</h2>
+            </div>
+            <p class="text-xs text-blue-200 mt-1">
+                Automatically detects and blocks SQL Injection, XSS, Path Traversal, RCE, Penetration Scanners, and Brute Force attempts — and bans attacker IPs immediately.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <form method="POST" action="{{ route('admin.security.block-all-attackers') }}">
+                @csrf
+                <button type="submit"
+                    class="px-4 py-2 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer shadow">
+                    Block All Attacker IPs ({{ $stats['unblocked_attackers'] }})
+                </button>
+            </form>
+            <a href="{{ route('admin.security.export') }}"
+                class="px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider transition">
+                Export CSV &darr;
+            </a>
+            <form method="POST" action="{{ route('admin.security.clear-logs') }}"
+                onsubmit="return confirm('Clear all recorded attack logs? Active blocked IPs remain blocked.');">
+                @csrf
+                @method('DELETE')
+                <button type="submit"
+                    class="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer">
+                    Clear Logs
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Security KPI Strip -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Attack Instances</div>
+            <div class="text-2xl font-mono font-black text-[#d9252a] mt-1">{{ number_format($stats['total_attacks']) }}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">{{ number_format($stats['last_24h_attacks']) }} in last 24h</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Blocked Attacker IPs</div>
+            <div class="text-2xl font-mono font-black text-slate-950 mt-1">{{ number_format($stats['blocked_ips_count']) }}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Active on firewall blocklist</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Repeat Hits Stopped</div>
+            <div class="text-2xl font-mono font-black text-emerald-600 mt-1">{{ number_format($stats['firewall_hits_stopped']) }}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Blocked before app controllers</div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Unique Targets Attacked</div>
+            <div class="text-2xl font-mono font-black text-[#1b52bc] mt-1">{{ number_format($stats['unique_targets']) }}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Distinct endpoints probed</div>
+        </div>
+    </div>
+
+    <!-- Top Targeted URLs & Manual IP Blocker -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Most Targeted Endpoints -->
+        <div class="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">Most Targeted URLs &amp; Endpoints</h3>
+                <span class="text-[10px] text-slate-400 font-semibold">Click target to filter</span>
+            </div>
+
+            @if($targetBreakdown->isEmpty())
+                <div class="p-8 text-center text-xs text-slate-500">No attack targets recorded yet. System firewall is actively monitoring all traffic.</div>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-xs">
+                        <thead class="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
+                            <tr>
+                                <th class="px-4 py-2.5 text-left">Target Endpoint / URL</th>
+                                <th class="px-4 py-2.5 text-right">Hits</th>
+                                <th class="px-4 py-2.5 text-right">Attacker IPs</th>
+                                <th class="px-4 py-2.5 text-left">Last Attack (EAT)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach($targetBreakdown as $target)
+                                <tr class="hover:bg-slate-50">
+                                    <td class="px-4 py-2.5 font-mono text-[11px]">
+                                        <a href="{{ route('admin.security.index', ['q' => $target->target_url]) }}"
+                                            class="font-bold text-[#1b52bc] hover:underline break-all">
+                                            {{ $target->target_url }}
+                                        </a>
+                                    </td>
+                                    <td class="px-4 py-2.5 text-right font-mono font-black text-[#d9252a]">
+                                        {{ number_format((int) $target->hits_count) }}
+                                    </td>
+                                    <td class="px-4 py-2.5 text-right font-mono font-bold text-slate-700">
+                                        {{ number_format((int) $target->unique_ips) }}
+                                    </td>
+                                    <td class="px-4 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">
+                                        {{ $target->last_attacked_at ? \Illuminate\Support\Carbon::parse($target->last_attacked_at)->timezone('Africa/Nairobi')->format('M j, g:i A') : '—' }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+
+        <!-- Manual IP Firewall Blocker -->
+        <div class="lg:col-span-5 bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+            <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+                <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">Block IP Address Manually</h3>
+            </div>
+            <form method="POST" action="{{ route('admin.security.block-ip') }}" class="p-5 space-y-4 text-xs">
+                @csrf
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">IPv4 / IPv6 Address *</label>
+                    <input type="text" name="ip_address" required placeholder="e.g. 198.51.100.42"
+                        class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs focus:outline-none focus:border-[#d9252a]">
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Severity</label>
+                    <select name="severity" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-[#d9252a]">
+                        <option value="critical">Critical Threat</option>
+                        <option value="high" selected>High Threat</option>
+                        <option value="medium">Medium Threat</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Reason</label>
+                    <input type="text" name="reason" placeholder="e.g. Repeated penetration scanning / brute force"
+                        class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#d9252a]">
+                </div>
+
+                <button type="submit"
+                    class="w-full py-2.5 rounded-lg bg-[#0a1c3d] hover:bg-slate-800 text-white font-black uppercase tracking-wider text-xs transition cursor-pointer">
+                    Ban IP Immediately &rarr;
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Attack Instances Telemetry Table -->
+    <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+        <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+                @php
+                    $types = [
+                        '' => 'All Attacks ('.$stats['total_attacks'].')',
+                        'sql_injection' => 'SQLi ('.($attackTypeCounts['sql_injection'] ?? 0).')',
+                        'xss' => 'XSS ('.($attackTypeCounts['xss'] ?? 0).')',
+                        'path_traversal' => 'Traversal ('.($attackTypeCounts['path_traversal'] ?? 0).')',
+                        'scanner_probe' => 'Probes ('.($attackTypeCounts['scanner_probe'] ?? 0).')',
+                        'rce_command_injection' => 'RCE ('.($attackTypeCounts['rce_command_injection'] ?? 0).')',
+                        'brute_force' => 'Brute Force ('.($attackTypeCounts['brute_force'] ?? 0).')',
+                        'bad_bot' => 'Bots ('.($attackTypeCounts['bad_bot'] ?? 0).')',
+                    ];
+                @endphp
+                @foreach($types as $key => $label)
+                    <a href="{{ route('admin.security.index', array_filter(['type' => $key, 'q' => $search])) }}"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition {{ $attackType === $key ? 'bg-[#0a1c3d] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-400' }}">
+                        {{ $label }}
+                    </a>
+                @endforeach
+            </div>
+
+            <form method="GET" action="{{ route('admin.security.index') }}" class="flex items-center gap-2">
+                @if($attackType !== '')
+                    <input type="hidden" name="type" value="{{ $attackType }}">
+                @endif
+                <input type="text" name="q" value="{{ $search }}" placeholder="Filter IP, target URL, payload..."
+                    class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-56 bg-white focus:outline-none focus:border-[#1b52bc]">
+                <button type="submit" class="px-3.5 py-1.5 bg-[#0a1c3d] text-white text-xs font-bold uppercase rounded-lg cursor-pointer">
+                    Filter
+                </button>
+            </form>
+        </div>
+
+        @if($events->isEmpty())
+            <div class="p-10 text-center text-xs text-slate-500">No attack instances match this filter yet.</div>
+        @else
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-xs">
+                    <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">Time (EAT)</th>
+                            <th class="px-4 py-2.5 text-left">Attacker IP</th>
+                            <th class="px-4 py-2.5 text-left">Attack Type &amp; Severity</th>
+                            <th class="px-4 py-2.5 text-left">Target URL &amp; Method</th>
+                            <th class="px-4 py-2.5 text-left">Payload / Evidence</th>
+                            <th class="px-4 py-2.5 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach($events as $event)
+                            @php $isIpCurrentlyBanned = array_key_exists($event->ip_address, $activeBlockedIpSet); @endphp
+                            <tr class="hover:bg-slate-50 align-top">
+                                <td class="px-4 py-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                    {{ $event->occurred_at?->timezone('Africa/Nairobi')->format('M j, g:i:s A') }}
+                                </td>
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <div class="font-mono font-bold text-slate-900">{{ $event->ip_address }}</div>
+                                    <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $isIpCurrentlyBanned ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800' }}">
+                                        {{ $isIpCurrentlyBanned ? 'Banned' : 'Not Banned' }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <div class="font-bold text-slate-900">{{ $event->attackLabel() }}</div>
+                                    <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase
+                                        {{ match ($event->severity) {
+                                            'critical' => 'bg-red-600 text-white',
+                                            'high' => 'bg-orange-100 text-orange-800',
+                                            default => 'bg-slate-100 text-slate-700',
+                                        } }}">
+                                        {{ $event->severity }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3 max-w-xs">
+                                    <span class="inline-block px-1.5 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px] font-bold mr-1">
+                                        {{ $event->http_method }}
+                                    </span>
+                                    <span class="font-mono text-[11px] text-[#1b52bc] break-all">{{ $event->target_url }}</span>
+                                    @if($event->user_agent)
+                                        <div class="text-[10px] text-slate-400 truncate mt-1" title="{{ $event->user_agent }}">
+                                            {{ $event->user_agent }}
+                                        </div>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 max-w-sm">
+                                    <code class="block bg-slate-100 text-slate-800 px-2 py-1 rounded font-mono text-[10px] break-all">
+                                        {{ \Illuminate\Support\Str::limit($event->payload_snippet ?: '—', 160) }}
+                                    </code>
+                                    <div class="text-[10px] text-slate-500 mt-1">{{ $event->actionLabel() }}</div>
+                                </td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    @if(! $isIpCurrentlyBanned)
+                                        <form method="POST" action="{{ route('admin.security.block-ip') }}">
+                                            @csrf
+                                            <input type="hidden" name="ip_address" value="{{ $event->ip_address }}">
+                                            <input type="hidden" name="reason" value="{{ $event->attackLabel().' on '.$event->target_url }}">
+                                            <input type="hidden" name="severity" value="{{ $event->severity }}">
+                                            <button type="submit"
+                                                class="px-2.5 py-1 rounded bg-[#d9252a] hover:bg-red-700 text-white font-bold text-[11px] cursor-pointer">
+                                                Ban IP
+                                            </button>
+                                        </form>
+                                    @else
+                                        <span class="text-[10px] font-bold text-slate-400">IP Banned</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="p-4 border-t border-slate-100">{{ $events->links() }}</div>
+        @endif
+    </div>
+
+    <!-- Active IP Blocklist Table -->
+    <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+        <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <h3 class="text-xs font-black uppercase tracking-wider text-slate-800">Firewall Blocked IP Addresses</h3>
+            <span class="text-[11px] text-slate-500 font-semibold">{{ $blockedIps->total() }} entries</span>
+        </div>
+
+        @if($blockedIps->isEmpty())
+            <div class="p-8 text-center text-xs text-slate-500">No IPs currently blocked.</div>
+        @else
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-slate-200 text-xs">
+                    <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="px-4 py-2.5 text-left">IP Address</th>
+                            <th class="px-4 py-2.5 text-left">Reason</th>
+                            <th class="px-4 py-2.5 text-left">Source &amp; Status</th>
+                            <th class="px-4 py-2.5 text-right">Hits Stopped</th>
+                            <th class="px-4 py-2.5 text-left">Blocked / Last Seen (EAT)</th>
+                            <th class="px-4 py-2.5 text-right">Controls</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach($blockedIps as $ipEntry)
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-mono font-black text-slate-900">{{ $ipEntry->ip_address }}</td>
+                                <td class="px-4 py-3 text-slate-700 max-w-md">{{ $ipEntry->reason }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $ipEntry->is_active ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-500' }}">
+                                        {{ $ipEntry->is_active ? 'Active Ban' : 'Unblocked' }}
+                                    </span>
+                                    <span class="ml-1 text-[10px] text-slate-400 uppercase font-bold">{{ $ipEntry->source }}</span>
+                                </td>
+                                <td class="px-4 py-3 text-right font-mono font-bold text-slate-900">
+                                    {{ number_format($ipEntry->hits_blocked) }}
+                                </td>
+                                <td class="px-4 py-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                    <div>{{ $ipEntry->blocked_at?->timezone('Africa/Nairobi')->format('M j, g:i A') }}</div>
+                                    @if($ipEntry->last_seen_at)
+                                        <div class="text-[10px] text-slate-400">Seen: {{ $ipEntry->last_seen_at->timezone('Africa/Nairobi')->format('M j, g:i A') }}</div>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1.5">
+                                        <form method="POST" action="{{ route('admin.security.ips.toggle', $ipEntry) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                class="px-2.5 py-1 rounded border text-[11px] font-bold cursor-pointer {{ $ipEntry->is_active ? 'bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border-slate-200' : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-200' }}">
+                                                {{ $ipEntry->is_active ? 'Unblock' : 'Re-block' }}
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="{{ route('admin.security.ips.destroy', $ipEntry) }}"
+                                            onsubmit="return confirm('Delete IP {{ $ipEntry->ip_address }} from blocklist?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit"
+                                                class="px-2.5 py-1 rounded bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[11px] font-bold cursor-pointer">
+                                                Delete
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="p-4 border-t border-slate-100">{{ $blockedIps->links() }}</div>
+        @endif
+    </div>
+</div>
+@endsection

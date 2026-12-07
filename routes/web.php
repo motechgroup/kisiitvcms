@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\LiveStreamController as AdminLiveStreamController;
 use App\Http\Controllers\Admin\PaymentGatewayController;
 use App\Http\Controllers\Admin\ProfileController;
+use App\Http\Controllers\Admin\SecurityController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\ArticleController;
@@ -162,6 +163,15 @@ Route::middleware('auth')->group(function () {
             Route::put('/payment-gateways/{paymentGateway}', [PaymentGatewayController::class, 'update'])->name('payment-gateways.update');
             Route::patch('/payment-gateways/{paymentGateway}/toggle-active', [PaymentGatewayController::class, 'toggleActive'])->name('payment-gateways.toggle-active');
             Route::patch('/payment-gateways/{paymentGateway}/toggle-mode', [PaymentGatewayController::class, 'toggleMode'])->name('payment-gateways.toggle-mode');
+
+            // Security & Penetration Firewall Center
+            Route::get('/security', [SecurityController::class, 'index'])->name('security.index');
+            Route::get('/security/export', [SecurityController::class, 'export'])->name('security.export');
+            Route::post('/security/block-ip', [SecurityController::class, 'blockIp'])->name('security.block-ip');
+            Route::post('/security/block-all-attackers', [SecurityController::class, 'blockAllAttackers'])->name('security.block-all-attackers');
+            Route::patch('/security/ips/{blockedIp}/toggle', [SecurityController::class, 'toggleIp'])->name('security.ips.toggle');
+            Route::delete('/security/ips/{blockedIp}', [SecurityController::class, 'destroyIp'])->name('security.ips.destroy');
+            Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('security.clear-logs');
         });
 
         // Live Streaming Studio Management (YouTube, Facebook, Twitch)
