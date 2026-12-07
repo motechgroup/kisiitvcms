@@ -142,6 +142,16 @@ class LiveStream extends Model
         return $this->hasMany(StreamAccessPass::class)->where('status', 'paid');
     }
 
+    public function reportPins(): HasMany
+    {
+        return $this->hasMany(SodReportPin::class)->orderBy('id');
+    }
+
+    public function activeReportPins(): HasMany
+    {
+        return $this->hasMany(SodReportPin::class)->where('is_active', true)->orderBy('id');
+    }
+
     public function sodUrl(): string
     {
         return route('sod.show', $this->slug);
@@ -187,12 +197,63 @@ class LiveStream extends Model
 
     public function isReportBoundToDevice(): bool
     {
-        return filled($this->report_device_fingerprint_hash);
+        return filled($this->report_device_fingerprint_hash)
+            || $this->reportPins()->whereNotNull('device_fingerprint_hash')->exists();
+    }
+
+    public function hasActiveReportPins(): bool
+    {
+        return $this->activeReportPins()->exists() || filled($this->report_auth_code);
+    }
+
+    public function allActiveReportPinsBoundToOtherDevices(?string $plainDeviceKey): bool
+    {
+        $activePins = $this->activeReportPins()->get();
+
+        if ($activePins->isEmpty()) {
+            return $this->isReportBoundToDevice() && ! $this->matchesReportDeviceKey($plainDeviceKey);
+        }
+
+        $hasUnboundPin = $activePins->contains(fn (SodReportPin $pin): bool => ! $pin->isBoundToDevice());
+        if ($hasUnboundPin) {
+            return false;
+        }
+
+        if ($plainDeviceKey) {
+            foreach ($activePins as $pin) {
+                if ($pin->matchesDeviceKey($plainDeviceKey)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    public function findActivePinByDeviceKey(?string $plainDeviceKey): ?SodReportPin
+    {
+        if (! $plainDeviceKey) {
+            return null;
+        }
+
+        $hash = hash('sha256', $plainDeviceKey);
+
+        return $this->activeReportPins()
+            ->where('device_fingerprint_hash', $hash)
+            ->first();
     }
 
     public function matchesReportDeviceKey(?string $plainDeviceKey): bool
     {
-        if (! $plainDeviceKey || ! $this->report_device_fingerprint_hash) {
+        if (! $plainDeviceKey) {
+            return false;
+        }
+
+        if ($this->findActivePinByDeviceKey($plainDeviceKey)) {
+            return true;
+        }
+
+        if (! $this->report_device_fingerprint_hash) {
             return false;
         }
 

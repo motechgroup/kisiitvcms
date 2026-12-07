@@ -1155,4 +1155,127 @@ class SodStreamTest extends TestCase
         $newDeviceAuth->assertRedirect(route('sod-report.show', $token));
         $newDeviceAuth->assertCookie($reportCookieName);
     }
+
+    public function test_admin_can_generate_multiple_pins_for_sod_report_link_and_each_pin_locks_to_its_own_device(): void
+    {
+        $sod = LiveStream::factory()->create([
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'status' => 'live',
+            'is_active' => true,
+        ]);
+
+        StreamAccessPass::create([
+            'live_stream_id' => $sod->id,
+            'gateway_code' => 'mpesa',
+            'order_reference' => 'KTV-SOD-MULTI-1',
+            'external_reference' => 'MPESA8821',
+            'buyer_name' => 'Faith Kemunto',
+            'buyer_phone' => '254711002233',
+            'buyer_email' => 'faith@example.com',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'paid_at' => now(),
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        // Admin generates 3 partner PINs at once
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.pins.store', $sod), [
+                'label' => 'Event Partner',
+                'quantity' => 3,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $sod->refresh();
+        $this->assertTrue($sod->report_share_enabled);
+        $this->assertNotEmpty($sod->report_share_token);
+
+        $pins = $sod->reportPins()->get();
+        $this->assertCount(3, $pins);
+        $this->assertSame(3, $pins->pluck('pin_code')->unique()->count());
+        $this->assertSame('Event Partner #1', $pins[0]->label);
+        $this->assertSame('Event Partner #2', $pins[1]->label);
+        $this->assertSame('Event Partner #3', $pins[2]->label);
+
+        $token = (string) $sod->report_share_token;
+        $reportCookieName = LiveStream::reportDeviceCookieName($sod->id);
+
+        // Device A opens report using PIN #1 -> locks PIN #1 to Device A
+        auth()->logout();
+        $this->flushSession();
+        $deviceAAuth = $this->post(route('sod-report.authenticate', $token), [
+            'auth_code' => $pins[0]->pin_code,
+        ]);
+        $deviceAAuth->assertRedirect(route('sod-report.show', $token));
+        $cookieA = collect($deviceAAuth->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === $reportCookieName);
+        $this->assertNotNull($cookieA);
+
+        $this->withUnencryptedCookie($reportCookieName, $cookieA->getValue())
+            ->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertSee('Faith Kemunto');
+
+        $this->assertTrue($pins[0]->fresh()->isBoundToDevice());
+        $this->assertFalse($pins[1]->fresh()->isBoundToDevice());
+
+        // Device B (fresh cookies/session) is blocked if trying PIN #1, because PIN #1 is locked to Device A
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+        $this->flushSession();
+
+        $this->post(route('sod-report.authenticate', $token), [
+            'auth_code' => $pins[0]->pin_code,
+        ])->assertRedirect()->assertSessionHas('error');
+
+        // Device B CAN open the same report link using PIN #2, locking PIN #2 to Device B
+        $deviceBAuth = $this->post(route('sod-report.authenticate', $token), [
+            'auth_code' => $pins[1]->pin_code,
+        ]);
+        $deviceBAuth->assertRedirect(route('sod-report.show', $token));
+        $cookieB = collect($deviceBAuth->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === $reportCookieName);
+        $this->assertNotNull($cookieB);
+        $this->assertNotSame($cookieA->getValue(), $cookieB->getValue());
+
+        $this->withUnencryptedCookie($reportCookieName, $cookieB->getValue())
+            ->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertSee('Faith Kemunto');
+
+        $this->assertTrue($pins[1]->fresh()->isBoundToDevice());
+
+        // Admin disables PIN #2 -> Device B loses access immediately while PIN #1 still works
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.sod.pins.toggle', [$sod, $pins[1]]))
+            ->assertRedirect();
+
+        $this->assertFalse($pins[1]->fresh()->is_active);
+
+        auth()->logout();
+        $this->flushSession();
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+
+        $this->withUnencryptedCookie($reportCookieName, $cookieB->getValue())
+            ->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertDontSee('Faith Kemunto');
+
+        // Admin resets device lock on PIN #2 & deletes unused PIN #3
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.sod.pins.reset-device', [$sod, $pins[1]]))
+            ->assertRedirect();
+        $this->assertFalse($pins[1]->fresh()->isBoundToDevice());
+
+        $this->actingAs($this->superAdmin)
+            ->delete(route('admin.streams.sod.pins.destroy', [$sod, $pins[2]]))
+            ->assertRedirect();
+        $this->assertDatabaseMissing('sod_report_pins', ['id' => $pins[2]->id]);
+    }
 }

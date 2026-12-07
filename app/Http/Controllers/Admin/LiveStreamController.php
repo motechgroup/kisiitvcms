@@ -8,6 +8,7 @@ use App\Models\Donation;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
+use App\Models\SodReportPin;
 use App\Models\StreamAccessPass;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -527,10 +528,12 @@ class LiveStreamController extends Controller
         }
 
         $passes = $passesQuery->paginate(25)->withQueryString();
+        $reportPins = $liveStream->reportPins()->get();
 
         return view('admin.streams.sod-report', compact(
             'liveStream',
             'passes',
+            'reportPins',
             'statusFilter',
             'search',
             'grossPaidRevenue',
@@ -623,15 +626,36 @@ class LiveStreamController extends Controller
             if (blank($liveStream->report_share_token)) {
                 $updates['report_share_token'] = LiveStream::generateReportShareToken();
             }
-            if (blank($liveStream->report_auth_code)) {
-                $updates['report_auth_code'] = LiveStream::generateReportAuthCode();
+
+            $existingPins = $liveStream->reportPins()->get();
+            if ($existingPins->isEmpty()) {
+                $pinCode = filled($liveStream->report_auth_code)
+                    ? (string) $liveStream->report_auth_code
+                    : SodReportPin::generateUniquePinCode($liveStream->id);
+
+                SodReportPin::create([
+                    'live_stream_id' => $liveStream->id,
+                    'label' => 'Primary PIN',
+                    'pin_code' => $pinCode,
+                    'is_active' => true,
+                ]);
+                $updates['report_auth_code'] = $pinCode;
+            } elseif (blank($liveStream->report_auth_code)) {
+                $updates['report_auth_code'] = $existingPins->first()->pin_code;
             }
         } else {
-            // Clear bound device when sharing is disabled so old sessions cannot linger
+            // Clear bound devices when sharing is disabled so old sessions cannot linger
             $updates['report_device_fingerprint_hash'] = null;
             $updates['report_device_bound_at'] = null;
             $updates['report_device_bound_ip'] = null;
             $updates['report_device_bound_agent'] = null;
+
+            $liveStream->reportPins()->update([
+                'device_fingerprint_hash' => null,
+                'device_bound_at' => null,
+                'device_bound_ip' => null,
+                'device_bound_agent' => null,
+            ]);
         }
 
         $liveStream->update($updates);
@@ -645,11 +669,14 @@ class LiveStreamController extends Controller
     }
 
     /**
-     * Rotate the 4-digit authentication code and clear any prior device lock (allows assigning to a new device).
+     * Rotate the primary 4-digit authentication code and clear prior device locks.
      */
     public function regenerateSodReportCode(LiveStream $liveStream): RedirectResponse
     {
-        $newCode = LiveStream::generateReportAuthCode();
+        $newCode = SodReportPin::generateUniquePinCode(
+            $liveStream->id,
+            array_filter([(string) $liveStream->report_auth_code])
+        );
 
         $liveStream->update([
             'report_share_token' => $liveStream->report_share_token ?: LiveStream::generateReportShareToken(),
@@ -661,12 +688,31 @@ class LiveStreamController extends Controller
             'report_device_bound_agent' => null,
         ]);
 
+        $primaryPin = $liveStream->reportPins()->first();
+        if ($primaryPin) {
+            $primaryPin->update([
+                'pin_code' => $newCode,
+                'is_active' => true,
+                'device_fingerprint_hash' => null,
+                'device_bound_at' => null,
+                'device_bound_ip' => null,
+                'device_bound_agent' => null,
+            ]);
+        } else {
+            SodReportPin::create([
+                'live_stream_id' => $liveStream->id,
+                'label' => 'Primary PIN',
+                'pin_code' => $newCode,
+                'is_active' => true,
+            ]);
+        }
+
         return redirect()->back()
             ->with('success', "New 4-digit report authentication code generated: {$newCode} (previous device lock cleared).");
     }
 
     /**
-     * Clear the current device lock on a shared SOD report without changing the 4-digit code.
+     * Clear the current device locks on a shared SOD report without changing its 4-digit PINs.
      */
     public function resetSodReportDeviceLock(LiveStream $liveStream): RedirectResponse
     {
@@ -677,8 +723,141 @@ class LiveStreamController extends Controller
             'report_device_bound_agent' => null,
         ]);
 
+        $liveStream->reportPins()->update([
+            'device_fingerprint_hash' => null,
+            'device_bound_at' => null,
+            'device_bound_ip' => null,
+            'device_bound_agent' => null,
+        ]);
+
         return redirect()->back()
-            ->with('success', 'Device lock reset. The next authorized device to enter the 4-digit code will lock the report.');
+            ->with('success', 'All device locks reset. Each active 4-digit PIN can now be activated on a new device.');
+    }
+
+    /**
+     * Generate one or multiple new 4-digit access PINs for the shared SOD report link.
+     */
+    public function storeSodReportPin(Request $request, LiveStream $liveStream): RedirectResponse
+    {
+        $validated = $request->validate([
+            'label' => ['nullable', 'string', 'max:80'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        $quantity = (int) ($validated['quantity'] ?? 1);
+        $baseLabel = trim((string) ($validated['label'] ?? ''));
+
+        if ($liveStream->reportPins()->count() === 0 && filled($liveStream->report_auth_code)) {
+            SodReportPin::create([
+                'live_stream_id' => $liveStream->id,
+                'label' => 'Primary PIN',
+                'pin_code' => (string) $liveStream->report_auth_code,
+                'is_active' => true,
+                'device_fingerprint_hash' => $liveStream->report_device_fingerprint_hash,
+                'device_bound_at' => $liveStream->report_device_bound_at,
+                'device_bound_ip' => $liveStream->report_device_bound_ip,
+                'device_bound_agent' => $liveStream->report_device_bound_agent,
+            ]);
+        }
+
+        $existingCount = $liveStream->reportPins()->count();
+        $createdCodes = [];
+
+        for ($i = 1; $i <= $quantity; $i++) {
+            $code = SodReportPin::generateUniquePinCode($liveStream->id, $createdCodes);
+            $label = $quantity > 1
+                ? ($baseLabel !== '' ? "{$baseLabel} #{$i}" : 'Partner PIN #'.($existingCount + $i))
+                : ($baseLabel !== '' ? $baseLabel : 'Partner PIN #'.($existingCount + 1));
+
+            SodReportPin::create([
+                'live_stream_id' => $liveStream->id,
+                'label' => Str::limit($label, 80, ''),
+                'pin_code' => $code,
+                'is_active' => true,
+            ]);
+
+            $createdCodes[] = $code;
+        }
+
+        $liveStream->update([
+            'report_share_token' => $liveStream->report_share_token ?: LiveStream::generateReportShareToken(),
+            'report_auth_code' => $liveStream->report_auth_code ?: $createdCodes[0],
+            'report_share_enabled' => true,
+        ]);
+
+        $countLabel = $quantity === 1 ? 'PIN generated' : "{$quantity} PINs generated";
+
+        return redirect()->back()
+            ->with('success', "{$countLabel}: ".implode(', ', $createdCodes));
+    }
+
+    /**
+     * Enable or disable an individual SOD report access PIN.
+     */
+    public function toggleSodReportPin(LiveStream $liveStream, SodReportPin $pin): RedirectResponse
+    {
+        abort_unless($pin->live_stream_id === $liveStream->id, 404);
+
+        $pin->update([
+            'is_active' => ! $pin->is_active,
+        ]);
+
+        $statusLabel = $pin->is_active ? 'enabled' : 'disabled';
+
+        return redirect()->back()
+            ->with('success', "PIN {$pin->pin_code} has been {$statusLabel}.");
+    }
+
+    /**
+     * Reset the device lock on a single SOD report PIN so it can be used on another device.
+     */
+    public function resetSodReportPinDeviceLock(LiveStream $liveStream, SodReportPin $pin): RedirectResponse
+    {
+        abort_unless($pin->live_stream_id === $liveStream->id, 404);
+
+        $pin->update([
+            'device_fingerprint_hash' => null,
+            'device_bound_at' => null,
+            'device_bound_ip' => null,
+            'device_bound_agent' => null,
+        ]);
+
+        if ($liveStream->report_auth_code === $pin->pin_code) {
+            $liveStream->update([
+                'report_device_fingerprint_hash' => null,
+                'report_device_bound_at' => null,
+                'report_device_bound_ip' => null,
+                'report_device_bound_agent' => null,
+            ]);
+        }
+
+        return redirect()->back()
+            ->with('success', "Device lock cleared for PIN {$pin->pin_code}.");
+    }
+
+    /**
+     * Delete an individual SOD report access PIN.
+     */
+    public function destroySodReportPin(LiveStream $liveStream, SodReportPin $pin): RedirectResponse
+    {
+        abort_unless($pin->live_stream_id === $liveStream->id, 404);
+
+        $deletedCode = $pin->pin_code;
+        $pin->delete();
+
+        $nextPin = $liveStream->activeReportPins()->first();
+        if ($liveStream->report_auth_code === $deletedCode) {
+            $liveStream->update([
+                'report_auth_code' => $nextPin?->pin_code,
+                'report_device_fingerprint_hash' => null,
+                'report_device_bound_at' => null,
+                'report_device_bound_ip' => null,
+                'report_device_bound_agent' => null,
+            ]);
+        }
+
+        return redirect()->back()
+            ->with('success', "PIN {$deletedCode} removed.");
     }
 
     /**

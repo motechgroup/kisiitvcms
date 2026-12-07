@@ -192,6 +192,10 @@ Route::middleware('auth')->group(function () {
         Route::patch('/streams/{liveStream}/sod/share-toggle', [AdminLiveStreamController::class, 'toggleSodReportShare'])->name('streams.sod.share-toggle');
         Route::patch('/streams/{liveStream}/sod/share-regenerate-code', [AdminLiveStreamController::class, 'regenerateSodReportCode'])->name('streams.sod.share-regenerate-code');
         Route::patch('/streams/{liveStream}/sod/share-reset-device', [AdminLiveStreamController::class, 'resetSodReportDeviceLock'])->name('streams.sod.share-reset-device');
+        Route::post('/streams/{liveStream}/sod/pins', [AdminLiveStreamController::class, 'storeSodReportPin'])->name('streams.sod.pins.store');
+        Route::patch('/streams/{liveStream}/sod/pins/{pin}/toggle', [AdminLiveStreamController::class, 'toggleSodReportPin'])->name('streams.sod.pins.toggle');
+        Route::patch('/streams/{liveStream}/sod/pins/{pin}/reset-device', [AdminLiveStreamController::class, 'resetSodReportPinDeviceLock'])->name('streams.sod.pins.reset-device');
+        Route::delete('/streams/{liveStream}/sod/pins/{pin}', [AdminLiveStreamController::class, 'destroySodReportPin'])->name('streams.sod.pins.destroy');
         Route::patch('/streams/{liveStream}/sod/passes/{pass}/status', [AdminLiveStreamController::class, 'updateSodPassStatus'])->name('streams.sod.passes.status');
         Route::post('/streams/{liveStream}/sod/passes/{pass}/resend', [AdminLiveStreamController::class, 'resendSodPassConfirmation'])->name('streams.sod.passes.resend');
         Route::delete('/streams/{liveStream}', [AdminLiveStreamController::class, 'destroy'])->name('streams.destroy');

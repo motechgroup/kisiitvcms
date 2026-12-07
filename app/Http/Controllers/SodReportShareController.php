@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LiveStream;
+use App\Models\SodReportPin;
 use App\Models\StreamAccessPass;
 use App\Services\SecurityShieldService;
 use Illuminate\Http\JsonResponse;
@@ -23,15 +24,14 @@ class SodReportShareController extends Controller
     public function show(Request $request, string $token): View
     {
         $liveStream = LiveStream::where('report_share_token', $token)->firstOrFail();
-        $isEnabled = (bool) $liveStream->report_share_enabled && filled($liveStream->report_auth_code);
+        $isEnabled = (bool) $liveStream->report_share_enabled && $liveStream->hasActiveReportPins();
         $isAuthenticated = $isEnabled && $this->isAuthenticated($request, $liveStream);
 
         $cookieKey = $request->cookie(LiveStream::reportDeviceCookieName($liveStream->id));
-        $hasMatchingDeviceCookie = $liveStream->isReportBoundToDevice()
-            && $liveStream->matchesReportDeviceKey(is_string($cookieKey) ? $cookieKey : null);
+        $plainCookieKey = is_string($cookieKey) ? $cookieKey : null;
+        $hasMatchingDeviceCookie = $liveStream->matchesReportDeviceKey($plainCookieKey);
         $isLockedToOtherDevice = $isEnabled
-            && $liveStream->isReportBoundToDevice()
-            && ! $hasMatchingDeviceCookie;
+            && $liveStream->allActiveReportPinsBoundToOtherDevices($plainCookieKey);
 
         if (! $isAuthenticated) {
             return view('live.sod-report-share', [
@@ -154,7 +154,7 @@ class SodReportShareController extends Controller
     {
         $liveStream = LiveStream::where('report_share_token', $token)->firstOrFail();
 
-        if (! $liveStream->report_share_enabled || blank($liveStream->report_auth_code)) {
+        if (! $liveStream->report_share_enabled || ! $liveStream->hasActiveReportPins()) {
             return back()->with('error', 'This shared report link is currently disabled.');
         }
 
@@ -165,27 +165,55 @@ class SodReportShareController extends Controller
             'auth_code.digits' => 'Authentication code must be exactly 4 digits.',
         ]);
 
-        if (! hash_equals((string) $liveStream->report_auth_code, (string) $validated['auth_code'])) {
+        // Backfill legacy single code into sod_report_pins if needed
+        if ($liveStream->reportPins()->count() === 0 && filled($liveStream->report_auth_code)) {
+            SodReportPin::create([
+                'live_stream_id' => $liveStream->id,
+                'label' => 'Primary PIN',
+                'pin_code' => (string) $liveStream->report_auth_code,
+                'is_active' => true,
+                'device_fingerprint_hash' => $liveStream->report_device_fingerprint_hash,
+                'device_bound_at' => $liveStream->report_device_bound_at,
+                'device_bound_ip' => $liveStream->report_device_bound_ip,
+                'device_bound_agent' => $liveStream->report_device_bound_agent,
+            ]);
+        }
+
+        $matchedPin = $liveStream->activeReportPins()
+            ->where('pin_code', (string) $validated['auth_code'])
+            ->first();
+
+        if (! $matchedPin) {
             app(SecurityShieldService::class)->recordBruteForceAttempt(
                 request: $request,
                 targetLabel: "SOD Report ({$liveStream->slug})",
                 detail: 'Invalid 4-digit authentication code attempt'
             );
 
-            return back()->withInput()->with('error', 'Incorrect 4-digit authentication code. Access denied.');
+            return back()->withInput()->with('error', 'Incorrect or disabled 4-digit authentication code. Access denied.');
         }
 
         $cookieName = LiveStream::reportDeviceCookieName($liveStream->id);
         $existingCookieKey = $request->cookie($cookieName);
         $plainCookieKey = is_string($existingCookieKey) ? $existingCookieKey : null;
 
-        // Atomic device-binding so a second device cannot race or reuse the same 4-digit code
-        $result = DB::transaction(function () use ($liveStream, $plainCookieKey, $request): array {
-            /** @var LiveStream $locked */
-            $locked = LiveStream::whereKey($liveStream->id)->lockForUpdate()->firstOrFail();
+        // Atomic device-binding on this exact PIN so a second device cannot reuse the same 4-digit PIN
+        $result = DB::transaction(function () use ($liveStream, $matchedPin, $plainCookieKey, $request): array {
+            /** @var SodReportPin $lockedPin */
+            $lockedPin = SodReportPin::whereKey($matchedPin->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->isReportBoundToDevice()) {
-                if ($locked->matchesReportDeviceKey($plainCookieKey)) {
+            if (! $lockedPin->is_active) {
+                return [
+                    'allowed' => false,
+                    'device_key' => null,
+                    'newly_bound' => false,
+                ];
+            }
+
+            if ($lockedPin->isBoundToDevice()) {
+                if ($lockedPin->matchesDeviceKey($plainCookieKey)) {
+                    $lockedPin->update(['last_accessed_at' => now()]);
+
                     return [
                         'allowed' => true,
                         'device_key' => $plainCookieKey,
@@ -201,12 +229,24 @@ class SodReportShareController extends Controller
             }
 
             $newDeviceKey = Str::random(64);
-            $locked->update([
-                'report_device_fingerprint_hash' => hash('sha256', $newDeviceKey),
-                'report_device_bound_at' => now(),
-                'report_device_bound_ip' => $request->ip(),
-                'report_device_bound_agent' => substr((string) $request->userAgent(), 0, 255),
+            $hash = hash('sha256', $newDeviceKey);
+
+            $lockedPin->update([
+                'device_fingerprint_hash' => $hash,
+                'device_bound_at' => now(),
+                'device_bound_ip' => $request->ip(),
+                'device_bound_agent' => substr((string) $request->userAgent(), 0, 255),
+                'last_accessed_at' => now(),
             ]);
+
+            if ($liveStream->report_auth_code === $lockedPin->pin_code) {
+                $liveStream->update([
+                    'report_device_fingerprint_hash' => $hash,
+                    'report_device_bound_at' => now(),
+                    'report_device_bound_ip' => $request->ip(),
+                    'report_device_bound_agent' => substr((string) $request->userAgent(), 0, 255),
+                ]);
+            }
 
             return [
                 'allowed' => true,
@@ -218,8 +258,11 @@ class SodReportShareController extends Controller
         if (! $result['allowed']) {
             $request->session()->forget(LiveStream::reportSessionKey($liveStream->id));
 
-            return back()->with('error', 'Access denied: this report link and 4-digit code are already locked to another device and cannot be opened on a new device.');
+            return back()->with('error', 'Access denied: this 4-digit PIN is already locked to another device and cannot be opened on a new device.');
         }
+
+        $matchedPin->refresh();
+        $matchedPin->setRelation('liveStream', $liveStream);
 
         $deviceKey = (string) $result['device_key'];
         $cookie = Cookie::make(
@@ -236,7 +279,7 @@ class SodReportShareController extends Controller
 
         $request->session()->put(
             LiveStream::reportSessionKey($liveStream->id),
-            $liveStream->expectedReportSessionHash()
+            $matchedPin->expectedSessionHash()
         );
 
         return redirect()->route('sod-report.show', $liveStream->report_share_token)
@@ -252,7 +295,7 @@ class SodReportShareController extends Controller
     {
         $liveStream = LiveStream::where('report_share_token', $token)->firstOrFail();
 
-        if (! $liveStream->report_share_enabled || blank($liveStream->report_auth_code)) {
+        if (! $liveStream->report_share_enabled || ! $liveStream->hasActiveReportPins()) {
             return response()->json(['restored' => false], 403);
         }
 
@@ -265,8 +308,16 @@ class SodReportShareController extends Controller
         }
 
         $deviceKey = (string) $validator->validated()['device_key'];
-        if (! $liveStream->matchesReportDeviceKey($deviceKey)) {
+        $pin = $liveStream->findActivePinByDeviceKey($deviceKey);
+
+        if (! $pin && ! ($liveStream->reportPins()->count() === 0 && $liveStream->matchesReportDeviceKey($deviceKey))) {
             return response()->json(['restored' => false], 403);
+        }
+
+        $sessionHash = $liveStream->expectedReportSessionHash();
+        if ($pin) {
+            $pin->setRelation('liveStream', $liveStream);
+            $sessionHash = $pin->expectedSessionHash();
         }
 
         $cookie = Cookie::make(
@@ -283,7 +334,7 @@ class SodReportShareController extends Controller
 
         $request->session()->put(
             LiveStream::reportSessionKey($liveStream->id),
-            $liveStream->expectedReportSessionHash()
+            $sessionHash
         );
 
         return response()->json(['restored' => true])->withCookie($cookie);
@@ -366,17 +417,25 @@ class SodReportShareController extends Controller
 
     protected function isAuthenticated(Request $request, LiveStream $liveStream): bool
     {
-        if (! $liveStream->isReportBoundToDevice()) {
-            return false;
-        }
-
         $cookieKey = $request->cookie(LiveStream::reportDeviceCookieName($liveStream->id));
-        if (! is_string($cookieKey) || ! $liveStream->matchesReportDeviceKey($cookieKey)) {
-            return false;
-        }
-
         $stored = $request->session()->get(LiveStream::reportSessionKey($liveStream->id));
 
-        return is_string($stored) && hash_equals($liveStream->expectedReportSessionHash(), $stored);
+        if (! is_string($cookieKey) || ! is_string($stored)) {
+            return false;
+        }
+
+        $pin = $liveStream->findActivePinByDeviceKey($cookieKey);
+        if ($pin) {
+            $pin->setRelation('liveStream', $liveStream);
+
+            return hash_equals($pin->expectedSessionHash(), $stored);
+        }
+
+        if ($liveStream->reportPins()->count() === 0 && filled($liveStream->report_device_fingerprint_hash)) {
+            return $liveStream->matchesReportDeviceKey($cookieKey)
+                && hash_equals($liveStream->expectedReportSessionHash(), $stored);
+        }
+
+        return false;
     }
 }
