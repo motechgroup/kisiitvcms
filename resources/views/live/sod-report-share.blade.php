@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>SOD Finance Report — {{ $liveStream->title }} | Kisii TV</title>
+    <title>SOD Sales &amp; Finance Report — {{ $liveStream->title }} | Kisii TV</title>
     <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>[x-cloak] { display: none !important; }</style>
@@ -20,7 +20,7 @@
             <img src="{{ asset('images/kisii-tv-logo.png') }}" alt="Kisii TV" class="h-10 mx-auto mb-2">
             <h1 class="text-xl font-black text-white">Report Link Disabled</h1>
             <p class="text-xs text-slate-400 leading-relaxed">
-                This shared SOD finance report link is currently disabled by the administrator.
+                This shared SOD sales &amp; finance report link is currently disabled by the administrator.
             </p>
         </div>
     </div>
@@ -30,13 +30,22 @@
             <div class="text-center space-y-2">
                 <img src="{{ asset('images/kisii-tv-logo.png') }}" alt="Kisii TV" class="h-10 mx-auto mb-1">
                 <span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-black uppercase tracking-widest">
-                    Partner Finance Report
+                    Partner Sales &amp; Finance Report
                 </span>
                 <h1 class="text-xl font-black text-white leading-snug">{{ $liveStream->title }}</h1>
                 <p class="text-xs text-slate-400">
-                    Enter the <strong>4-digit authentication code</strong> shared by Kisii TV to view live SOD purchases and financial reports.
+                    Enter the <strong>4-digit authentication code</strong> shared by Kisii TV to unlock live SOD purchases, sales analytics, and CSV export.
                 </p>
             </div>
+
+            @if($isLockedToOtherDevice)
+                <div class="p-4 rounded-2xl bg-red-950/90 border border-red-500/50 text-red-100 text-xs space-y-1.5 text-center">
+                    <div class="font-black uppercase tracking-wider text-red-300">Locked to Original Device</div>
+                    <p class="leading-relaxed">
+                        This shared report link has already been activated on another device. The same 4-digit code cannot be used on a new device.
+                    </p>
+                </div>
+            @endif
 
             @if(session('error'))
                 <div class="p-3.5 rounded-xl bg-red-950/90 border border-red-500/50 text-red-100 text-xs font-semibold text-center">
@@ -69,21 +78,21 @@
 
                 <button type="submit"
                     class="w-full py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black uppercase tracking-wider text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer">
-                    View Finance Report &rarr;
+                    Unlock Sales &amp; Finance Report &rarr;
                 </button>
             </form>
 
-            <div class="text-center text-[11px] text-slate-500">
-                Read-only partner view &bull; No admin dashboard access required.
+            <div class="text-center text-[11px] text-slate-500 leading-relaxed">
+                Single-device protected &bull; Read-only partner access &bull; No admin login required.
             </div>
         </div>
     </div>
 @else
-    <!-- Authenticated Partner Read-Only Finance & Purchases Dashboard -->
+    <!-- Authenticated Partner Read-Only Sales, Purchases & Finance Dashboard -->
     <div class="min-h-screen flex flex-col">
         <!-- Top Brand Header -->
         <header class="bg-[#0a1c3d] text-white border-b-4 border-[#d9252a] shadow">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div class="flex items-center gap-3.5">
                     <img src="{{ asset('images/kisii-tv-logo.png') }}" alt="Kisii TV" class="h-10 w-auto shrink-0">
                     <div>
@@ -91,8 +100,11 @@
                             <span class="bg-amber-400 text-slate-950 text-[10px] font-black uppercase px-2 py-0.5 rounded">
                                 SOD · {{ $currency }} {{ number_format((float) $liveStream->sod_price, 0) }}
                             </span>
-                            <span class="text-[10px] font-bold uppercase tracking-widest text-emerald-300">
-                                Live Partner Finance Report
+                            <span class="bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase px-2 py-0.5 rounded">
+                                Locked to Your Device
+                            </span>
+                            <span class="text-[10px] font-bold uppercase tracking-widest text-slate-300">
+                                {{ strtoupper($liveStream->platformLabel()) }} &bull; {{ strtoupper($liveStream->status) }}
                             </span>
                         </div>
                         <h1 class="text-lg sm:text-xl font-black text-white mt-0.5">{{ $liveStream->title }}</h1>
@@ -102,13 +114,13 @@
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <a href="{{ route('sod-report.export', $liveStream->report_share_token) }}"
                         class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider transition">
-                        Export CSV &darr;
+                        Export Full CSV &darr;
                     </a>
                     <form method="POST" action="{{ route('sod-report.lock', $liveStream->report_share_token) }}">
                         @csrf
                         <button type="submit"
                             class="px-3.5 py-2 rounded-lg bg-white/10 hover:bg-red-600 text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer">
-                            Lock Report
+                            Lock View
                         </button>
                     </form>
                 </div>
@@ -116,8 +128,36 @@
         </header>
 
         <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-            <!-- KPI Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <!-- Stream & Broadcast Context Bar -->
+            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+                <div>
+                    <span class="text-[10px] font-bold uppercase text-slate-400 block">Stream Status</span>
+                    <span class="font-black text-slate-900 uppercase mt-0.5 block">
+                        {{ $liveStream->status }} {{ $liveStream->is_active ? '(Active)' : '(Inactive)' }}
+                    </span>
+                </div>
+                <div>
+                    <span class="text-[10px] font-bold uppercase text-slate-400 block">Pass Price</span>
+                    <span class="font-mono font-black text-emerald-700 mt-0.5 block">
+                        {{ $currency }} {{ number_format((float) $liveStream->sod_price, 2) }}
+                    </span>
+                </div>
+                <div>
+                    <span class="text-[10px] font-bold uppercase text-slate-400 block">Stream Views Recorded</span>
+                    <span class="font-mono font-black text-slate-900 mt-0.5 block">
+                        {{ number_format((int) $liveStream->viewer_count) }}
+                    </span>
+                </div>
+                <div>
+                    <span class="text-[10px] font-bold uppercase text-slate-400 block">Schedule / Started (EAT)</span>
+                    <span class="font-semibold text-slate-800 mt-0.5 block">
+                        {{ ($liveStream->started_at ?? $liveStream->scheduled_at)?->timezone('Africa/Nairobi')->format('M j, Y · g:i A') ?? 'On Demand' }}
+                    </span>
+                </div>
+            </div>
+
+            <!-- Financial & Sales KPI Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
                 <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
                     <span class="text-[10px] font-bold uppercase text-slate-400 block">Gross Paid Revenue</span>
                     <span class="text-xl font-black text-emerald-600 mt-1 block font-mono">
@@ -127,9 +167,17 @@
                 </div>
 
                 <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+                    <span class="text-[10px] font-bold uppercase text-slate-400 block">Avg. Order Value</span>
+                    <span class="text-xl font-black text-slate-900 mt-1 block font-mono">
+                        {{ $currency }} {{ number_format($averageOrderValue, 2) }}
+                    </span>
+                    <span class="text-[11px] text-slate-500 mt-0.5 block">Per paid pass</span>
+                </div>
+
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
                     <span class="text-[10px] font-bold uppercase text-slate-400 block">Active Subscribers</span>
                     <span class="text-xl font-black text-[#1b52bc] mt-1 block font-mono">{{ $activeSubscribersCount }}</span>
-                    <span class="text-[11px] text-slate-500 mt-0.5 block">Currently authorized</span>
+                    <span class="text-[11px] text-slate-500 mt-0.5 block">{{ $deviceBoundCount }} bound &bull; {{ $watchedCount }} watched</span>
                 </div>
 
                 <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
@@ -157,7 +205,7 @@
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                     <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200">
-                        <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Revenue by Payment Gateway</h2>
+                        <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Sales by Payment Gateway</h2>
                     </div>
                     @if($gatewayBreakdown->isEmpty())
                         <div class="p-6 text-center text-xs text-slate-400">No transactions yet.</div>
@@ -169,6 +217,7 @@
                                         <th class="px-4 py-2.5 text-left">Gateway</th>
                                         <th class="px-4 py-2.5 text-right">Paid</th>
                                         <th class="px-4 py-2.5 text-right">Pending</th>
+                                        <th class="px-4 py-2.5 text-right">Share</th>
                                         <th class="px-4 py-2.5 text-right">Paid Revenue</th>
                                     </tr>
                                 </thead>
@@ -178,6 +227,7 @@
                                             <td class="px-4 py-2.5 font-bold text-slate-900">{{ $row['gateway'] }}</td>
                                             <td class="px-4 py-2.5 text-right font-mono text-emerald-700 font-bold">{{ $row['paid_count'] }}</td>
                                             <td class="px-4 py-2.5 text-right font-mono text-amber-600">{{ $row['pending_count'] }}</td>
+                                            <td class="px-4 py-2.5 text-right font-mono text-slate-600">{{ $row['share_percent'] }}%</td>
                                             <td class="px-4 py-2.5 text-right font-mono font-black text-slate-900">
                                                 {{ $currency }} {{ number_format($row['paid_revenue'], 2) }}
                                             </td>
@@ -191,7 +241,7 @@
 
                 <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                     <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200">
-                        <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Daily Revenue Breakdown</h2>
+                        <h2 class="text-xs font-black uppercase tracking-wider text-slate-800">Daily Revenue Breakdown (EAT)</h2>
                     </div>
                     @if($dailyRevenue->isEmpty())
                         <div class="p-6 text-center text-xs text-slate-400">No paid revenue recorded yet.</div>
@@ -222,7 +272,7 @@
                 </div>
             </div>
 
-            <!-- Purchases Ledger -->
+            <!-- Detailed Purchases & Sales Ledger -->
             <div class="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -236,7 +286,7 @@
 
                     <form method="GET" action="{{ route('sod-report.show', $liveStream->report_share_token) }}" class="flex items-center gap-2">
                         <input type="hidden" name="status" value="{{ $statusFilter }}">
-                        <input type="text" name="search" value="{{ $search }}" placeholder="Search buyer, phone, ref..."
+                        <input type="text" name="search" value="{{ $search }}" placeholder="Search buyer, phone, receipt..."
                             class="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-56 bg-white focus:outline-none focus:border-[#1b52bc]">
                         <button type="submit" class="px-3.5 py-1.5 bg-[#0a1c3d] text-white text-xs font-bold uppercase rounded-lg cursor-pointer">
                             Search
@@ -255,8 +305,8 @@
                                     <th class="px-4 py-2.5 text-left">Subscriber</th>
                                     <th class="px-4 py-2.5 text-left">Gateway</th>
                                     <th class="px-4 py-2.5 text-right">Amount</th>
-                                    <th class="px-4 py-2.5 text-left">Status</th>
-                                    <th class="px-4 py-2.5 text-left">Paid At (EAT)</th>
+                                    <th class="px-4 py-2.5 text-left">Status &amp; Device</th>
+                                    <th class="px-4 py-2.5 text-left">Paid / Watched (EAT)</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
@@ -280,8 +330,8 @@
                                         <td class="px-4 py-3 text-right font-mono font-black text-slate-900">
                                             {{ $pass->currency ?: $currency }} {{ number_format((float) $pass->amount, 2) }}
                                         </td>
-                                        <td class="px-4 py-3">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase
+                                        <td class="px-4 py-3 space-y-1">
+                                            <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase
                                                 {{ match ($pass->status) {
                                                     'paid' => 'bg-emerald-100 text-emerald-800',
                                                     'pending' => 'bg-amber-100 text-amber-800',
@@ -289,9 +339,15 @@
                                                 } }}">
                                                 {{ $pass->status }}
                                             </span>
+                                            <div class="text-[10px] text-slate-500">
+                                                {{ $pass->device_fingerprint_hash ? 'Device Locked' : 'Not Bound' }}
+                                            </div>
                                         </td>
-                                        <td class="px-4 py-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                                            {{ $pass->paid_at ? $pass->paid_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') : '—' }}
+                                        <td class="px-4 py-3 font-mono text-[11px] text-slate-600 whitespace-nowrap space-y-0.5">
+                                            <div>Paid: {{ $pass->paid_at ? $pass->paid_at->timezone('Africa/Nairobi')->format('M j, g:i A') : '—' }}</div>
+                                            @if($pass->last_watched_at)
+                                                <div class="text-[10px] text-blue-700">Watched: {{ $pass->last_watched_at->timezone('Africa/Nairobi')->format('M j, g:i A') }}</div>
+                                            @endif
                                         </td>
                                     </tr>
                                 @endforeach
@@ -303,6 +359,44 @@
             </div>
         </main>
     </div>
+@endif
+
+@if($isEnabled)
+<script>
+    (function () {
+        var storageKey = @json('kisiitv_sod_report_device_'.$liveStream->id);
+        @if(session('sod_report_device_key'))
+            try {
+                localStorage.setItem(storageKey, @json(session('sod_report_device_key')));
+            } catch (e) {}
+        @endif
+
+        @if(! $isAuthenticated && ! ($hasMatchingDeviceCookie ?? false))
+            try {
+                var savedKey = localStorage.getItem(storageKey);
+                if (savedKey) {
+                    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                    fetch(@json(route('sod-report.sync-device', $liveStream->report_share_token)), {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfMeta ? csrfMeta.getAttribute('content') : ''
+                        },
+                        body: JSON.stringify({ device_key: savedKey })
+                    }).then(function (res) {
+                        if (res.ok) {
+                            window.location.reload();
+                        } else if (res.status === 403) {
+                            localStorage.removeItem(storageKey);
+                        }
+                    }).catch(function () {});
+                }
+            } catch (e) {}
+        @endif
+    })();
+</script>
 @endif
 </body>
 </html>

@@ -370,7 +370,7 @@ HTML;
         $portal->assertStatus(200);
         $portal->assertSee('Support Kisii TV Newsroom');
         $portal->assertSee('mpesa.jpg');
-        $portal->assertSee('paystack.png');
+        $portal->assertSee('visa-mastercard.png');
 
         // Initiate general donation (without live_stream_id)
         $store = $this->post(route('donations.store'), [

@@ -60,6 +60,7 @@ Route::get('/sod-report/{token}', [SodReportShareController::class, 'show'])->na
 Route::post('/sod-report/{token}/authenticate', [SodReportShareController::class, 'authenticate'])
     ->middleware('throttle:10,1')
     ->name('sod-report.authenticate');
+Route::post('/sod-report/{token}/sync-device', [SodReportShareController::class, 'syncDevice'])->name('sod-report.sync-device');
 Route::post('/sod-report/{token}/lock', [SodReportShareController::class, 'lock'])->name('sod-report.lock');
 Route::get('/sod-report/{token}/export', [SodReportShareController::class, 'export'])->name('sod-report.export');
 Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->name('mpesa.checkout.callback');
@@ -179,6 +180,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/streams/{liveStream}/sod/export', [AdminLiveStreamController::class, 'exportSodReport'])->name('streams.sod.export');
         Route::patch('/streams/{liveStream}/sod/share-toggle', [AdminLiveStreamController::class, 'toggleSodReportShare'])->name('streams.sod.share-toggle');
         Route::patch('/streams/{liveStream}/sod/share-regenerate-code', [AdminLiveStreamController::class, 'regenerateSodReportCode'])->name('streams.sod.share-regenerate-code');
+        Route::patch('/streams/{liveStream}/sod/share-reset-device', [AdminLiveStreamController::class, 'resetSodReportDeviceLock'])->name('streams.sod.share-reset-device');
         Route::patch('/streams/{liveStream}/sod/passes/{pass}/status', [AdminLiveStreamController::class, 'updateSodPassStatus'])->name('streams.sod.passes.status');
         Route::post('/streams/{liveStream}/sod/passes/{pass}/resend', [AdminLiveStreamController::class, 'resendSodPassConfirmation'])->name('streams.sod.passes.resend');
         Route::delete('/streams/{liveStream}', [AdminLiveStreamController::class, 'destroy'])->name('streams.destroy');

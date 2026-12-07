@@ -609,7 +609,7 @@ class LiveStreamController extends Controller
     }
 
     /**
-     * Enable or disable public code-protected sharing for an SOD stream's finance report.
+     * Enable or disable public code-protected & device-locked sharing for an SOD stream's finance report.
      */
     public function toggleSodReportShare(LiveStream $liveStream): RedirectResponse
     {
@@ -626,6 +626,12 @@ class LiveStreamController extends Controller
             if (blank($liveStream->report_auth_code)) {
                 $updates['report_auth_code'] = LiveStream::generateReportAuthCode();
             }
+        } else {
+            // Clear bound device when sharing is disabled so old sessions cannot linger
+            $updates['report_device_fingerprint_hash'] = null;
+            $updates['report_device_bound_at'] = null;
+            $updates['report_device_bound_ip'] = null;
+            $updates['report_device_bound_agent'] = null;
         }
 
         $liveStream->update($updates);
@@ -639,7 +645,7 @@ class LiveStreamController extends Controller
     }
 
     /**
-     * Rotate the 4-digit authentication code for a shared SOD finance report (locks out previous viewers).
+     * Rotate the 4-digit authentication code and clear any prior device lock (allows assigning to a new device).
      */
     public function regenerateSodReportCode(LiveStream $liveStream): RedirectResponse
     {
@@ -649,10 +655,30 @@ class LiveStreamController extends Controller
             'report_share_token' => $liveStream->report_share_token ?: LiveStream::generateReportShareToken(),
             'report_auth_code' => $newCode,
             'report_share_enabled' => true,
+            'report_device_fingerprint_hash' => null,
+            'report_device_bound_at' => null,
+            'report_device_bound_ip' => null,
+            'report_device_bound_agent' => null,
         ]);
 
         return redirect()->back()
-            ->with('success', "New 4-digit report authentication code generated: {$newCode} (previous viewers locked out).");
+            ->with('success', "New 4-digit report authentication code generated: {$newCode} (previous device lock cleared).");
+    }
+
+    /**
+     * Clear the current device lock on a shared SOD report without changing the 4-digit code.
+     */
+    public function resetSodReportDeviceLock(LiveStream $liveStream): RedirectResponse
+    {
+        $liveStream->update([
+            'report_device_fingerprint_hash' => null,
+            'report_device_bound_at' => null,
+            'report_device_bound_ip' => null,
+            'report_device_bound_agent' => null,
+        ]);
+
+        return redirect()->back()
+            ->with('success', 'Device lock reset. The next authorized device to enter the 4-digit code will lock the report.');
     }
 
     /**

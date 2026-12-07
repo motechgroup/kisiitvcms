@@ -34,6 +34,10 @@ class LiveStream extends Model
         'report_share_token',
         'report_auth_code',
         'report_share_enabled',
+        'report_device_fingerprint_hash',
+        'report_device_bound_at',
+        'report_device_bound_ip',
+        'report_device_bound_agent',
         'promote_in_header',
         'donations_enabled',
         'donation_goal',
@@ -54,6 +58,7 @@ class LiveStream extends Model
             'sod_price' => 'decimal:2',
             'serve_on_main_live' => 'boolean',
             'report_share_enabled' => 'boolean',
+            'report_device_bound_at' => 'datetime',
             'promote_in_header' => 'boolean',
             'donations_enabled' => 'boolean',
             'donation_goal' => 'decimal:2',
@@ -173,6 +178,25 @@ class LiveStream extends Model
     public static function generateReportAuthCode(): string
     {
         return str_pad((string) random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+    }
+
+    public static function reportDeviceCookieName(int $streamId): string
+    {
+        return "kisiitv_sod_report_device_{$streamId}";
+    }
+
+    public function isReportBoundToDevice(): bool
+    {
+        return filled($this->report_device_fingerprint_hash);
+    }
+
+    public function matchesReportDeviceKey(?string $plainDeviceKey): bool
+    {
+        if (! $plainDeviceKey || ! $this->report_device_fingerprint_hash) {
+            return false;
+        }
+
+        return hash_equals($this->report_device_fingerprint_hash, hash('sha256', $plainDeviceKey));
     }
 
     /**

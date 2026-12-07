@@ -4,15 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\LiveStream;
 use App\Models\StreamAccessPass;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SodReportShareController extends Controller
 {
     /**
-     * Public code-protected SOD Finance & Purchases Report.
+     * Public code-protected & device-locked SOD Sales, Purchases & Finance Report.
      */
     public function show(Request $request, string $token): View
     {
@@ -20,11 +24,20 @@ class SodReportShareController extends Controller
         $isEnabled = (bool) $liveStream->report_share_enabled && filled($liveStream->report_auth_code);
         $isAuthenticated = $isEnabled && $this->isAuthenticated($request, $liveStream);
 
+        $cookieKey = $request->cookie(LiveStream::reportDeviceCookieName($liveStream->id));
+        $hasMatchingDeviceCookie = $liveStream->isReportBoundToDevice()
+            && $liveStream->matchesReportDeviceKey(is_string($cookieKey) ? $cookieKey : null);
+        $isLockedToOtherDevice = $isEnabled
+            && $liveStream->isReportBoundToDevice()
+            && ! $hasMatchingDeviceCookie;
+
         if (! $isAuthenticated) {
             return view('live.sod-report-share', [
                 'liveStream' => $liveStream,
                 'isEnabled' => $isEnabled,
                 'isAuthenticated' => false,
+                'hasMatchingDeviceCookie' => $hasMatchingDeviceCookie,
+                'isLockedToOtherDevice' => $isLockedToOtherDevice,
             ]);
         }
 
@@ -42,11 +55,15 @@ class SodReportShareController extends Controller
         $activeSubscribersCount = $paidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive())->count();
         $totalAttempts = $allPasses->count();
         $conversionRate = $totalAttempts > 0 ? round(($paidPasses->count() / $totalAttempts) * 100, 1) : 0.0;
+        $averageOrderValue = $paidPasses->count() > 0 ? round($grossPaidRevenue / $paidPasses->count(), 2) : 0.0;
+        $deviceBoundCount = $paidPasses->filter(fn (StreamAccessPass $pass): bool => filled($pass->device_fingerprint_hash))->count();
+        $watchedCount = $paidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null)->count();
 
         $gatewayBreakdown = $allPasses
             ->groupBy(fn (StreamAccessPass $pass): string => strtoupper((string) ($pass->gateway_code ?: 'DIRECT')))
-            ->map(function ($group, string $gateway): array {
+            ->map(function ($group, string $gateway) use ($grossPaidRevenue): array {
                 $paid = $group->where('status', 'paid');
+                $revenue = (float) $paid->sum('amount');
 
                 return [
                     'gateway' => $gateway,
@@ -54,7 +71,8 @@ class SodReportShareController extends Controller
                     'paid_count' => $paid->count(),
                     'pending_count' => $group->where('status', 'pending')->count(),
                     'revoked_count' => $group->where('status', 'revoked')->count(),
-                    'paid_revenue' => (float) $paid->sum('amount'),
+                    'paid_revenue' => $revenue,
+                    'share_percent' => $grossPaidRevenue > 0 ? round(($revenue / $grossPaidRevenue) * 100, 1) : 0.0,
                 ];
             })
             ->sortByDesc('paid_revenue')
@@ -100,6 +118,7 @@ class SodReportShareController extends Controller
             'liveStream',
             'isEnabled',
             'isAuthenticated',
+            'isLockedToOtherDevice',
             'passes',
             'statusFilter',
             'search',
@@ -109,6 +128,9 @@ class SodReportShareController extends Controller
             'activeSubscribersCount',
             'totalAttempts',
             'conversionRate',
+            'averageOrderValue',
+            'deviceBoundCount',
+            'watchedCount',
             'paidPasses',
             'pendingPasses',
             'revokedPasses',
@@ -118,7 +140,8 @@ class SodReportShareController extends Controller
     }
 
     /**
-     * Authenticate access to a shared SOD finance report using its 4-digit code.
+     * Authenticate access to a shared SOD finance report using its 4-digit code
+     * and strictly lock the report to the first activating browser/device.
      */
     public function authenticate(Request $request, string $token): RedirectResponse
     {
@@ -139,16 +162,114 @@ class SodReportShareController extends Controller
             return back()->withInput()->with('error', 'Incorrect 4-digit authentication code. Access denied.');
         }
 
+        $cookieName = LiveStream::reportDeviceCookieName($liveStream->id);
+        $existingCookieKey = $request->cookie($cookieName);
+        $plainCookieKey = is_string($existingCookieKey) ? $existingCookieKey : null;
+
+        // Atomic device-binding so a second device cannot race or reuse the same 4-digit code
+        $result = DB::transaction(function () use ($liveStream, $plainCookieKey, $request): array {
+            /** @var LiveStream $locked */
+            $locked = LiveStream::whereKey($liveStream->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->isReportBoundToDevice()) {
+                if ($locked->matchesReportDeviceKey($plainCookieKey)) {
+                    return [
+                        'allowed' => true,
+                        'device_key' => $plainCookieKey,
+                        'newly_bound' => false,
+                    ];
+                }
+
+                return [
+                    'allowed' => false,
+                    'device_key' => null,
+                    'newly_bound' => false,
+                ];
+            }
+
+            $newDeviceKey = Str::random(64);
+            $locked->update([
+                'report_device_fingerprint_hash' => hash('sha256', $newDeviceKey),
+                'report_device_bound_at' => now(),
+                'report_device_bound_ip' => $request->ip(),
+                'report_device_bound_agent' => substr((string) $request->userAgent(), 0, 255),
+            ]);
+
+            return [
+                'allowed' => true,
+                'device_key' => $newDeviceKey,
+                'newly_bound' => true,
+            ];
+        });
+
+        if (! $result['allowed']) {
+            $request->session()->forget(LiveStream::reportSessionKey($liveStream->id));
+
+            return back()->with('error', 'Access denied: this report link and 4-digit code are already locked to another device and cannot be opened on a new device.');
+        }
+
+        $deviceKey = (string) $result['device_key'];
+        $cookie = Cookie::make(
+            name: $cookieName,
+            value: $deviceKey,
+            minutes: 60 * 24 * 30,
+            path: '/',
+            domain: config('session.domain'),
+            secure: $request->isSecure(),
+            httpOnly: true,
+            raw: false,
+            sameSite: 'lax'
+        );
+
         $request->session()->put(
             LiveStream::reportSessionKey($liveStream->id),
             $liveStream->expectedReportSessionHash()
         );
 
-        return redirect()->route('sod-report.show', $liveStream->report_share_token);
+        return redirect()->route('sod-report.show', $liveStream->report_share_token)
+            ->withCookie($cookie)
+            ->with('sod_report_device_key', $deviceKey);
     }
 
     /**
-     * Lock the shared SOD report session on this browser.
+     * Restore the HttpOnly device cookie & session on the SAME browser from localStorage if needed.
+     * Never works on a second device because only the bound browser has the secret key.
+     */
+    public function syncDevice(Request $request, string $token): JsonResponse
+    {
+        $liveStream = LiveStream::where('report_share_token', $token)->firstOrFail();
+
+        if (! $liveStream->report_share_enabled || blank($liveStream->report_auth_code)) {
+            return response()->json(['restored' => false], 403);
+        }
+
+        $deviceKey = (string) $request->input('device_key', '');
+        if ($deviceKey === '' || ! $liveStream->matchesReportDeviceKey($deviceKey)) {
+            return response()->json(['restored' => false], 403);
+        }
+
+        $cookie = Cookie::make(
+            name: LiveStream::reportDeviceCookieName($liveStream->id),
+            value: $deviceKey,
+            minutes: 60 * 24 * 30,
+            path: '/',
+            domain: config('session.domain'),
+            secure: $request->isSecure(),
+            httpOnly: true,
+            raw: false,
+            sameSite: 'lax'
+        );
+
+        $request->session()->put(
+            LiveStream::reportSessionKey($liveStream->id),
+            $liveStream->expectedReportSessionHash()
+        );
+
+        return response()->json(['restored' => true])->withCookie($cookie);
+    }
+
+    /**
+     * Lock the shared SOD report view on this browser (while preserving device binding).
      */
     public function lock(Request $request, string $token): RedirectResponse
     {
@@ -156,11 +277,11 @@ class SodReportShareController extends Controller
         $request->session()->forget(LiveStream::reportSessionKey($liveStream->id));
 
         return redirect()->route('sod-report.show', $liveStream->report_share_token)
-            ->with('success', 'Report locked. Enter the 4-digit code to view again.');
+            ->with('success', 'Report locked on this browser. Enter your 4-digit code to view again.');
     }
 
     /**
-     * Export shared SOD report as CSV (strictly requires active 4-digit code session).
+     * Export shared SOD report as CSV (strictly requires device-locked 4-digit auth session).
      */
     public function export(Request $request, string $token): StreamedResponse|RedirectResponse
     {
@@ -168,7 +289,7 @@ class SodReportShareController extends Controller
 
         if (! $liveStream->report_share_enabled || ! $this->isAuthenticated($request, $liveStream)) {
             return redirect()->route('sod-report.show', $token)
-                ->with('error', 'Please enter the 4-digit authentication code to export this report.');
+                ->with('error', 'Please enter the 4-digit authentication code on the authorized device to export this report.');
         }
 
         $filename = 'sod-finance-report-'.$liveStream->slug.'-'.now()->format('Ymd-His').'.csv';
@@ -190,7 +311,10 @@ class SodReportShareController extends Controller
                 'Currency',
                 'Amount',
                 'Status',
+                'Device Bound',
                 'Paid At (EAT)',
+                'Last Watched At (EAT)',
+                'Expires At (EAT)',
                 'Created At (EAT)',
             ]);
 
@@ -205,7 +329,10 @@ class SodReportShareController extends Controller
                     $pass->currency,
                     number_format((float) $pass->amount, 2, '.', ''),
                     $pass->status,
+                    $pass->device_fingerprint_hash ? 'Yes' : 'No',
                     $pass->paid_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
+                    $pass->last_watched_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
+                    $pass->expires_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
                     $pass->created_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
                 ]);
             }
@@ -218,6 +345,15 @@ class SodReportShareController extends Controller
 
     protected function isAuthenticated(Request $request, LiveStream $liveStream): bool
     {
+        if (! $liveStream->isReportBoundToDevice()) {
+            return false;
+        }
+
+        $cookieKey = $request->cookie(LiveStream::reportDeviceCookieName($liveStream->id));
+        if (! is_string($cookieKey) || ! $liveStream->matchesReportDeviceKey($cookieKey)) {
+            return false;
+        }
+
         $stored = $request->session()->get(LiveStream::reportSessionKey($liveStream->id));
 
         return is_string($stored) && hash_equals($liveStream->expectedReportSessionHash(), $stored);

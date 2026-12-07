@@ -76,19 +76,34 @@
     <div class="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden" x-data="{ copiedReport: false }">
         <div class="px-5 py-3.5 bg-[#0a1c3d] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
-                <div class="flex items-center gap-2">
-                    <h3 class="text-xs font-black uppercase tracking-wider text-white">Shareable Partner Finance Report</h3>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-xs font-black uppercase tracking-wider text-white">Shareable Partner Finance Report (Single-Device Locked)</h3>
                     <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $liveStream->report_share_enabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-700 text-slate-300' }}">
                         {{ $liveStream->report_share_enabled ? 'Sharing Active' : 'Sharing Off' }}
                     </span>
+                    @if($liveStream->report_share_enabled)
+                        <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase {{ $liveStream->isReportBoundToDevice() ? 'bg-amber-400 text-slate-950' : 'bg-blue-500/30 text-blue-200' }}">
+                            {{ $liveStream->isReportBoundToDevice() ? 'Locked to 1 Device' : 'Awaiting 1st Device' }}
+                        </span>
+                    @endif
                 </div>
                 <p class="text-[11px] text-blue-200 mt-0.5">
-                    Share a read-only link + 4-digit authentication code so partners can view SOD purchases and revenue without admin login.
+                    Share a read-only link + 4-digit code so partners can view purchases and sales without admin login. Automatically locks to the 1st device that unlocks it so forwarded links cannot open on new devices.
                 </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 shrink-0">
                 @if($liveStream->report_share_enabled && $partnerReportUrl)
+                    @if($liveStream->isReportBoundToDevice())
+                        <form method="POST" action="{{ route('admin.streams.sod.share-reset-device', $liveStream) }}">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit"
+                                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-[11px] font-bold uppercase tracking-wider transition cursor-pointer">
+                                Reset Device Lock
+                            </button>
+                        </form>
+                    @endif
                     <form method="POST" action="{{ route('admin.streams.sod.share-regenerate-code', $liveStream) }}">
                         @csrf
                         @method('PATCH')
@@ -111,7 +126,7 @@
 
         @if($liveStream->report_share_enabled && $partnerReportUrl)
             <div class="p-4 sm:px-5 bg-slate-50 flex flex-col lg:flex-row lg:items-center justify-between gap-4 text-xs">
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="flex flex-wrap items-center gap-4">
                     <div>
                         <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">4-Digit Auth Code</span>
                         <span class="inline-block mt-0.5 px-3 py-1 rounded-lg bg-slate-900 text-emerald-400 font-mono font-black text-sm tracking-[0.25em]">
@@ -123,6 +138,21 @@
                         <code class="inline-block mt-0.5 text-[11px] text-[#1b52bc] bg-white border border-slate-200 px-2.5 py-1 rounded font-mono break-all">
                             {{ $partnerReportUrl }}
                         </code>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Device Binding</span>
+                        @if($liveStream->isReportBoundToDevice())
+                            <span class="inline-block mt-0.5 text-[11px] font-bold text-amber-700">
+                                Locked {{ $liveStream->report_device_bound_at?->timezone('Africa/Nairobi')->format('M j, g:i A') }}
+                                @if($liveStream->report_device_bound_ip)
+                                    &bull; {{ $liveStream->report_device_bound_ip }}
+                                @endif
+                            </span>
+                        @else
+                            <span class="inline-block mt-0.5 text-[11px] font-semibold text-emerald-700">
+                                Open for 1st device activation
+                            </span>
+                        @endif
                     </div>
                 </div>
 

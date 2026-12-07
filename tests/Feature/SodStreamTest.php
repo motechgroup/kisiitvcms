@@ -1065,35 +1065,93 @@ class SodStreamTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('error');
 
-        // 3. Correct 4-digit code unlocks full read-only finance report & CSV export without admin access
-        $this->post(route('sod-report.authenticate', $token), ['auth_code' => $code])
-            ->assertRedirect(route('sod-report.show', $token));
+        // 3. Correct 4-digit code on Device A unlocks full read-only sales & finance report and binds link to Device A
+        $authResp = $this->post(route('sod-report.authenticate', $token), ['auth_code' => $code]);
+        $authResp->assertRedirect(route('sod-report.show', $token));
 
-        $this->get(route('sod-report.show', $token))
+        $reportCookieName = LiveStream::reportDeviceCookieName($sod->id);
+        $authResp->assertCookie($reportCookieName);
+        $deviceCookie = collect($authResp->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === $reportCookieName);
+        $this->assertNotNull($deviceCookie);
+
+        $sod->refresh();
+        $this->assertTrue($sod->isReportBoundToDevice());
+
+        $this->withUnencryptedCookie($reportCookieName, $deviceCookie->getValue())
+            ->get(route('sod-report.show', $token))
             ->assertOk()
             ->assertSee('Gross Paid Revenue')
             ->assertSee('KES 500.00')
             ->assertSee('Samuel Nyambane')
             ->assertSee('KTV-SOD-PARTNER1')
-            ->assertSee('UBC91K22L8');
+            ->assertSee('UBC91K22L8')
+            ->assertSee('Locked to Your Device')
+            ->assertSee('Avg. Order Value');
 
-        $csvExport = $this->get(route('sod-report.export', $token));
+        $csvExport = $this->withUnencryptedCookie($reportCookieName, $deviceCookie->getValue())
+            ->get(route('sod-report.export', $token));
         $csvExport->assertOk();
         $csvContent = $csvExport->streamedContent();
         $this->assertStringContainsString('KTV-SOD-PARTNER1', $csvContent);
         $this->assertStringContainsString('Samuel Nyambane', $csvContent);
+        $this->assertStringContainsString('Device Bound', $csvContent);
 
-        // 4. Admin rotates 4-digit code -> previously authenticated partner is immediately locked out
+        // 4. Device B (new device / fresh cookies) tries to open the shared link with the SAME 4-digit code -> BLOCKED!
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+        $this->flushSession();
+
+        $this->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertSee('Locked to Original Device')
+            ->assertDontSee('Samuel Nyambane');
+
+        $this->post(route('sod-report.authenticate', $token), ['auth_code' => $code])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertDontSee('Samuel Nyambane')
+            ->assertDontSee('KTV-SOD-PARTNER1');
+
+        $this->get(route('sod-report.export', $token))
+            ->assertRedirect(route('sod-report.show', $token));
+
+        // 5. Device A (original bound device) can still re-unlock after locking
+        $this->withUnencryptedCookie($reportCookieName, $deviceCookie->getValue())
+            ->post(route('sod-report.authenticate', $token), ['auth_code' => $code])
+            ->assertRedirect(route('sod-report.show', $token));
+
+        $this->withUnencryptedCookie($reportCookieName, $deviceCookie->getValue())
+            ->get(route('sod-report.show', $token))
+            ->assertOk()
+            ->assertSee('Samuel Nyambane');
+
+        // 6. Admin rotates 4-digit code -> clears device lock & locks out Device A; Device B can now unlock with new code
         $this->actingAs($this->superAdmin)
             ->patch(route('admin.streams.sod.share-regenerate-code', $sod))
             ->assertRedirect();
 
-        $this->assertNotSame($code, $sod->fresh()->report_auth_code);
+        $newCode = (string) $sod->fresh()->report_auth_code;
+        $this->assertNotSame($code, $newCode);
+        $this->assertFalse($sod->fresh()->isReportBoundToDevice());
 
+        // Old Device A session/cookie with old code no longer works
         auth()->logout();
-        $this->get(route('sod-report.show', $token))
+        $this->flushSession();
+        $this->withUnencryptedCookie($reportCookieName, $deviceCookie->getValue())
+            ->get(route('sod-report.show', $token))
             ->assertOk()
             ->assertSee('4-Digit Authentication Code')
             ->assertDontSee('Samuel Nyambane');
+
+        // Device B enters new code -> succeeds and binds to Device B
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+        $newDeviceAuth = $this->post(route('sod-report.authenticate', $token), ['auth_code' => $newCode]);
+        $newDeviceAuth->assertRedirect(route('sod-report.show', $token));
+        $newDeviceAuth->assertCookie($reportCookieName);
     }
 }
