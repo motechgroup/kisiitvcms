@@ -97,12 +97,6 @@
                     <img src="{{ asset('images/kisii-tv-logo.png') }}" alt="Kisii TV" class="h-10 w-auto shrink-0">
                     <div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <span class="bg-amber-400 text-slate-950 text-[10px] font-black uppercase px-2 py-0.5 rounded">
-                                SOD · {{ $currency }} {{ number_format((float) $liveStream->sod_price, 0) }}
-                            </span>
-                            <span class="bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase px-2 py-0.5 rounded">
-                                Locked to Your Device
-                            </span>
                             <span class="text-[10px] font-bold uppercase tracking-widest text-slate-300">
                                 {{ strtoupper($liveStream->platformLabel()) }} &bull; {{ strtoupper($liveStream->status) }}
                             </span>

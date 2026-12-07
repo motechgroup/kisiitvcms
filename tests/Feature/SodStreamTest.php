@@ -1086,7 +1086,8 @@ class SodStreamTest extends TestCase
             ->assertSee('Samuel Nyambane')
             ->assertSee('KTV-SOD-PARTNER1')
             ->assertSee('UBC91K22L8')
-            ->assertSee('Locked to Your Device')
+            ->assertDontSee('Locked to Your Device')
+            ->assertDontSee('SOD · KES')
             ->assertSee('Avg. Order Value');
 
         $csvExport = $this->withUnencryptedCookie($reportCookieName, $deviceCookie->getValue())
