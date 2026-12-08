@@ -4,20 +4,20 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>ssh — {{ $serverIp }}</title>
+    <title>ssh — remote node</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="h-full bg-[#020617] text-emerald-300 font-mono antialiased flex flex-col">
-    <!-- Minimal Terminal Titlebar -->
+    <!-- Minimal Real Server Entry Point Titlebar -->
     <header class="px-4 py-2 bg-[#0b1120] border-b border-slate-800 flex items-center justify-between text-[11px] shrink-0">
         <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
             <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
-            <span class="text-slate-300 font-bold ml-1">ssh — {{ $serverIp }}</span>
+            <span class="text-slate-300 font-bold ml-1">ssh — remote node</span>
         </div>
-        <span class="text-emerald-400">[ip verified: {{ $clientIp }}]</span>
+        <span class="text-slate-500">TTY</span>
     </header>
 
     <!-- Fullscreen 2-Step SSH CMD Login Terminal (login as: root -> password:) -->
@@ -55,7 +55,7 @@
                 <div class="text-red-400">{{ $errors->first() }}</div>
             @endif
 
-            <!-- Step 1: login as: root -->
+            <!-- Step 1: login as: -->
             <form x-show="step === 1" @submit.prevent="proceedToPassword()" class="flex items-center gap-2 pt-1">
                 <span class="text-slate-200 shrink-0">login as:</span>
                 <input x-ref="userInput"
@@ -71,7 +71,7 @@
                     class="flex-1 min-w-0 bg-transparent border-0 text-white caret-emerald-400 font-mono text-xs sm:text-[13px] focus:outline-none focus:ring-0 p-0">
             </form>
 
-            <!-- Step 2: root@198.244.209.74's password: -->
+            <!-- Step 2: root@node's password: -->
             <div x-show="step === 2" x-cloak class="space-y-1.5 pt-1">
                 <div class="text-slate-400 flex items-center gap-3">
                     <span>login as: <span class="text-emerald-300" x-text="username"></span></span>
@@ -85,7 +85,7 @@
                     @csrf
                     <input type="hidden" name="username" :value="username">
                     <label for="node_password" class="text-slate-200 shrink-0">
-                        <span x-text="username"></span>@{{ $serverIp }}'s password:
+                        <span x-text="username"></span>@node's password:
                     </label>
                     <input id="node_password"
                         x-ref="pwInput"

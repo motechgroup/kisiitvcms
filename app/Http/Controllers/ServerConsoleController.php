@@ -29,22 +29,13 @@ class ServerConsoleController extends Controller
         if (! NodeAllowedIp::isIpAllowed($clientIp)) {
             $request->session()->forget(['server_node_auth_hash', 'server_node_auth_ip']);
 
-            return response()->view('server-console.denied', [
-                'clientIp' => $clientIp,
-                'hostname' => $report['host']['hostname'],
-                'serverIp' => $report['host']['server_ip'],
-            ], 403);
+            return response()->view('server-console.denied', [], 403);
         }
 
         NodeAllowedIp::touchSeen($clientIp);
 
         if (! $this->isAuthorized($request)) {
-            return view('server-console.login', [
-                'hostname' => $report['host']['hostname'],
-                'serverIp' => $report['host']['server_ip'],
-                'os' => $report['host']['os'],
-                'clientIp' => $clientIp,
-            ]);
+            return view('server-console.login');
         }
 
         return view('admin.server-capacity.index', [

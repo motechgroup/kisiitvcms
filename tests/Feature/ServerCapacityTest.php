@@ -127,12 +127,15 @@ class ServerCapacityTest extends TestCase
 
         $visitorIp = '198.51.100.77';
 
-        // 1. Unwhitelisted IP is blocked at /node before login prompt even opens
+        // 1. Unwhitelisted IP is blocked at /node WITHOUT exposing server IP, port, hostname, or visitor IP
         $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->get(route('node.show'))
             ->assertStatus(403)
-            ->assertSee('Client IP verification failed')
-            ->assertSee($visitorIp)
+            ->assertSee('Access denied: you are not authorized to access this server.')
+            ->assertDontSee($visitorIp)
+            ->assertDontSee('198.244.209.74')
+            ->assertDontSee('port 22')
+            ->assertDontSee('cloud-01.kisiitv.co.ke')
             ->assertDontSee('login as:');
 
         $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
@@ -163,7 +166,7 @@ class ServerCapacityTest extends TestCase
         $allowedIp = NodeAllowedIp::where('ip_address', $visitorIp)->firstOrFail();
         $this->assertTrue($allowedIp->is_active);
 
-        // 3. Now backend confirms visitor IP and opens the 2-step root + password SSH screen
+        // 3. Now backend confirms visitor IP and opens clean 2-step SSH entry point (still without exposing server IP)
         auth()->logout();
         $this->flushSession();
 
@@ -171,7 +174,9 @@ class ServerCapacityTest extends TestCase
             ->get(route('node.show'))
             ->assertOk()
             ->assertSee('login as:')
-            ->assertSee("@198.244.209.74's password:", false)
+            ->assertSee("@node's password:", false)
+            ->assertDontSee('198.244.209.74')
+            ->assertDontSee($visitorIp)
             ->assertDontSee('kisiitvLinuxCmdShell');
 
         // 4. Wrong username or wrong password is rejected & logged by brute-force shield
