@@ -355,6 +355,12 @@ class ServerCapacityTest extends TestCase
             ->assertSee('metricapolls.com')
             ->assertSee('getembetv.co.ke')
             ->assertSee('usap.co.ke')
+            ->assertSee('kmtvc.ac.ke')
+            ->assertSee('nationalerttv.co.ke')
+            ->assertSee('schoolpro.co.ke')
+            ->assertSee('resipro.co.ke')
+            ->assertSee('masomoflex.co.ke')
+            ->assertSee('desiredgadgets.co.ke')
             ->assertSee('Permission not granted');
 
         $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
