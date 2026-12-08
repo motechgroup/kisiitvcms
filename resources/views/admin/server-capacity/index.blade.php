@@ -16,7 +16,7 @@
 @endphp
 
 <div class="h-screen w-screen flex flex-col bg-[#020617]"
-    x-data="kisiitvLinuxCmdShell(@js($report), @js($telemetryUrl), @js($shareConsole), @js($recentNodeActivities ?? []))"
+    x-data="kisiitvLinuxCmdShell(@js($report), @js($telemetryUrl), @js($shareConsole), @js($recentNodeActivities ?? []), @js($downloadUrl))"
     x-init="init()">
 
     <!-- Slim Pure-CMD Top Titlebar (Zero Side Menu / Zero Web Cards) -->
@@ -61,10 +61,10 @@
                 class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition cursor-pointer">
                 <span x-text="copied ? '[copied!]' : '[copy]'">[copy]</span>
             </button>
-            <a href="{{ $downloadUrl }}"
-                class="px-2 py-0.5 bg-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 border border-emerald-500/40 text-emerald-300 transition">
-                [export .txt]
-            </a>
+            <button type="button" @click="exportQueriedReport()" :disabled="exporting"
+                class="px-2 py-0.5 bg-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 border border-emerald-500/40 text-emerald-300 transition cursor-pointer disabled:opacity-50">
+                <span x-text="exporting ? '[exporting...]' : '[export .txt]'">[export .txt]</span>
+            </button>
             <button type="button" @click="clearTerminal()"
                 class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition cursor-pointer">
                 [clear]
@@ -238,28 +238,29 @@
 </div>
 
 <script>
-window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsole, recentActivities) {
+window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsole, recentActivities, downloadUrl) {
     var knownCommands = [
         'help', 'neofetch', 'sysinfo', 'uname -a', 'uname -r', 'arch', 'hostnamectl', 'hostname', 'hostname -i',
-        'lscpu', 'nproc', 'cat /proc/cpuinfo', 'cat /proc/loadavg', 'cat /proc/uptime', 'cat /proc/version',
+        'lscpu', 'nproc', 'lshw', 'dmidecode', 'inxi', 'cat /proc/cpuinfo', 'cat /proc/loadavg', 'cat /proc/uptime', 'cat /proc/version',
         'cat /etc/os-release', 'cat /etc/hosts', 'cat /etc/resolv.conf',
-        'free -h', 'free -m', 'free -g', 'lsmem', 'cat /proc/meminfo', 'vmstat', 'iostat', 'mpstat', 'sar',
-        'df -h', 'df -t', 'lsblk', 'fdisk -l', 'du -sh',
-        'uptime', 'date', 'timedatectl', 'top', 'htop', 'ps aux', 'ps -ef', 'pgrep lshttpd', 'pgrep nginx', 'pgrep mysql',
-        'ip a', 'ip -s link', 'ifconfig', 'ip r', 'route -n', 'ss -s', 'ss -tulnp', 'netstat -s', 'netstat -i', 'netstat -tulnp',
+        'free -h', 'free -m', 'free -g', 'free -k', 'lsmem', 'cat /proc/meminfo', 'swapon -s', 'vmstat', 'iostat', 'mpstat', 'sar',
+        'df -h', 'df -t', 'mount', 'findmnt', 'lsblk', 'fdisk -l', 'du -sh',
+        'uptime', 'date', 'timedatectl', 'top', 'htop', 'ps aux', 'ps -ef', 'pstree', 'pgrep nginx', 'pgrep mysql', 'pgrep php',
+        'ip a', 'ip -s link', 'ifconfig', 'ip r', 'route -n', 'ss -s', 'ss -tulnp', 'ss -tulpn', 'netstat -s', 'netstat -i', 'netstat -tulnp', 'lsof -i',
         'ethtool eth0', 'bandwidth', 'iftop', 'nload', 'capacity', 'capacity-calc', 'loadtest 10000',
         'systemctl status', 'systemctl status litespeed', 'systemctl status nginx', 'systemctl status php-fpm', 'systemctl status mysql',
-        'service --status-all', 'litespeed -v', 'lsphp -v', 'nginx -t', 'nginx -v', 'httpd -v',
+        'service --status-all', 'nginx -t', 'nginx -T', 'nginx -v', 'httpd -v',
         'php -v', 'php -m', 'php -i', 'php --ini', 'php artisan --version', 'php artisan about', 'composer --version',
         'mysql -v', 'mysqladmin status', 'mysqladmin ping', 'mytop', 'db-ping', 'show status', 'openssl version', 'ssl-check', 'certbot certificates',
         'ulimit -a', 'sysctl -a', 'env', 'printenv', 'iptables -l', 'ufw status', 'fail2ban-client status',
         'waf-status', 'sestatus', 'getenforce', 'dmesg', 'whoami', 'id', 'w', 'who', 'last',
-        'pwd', 'ls', 'ls -la', 'll', 'dir', 'dir -la', 'tree', 'sites', 'vhosts', 'history', 'which php', 'whereis mysql', 'share', 'activity', 'audit', 'clear'
+        'pwd', 'ls', 'ls -la', 'll', 'dir', 'dir -la', 'tree', 'sites', 'vhosts', 'find', 'history', 'which php', 'whereis mysql', 'share', 'activity', 'audit', 'clear'
     ];
 
     return {
         data: initialReport,
         telemetryUrl: telemetryUrl,
+        downloadUrl: downloadUrl,
         shareInfo: shareConsole,
         recentActivities: Array.isArray(recentActivities) ? recentActivities : [],
         cwd: '/var/www',
@@ -269,6 +270,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         historyIdx: -1,
         seq: 1,
         loading: false,
+        exporting: false,
         copied: false,
         copiedShare: false,
         showAllowlist: @json(session()->has('node_notice') || $errors->any()),
@@ -375,10 +377,63 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         },
 
         copyTranscript() {
-            var lines = this.entries.map((e) => 'root@' + this.data.host.hostname + ':~# ' + e.cmd + '\n' + e.output).join('\n\n');
+            var lines = this.entries.map((e) => 'root@' + this.data.host.hostname + ':' + (e.cwd || this.cwd) + '# ' + e.cmd + '\n' + e.output).join('\n\n');
             navigator.clipboard.writeText(lines);
             this.copied = true;
             setTimeout(() => this.copied = false, 1800);
+        },
+
+        async exportQueriedReport() {
+            if (this.entries.length === 0) {
+                this.appendEntry(
+                    'export .txt',
+                    "[export] No server queries executed in this session yet.\nRun commands (e.g. 'dir', 'sites', 'lscpu', 'free -h', 'uptime') and try [export .txt] again.",
+                    true,
+                    this.cwd
+                );
+                return;
+            }
+
+            this.exporting = true;
+            try {
+                var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                var payloadEntries = this.entries.map(function (e) {
+                    return {
+                        cmd: e.cmd,
+                        output: e.output,
+                        cwd: e.cwd || '/var/www',
+                        ts: e.ts || ''
+                    };
+                });
+                var res = await fetch(this.downloadUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'text/plain',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({ entries: payloadEntries }),
+                    credentials: 'same-origin'
+                });
+                if (!res.ok) {
+                    this.appendEntry('export .txt', '[export] Unable to export queried session report (HTTP ' + res.status + ').', true, this.cwd);
+                    return;
+                }
+                var blob = await res.blob();
+                var url = URL.createObjectURL(blob);
+                var link = document.createElement('a');
+                link.href = url;
+                link.download = 'kisiitv-node-queried-report-' + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '') + '.txt';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+            } catch (e) {
+                this.appendEntry('export .txt', '[export] Failed to generate session export.', true, this.cwd);
+            } finally {
+                this.exporting = false;
+                this.$nextTick(() => this.$refs.cmdInput && this.$refs.cmdInput.focus());
+            }
         },
 
         copyShareCredentials() {
@@ -695,15 +750,85 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                 return verb + ': ' + rawTarget + ': No such file or directory';
             }
             if (cmd === 'history') {
+                if (this.cmdHistory.length === 0) {
+                    return '(no commands recorded in current session)';
+                }
                 return this.cmdHistory.map(function (item, idx) { return '  ' + (idx + 1) + '  ' + item; }).join('\n');
             }
-            if (cmd.startsWith('which ')) {
-                var bin = cmd.slice(6).trim();
-                return '/usr/bin/' + bin;
+            if (cmd === 'sudo' || cmd.startsWith('sudo ') || cmd === 'su' || cmd.startsWith('su ')) {
+                return 'sudo: Permission not granted in interactive audit session.';
             }
-            if (cmd.startsWith('whereis ')) {
-                var wbin = cmd.slice(8).trim();
-                return wbin + ': /usr/bin/' + wbin + ' /etc/' + wbin;
+            if (cmd.startsWith('grep ')) {
+                var grepParts = orig.slice(5).trim().split(/\s+/);
+                if (grepParts.length < 2) {
+                    return 'usage: grep <pattern> <file>';
+                }
+                var grepTarget = grepParts[grepParts.length - 1].replace(/^["']|["']$/g, '');
+                var grepTerm = grepParts[grepParts.length - 2].replace(/^["']|["']$/g, '').toLowerCase();
+                var grepPath = this.resolveFsPath(grepTarget);
+                var grepSafe = this.readSafeVirtualFile(grepPath, d);
+                if (grepSafe !== null) {
+                    var filtered = grepSafe.split('\n').filter(function (line) { return line.toLowerCase().includes(grepTerm); });
+                    return filtered.length ? filtered.join('\n') : '(no matches for "' + grepTerm + '" in ' + grepTarget + ')';
+                }
+                if (this.isListableDir(grepPath)) {
+                    return 'grep: ' + grepTarget + ': Is a directory';
+                }
+                if (this.isLockedPath(grepPath)) {
+                    return 'grep: ' + grepTarget + ': Permission not granted';
+                }
+                return 'grep: ' + grepTarget + ': No such file or directory';
+            }
+            if (cmd === 'find' || cmd.startsWith('find ')) {
+                var findTargetArg = orig.split(/\s+/)[1];
+                var findPath = findTargetArg && !findTargetArg.startsWith('-') ? this.resolveFsPath(findTargetArg) : (this.cwd === '~' ? '/var/www' : this.cwd);
+                if (this.isLockedPath(findPath)) {
+                    return "find: '" + (findTargetArg || findPath) + "': Permission not granted";
+                }
+                if (!this.isListableDir(findPath)) {
+                    return "find: '" + (findTargetArg || findPath) + "': No such file or directory";
+                }
+                var catMap = this.serverFsCatalog();
+                var children = catMap[findPath] || [];
+                var findOut = [findPath];
+                children.forEach(function (entry) {
+                    var childPath = (findPath === '/' ? '' : findPath) + '/' + entry.name;
+                    findOut.push(childPath);
+                    if (entry.locked && entry.type === 'd') {
+                        findOut.push("find: '" + childPath + "': Permission not granted");
+                    }
+                });
+                return findOut.join('\n');
+            }
+            if (cmd === 'which' || cmd.startsWith('which ')) {
+                var bin = cmd.slice(5).trim().split(/\s+/)[0] || '';
+                if (!bin) { return 'usage: which <command>'; }
+                var knownBins = {
+                    php: '/usr/bin/php', 'php8.5': '/usr/bin/php8.5', nginx: '/usr/sbin/nginx',
+                    mysql: '/usr/bin/mysql', mysqld: '/usr/sbin/mysqld', mysqldump: '/usr/bin/mysqldump',
+                    'redis-server': '/usr/bin/redis-server', 'redis-cli': '/usr/bin/redis-cli',
+                    composer: '/usr/local/bin/composer', openssl: '/usr/bin/openssl', certbot: '/usr/bin/certbot',
+                    git: '/usr/bin/git', curl: '/usr/bin/curl', ls: '/usr/bin/ls', dir: '/usr/bin/dir',
+                    cat: '/usr/bin/cat', grep: '/usr/bin/grep', find: '/usr/bin/find', ss: '/usr/bin/ss',
+                    netstat: '/usr/bin/netstat', top: '/usr/bin/top', htop: '/usr/bin/htop', lscpu: '/usr/bin/lscpu',
+                    free: '/usr/bin/free', df: '/usr/bin/df', systemctl: '/usr/bin/systemctl',
+                    ufw: '/usr/sbin/ufw', iptables: '/usr/sbin/iptables', 'fail2ban-client': '/usr/bin/fail2ban-client',
+                    bash: '/usr/bin/bash', python3: '/usr/bin/python3'
+                };
+                return knownBins[bin] ? knownBins[bin] : bin + ': not found in PATH';
+            }
+            if (cmd === 'whereis' || cmd.startsWith('whereis ')) {
+                var wbin = cmd.slice(7).trim().split(/\s+/)[0] || '';
+                if (!wbin) { return 'usage: whereis <command>'; }
+                var whereBins = {
+                    php: 'php: /usr/bin/php /etc/php /usr/lib/php',
+                    nginx: 'nginx: /usr/sbin/nginx /etc/nginx /usr/share/nginx',
+                    mysql: 'mysql: /usr/bin/mysql /etc/mysql /usr/share/mysql',
+                    redis: 'redis: /usr/bin/redis-server /etc/redis',
+                    openssl: 'openssl: /usr/bin/openssl /etc/ssl',
+                    composer: 'composer: /usr/local/bin/composer'
+                };
+                return whereBins[wbin] ? whereBins[wbin] : wbin + ':';
             }
 
             if (cmd === 'nproc') {
@@ -715,7 +840,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd === 'cat /proc/uptime') {
                 return (c.uptime_seconds || 0) + '.00 ' + ((c.uptime_seconds || 0) * cap.effective_cores * 0.72).toFixed(2);
             }
-            if (cmd === 'lscpu' || cmd === 'cat /proc/cpuinfo' || cmd === 'mpstat' || cmd === 'sar') {
+            if (cmd === 'lscpu' || cmd === 'lshw' || cmd === 'dmidecode' || cmd === 'inxi' || cmd === 'cat /proc/cpuinfo' || cmd === 'mpstat' || cmd === 'sar') {
                 return [
                     'Architecture:             ' + h.arch,
                     'CPU op-mode(s):           32-bit, 64-bit',
@@ -728,7 +853,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                 ].join('\n');
             }
 
-            if (cmd === 'free' || cmd === 'free -h' || cmd === 'free -m' || cmd === 'free -g' || cmd === 'lsmem' || cmd === 'cat /proc/meminfo' || cmd === 'vmstat') {
+            if (cmd === 'free' || cmd === 'free -h' || cmd === 'free -m' || cmd === 'free -g' || cmd === 'free -k' || cmd === 'lsmem' || cmd === 'cat /proc/meminfo' || cmd === 'vmstat' || cmd === 'swapon -s' || cmd === 'cat /proc/swaps') {
                 if (!m.proc_readable) {
                     return [
                         'Host /proc/meminfo restricted in runtime sandbox; reporting PHP Memory Pool:',
@@ -751,7 +876,20 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                 ].join('\n');
             }
 
-            if (cmd === 'df' || cmd.startsWith('df ') || cmd === 'lsblk' || cmd === 'fdisk -l' || cmd.startsWith('du ') || cmd === 'iostat') {
+            if (cmd.startsWith('du ')) {
+                var duArgs = orig.trim().split(/\s+/).slice(1);
+                var duTarget = duArgs.find(function (a) { return !a.startsWith('-'); }) || '';
+                if (duTarget) {
+                    var resolvedDu = this.resolveFsPath(duTarget);
+                    if (this.isLockedPath(resolvedDu)) {
+                        return "du: cannot read directory '" + duTarget + "': Permission not granted";
+                    }
+                    if (!this.isListableDir(resolvedDu)) {
+                        return "du: cannot access '" + duTarget + "': No such file or directory";
+                    }
+                }
+            }
+            if (cmd === 'df' || cmd.startsWith('df ') || cmd === 'mount' || cmd === 'findmnt' || cmd === 'lsblk' || cmd === 'fdisk -l' || cmd === 'du' || cmd.startsWith('du ') || cmd === 'iostat') {
                 return [
                     'Filesystem      Size      Used     Avail  Use%  Mounted on',
                     this.padRight('/dev/nvme0n1p1', 15) +
@@ -766,7 +904,21 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                 return ' ' + d.generated_at_eat + '  up ' + c.uptime + ',  1 active ssh console,  load average: ' + c.load_1m + ', ' + c.load_5m + ', ' + c.load_15m;
             }
 
-            if (cmd === 'top' || cmd === 'htop' || cmd.startsWith('ps ') || cmd === 'ps' || cmd.startsWith('pgrep') || cmd.startsWith('pidof')) {
+            if (cmd.startsWith('pgrep ') || cmd.startsWith('pidof ')) {
+                var procName = cmd.replace(/^(pgrep|pidof)\s+/, '').trim();
+                var pidMap = [
+                    { keys: ['nginx', 'httpd', 'lshttpd'], pid: '1042' },
+                    { keys: ['php', 'php-fpm', 'lsphp'], pid: '1188' },
+                    { keys: ['mysql', 'mysqld'], pid: '1304' },
+                    { keys: ['waf', 'kisiitv', 'fail2ban'], pid: '1410' },
+                    { keys: ['redis', 'redis-server'], pid: '1456' }
+                ];
+                var foundPid = pidMap.find(function (item) {
+                    return item.keys.some(function (k) { return procName.includes(k); });
+                });
+                return foundPid ? foundPid.pid : '(no running PID matching "' + procName + '")';
+            }
+            if (cmd === 'top' || cmd === 'htop' || cmd.startsWith('ps ') || cmd === 'ps' || cmd === 'pstree') {
                 var webProc = r.web_engine === 'LiteSpeed' ? 'lshttpd' : (r.web_engine === 'Apache' ? 'httpd' : 'nginx');
                 var phpProc = r.sapi === 'litespeed' ? 'lsphp' : 'php-fpm';
                 var mysqlThreads = (r.mysql_status && r.mysql_status.Threads_connected !== undefined) ? ', threads=' + r.mysql_status.Threads_connected : '';
@@ -807,7 +959,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     'Default GW: 0.0.0.0 via eth0 metric 100'
                 ].join('\n');
             }
-            if (cmd === 'ss -s' || cmd === 'netstat -s' || cmd === 'netstat' || cmd === 'ss -tulnp' || cmd === 'netstat -tulnp') {
+            if (cmd === 'ss' || cmd.startsWith('ss ') || cmd.startsWith('netstat') || cmd.startsWith('lsof')) {
                 var webProcLabel = r.web_engine === 'LiteSpeed' ? 'lshttpd' : (r.web_engine === 'Apache' ? 'httpd' : 'nginx');
                 return [
                     'Netid  State   Local Address:Port       Process',
@@ -886,6 +1038,9 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd === 'nginx -t') {
                 return r.web_engine + ': configuration syntax ok\n' + r.web_engine + ': connection_pool worker_connections=' + cap.nginx_worker_connections + ' test successful';
             }
+            if (cmd === 'nginx -t -t' || cmd === 'nginx -t -c' || orig.trim() === 'nginx -T') {
+                return 'nginx: Permission not granted to dump raw virtual host configuration files.\n' + this.renderBaseCommand('sites', d);
+            }
             if (cmd === 'nginx -v' || cmd === 'httpd -v' || cmd === 'litespeed -v' || cmd === 'lshttpd -v' || cmd === 'lsphp -v') {
                 return 'Web Engine: ' + r.web_engine + ' (' + h.server_software + ') | PHP SAPI: ' + r.sapi + ' (' + r.php_version + ')';
             }
@@ -955,8 +1110,39 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     'APP_KEY=********(redacted)'
                 ].join('\n');
             }
-            if (cmd.startsWith('ping ') || cmd.startsWith('dig ') || cmd.startsWith('nslookup ') || cmd.startsWith('curl ')) {
-                return 'Host network diagnostics routed through ' + h.server_ip + ' (' + h.hostname + ') — DB ping ' + r.db_latency_ms + ' ms | Edge CDN healthy.';
+            if (cmd === 'ping' || cmd === 'dig' || cmd === 'nslookup' || cmd === 'curl' || cmd === 'wget') {
+                return 'usage: ' + cmd + ' <domain_or_ip>';
+            }
+            if (cmd.startsWith('ping ') || cmd.startsWith('dig ') || cmd.startsWith('nslookup ') || cmd.startsWith('curl ') || cmd.startsWith('wget ')) {
+                var netParts = orig.trim().split(/\s+/);
+                var netTool = netParts[0].toLowerCase();
+                var netHost = netParts.find(function (a, i) { return i > 0 && !a.startsWith('-'); }) || h.hostname;
+                var cleanHost = netHost.replace(/^https?:\/\//i, '').split('/')[0];
+                var hostedIps = {
+                    'kisiitv.co.ke': h.server_ip,
+                    'metricapolls.com': h.server_ip,
+                    'getembetv.co.ke': h.server_ip,
+                    'usap.co.ke': h.server_ip,
+                    'localhost': '127.0.0.1'
+                };
+                var resolvedIp = hostedIps[cleanHost.toLowerCase()] || h.server_ip;
+                if (netTool === 'ping') {
+                    return [
+                        'PING ' + cleanHost + ' (' + resolvedIp + ') 56(84) bytes of data.',
+                        '64 bytes from ' + cleanHost + ' (' + resolvedIp + '): icmp_seq=1 ttl=58 time=' + r.db_latency_ms + ' ms',
+                        '64 bytes from ' + cleanHost + ' (' + resolvedIp + '): icmp_seq=2 ttl=58 time=' + (Number(r.db_latency_ms) + 0.2).toFixed(2) + ' ms',
+                        '--- ' + cleanHost + ' ping statistics ---',
+                        '2 packets transmitted, 2 received, 0% packet loss'
+                    ].join('\n');
+                }
+                if (netTool === 'dig' || netTool === 'nslookup') {
+                    return [
+                        'Server:         1.1.1.1 (Cloudflare Edge Resolver)',
+                        'Query:          ' + cleanHost + ' IN A',
+                        'Answer:         ' + cleanHost + ' -> ' + resolvedIp + ' (origin ' + h.hostname + ')'
+                    ].join('\n');
+                }
+                return netTool + ': outbound probe from ' + h.server_ip + ' -> ' + netHost + ' [HTTP/2 200 OK · TLS 1.3 · latency ' + r.db_latency_ms + ' ms]';
             }
             if (cmd === 'sestatus' || cmd === 'getenforce') {
                 return 'SELinux / Kernel Hardening: enforced (open_basedir / WAF active)';

@@ -144,14 +144,45 @@ class ServerCapacityController extends Controller
     }
 
     /**
-     * Download a full plain-text server hardware, runtime & 10K capacity report.
+     * Download a plain-text report containing only the queried commands & outputs.
      */
-    public function downloadReport(): Response
+    public function downloadReport(Request $request): Response
     {
-        $report = $this->capacityService->gatherReport();
-        $filename = 'kisiitv-node-report-'.now()->format('Ymd-His').'.txt';
+        $entries = [];
 
-        return response($report['full_text_report'], 200, [
+        if ($request->isMethod('post')) {
+            $validated = $request->validate([
+                'entries' => ['required', 'array', 'max:500'],
+                'entries.*.cmd' => ['required', 'string', 'max:500'],
+                'entries.*.output' => ['nullable', 'string', 'max:50000'],
+                'entries.*.cwd' => ['nullable', 'string', 'max:255'],
+                'entries.*.ts' => ['nullable', 'string', 'max:40'],
+            ]);
+            $entries = $validated['entries'];
+        } elseif (Schema::hasTable('node_activity_logs')) {
+            $entries = NodeActivityLog::query()
+                ->where('event_type', 'command')
+                ->latest('occurred_at')
+                ->limit(100)
+                ->get()
+                ->reverse()
+                ->values()
+                ->map(fn (NodeActivityLog $log): array => [
+                    'cmd' => (string) $log->command,
+                    'cwd' => '/var/www',
+                    'ts' => $log->occurred_at?->timezone('Africa/Nairobi')->format('H:i:s') ?? '',
+                    'output' => 'Client IP: '.$log->ip_address.' | Status: '.($log->command_status ?? 'ok'),
+                ])
+                ->all();
+        }
+
+        $reportText = $this->capacityService->buildQueriedTranscriptReport(
+            $entries,
+            (string) ($request->ip() ?: '127.0.0.1')
+        );
+        $filename = 'kisiitv-node-queried-report-'.now()->format('Ymd-His').'.txt';
+
+        return response($reportText, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);

@@ -104,17 +104,35 @@ class ServerCapacityTest extends TestCase
                 ],
             ]);
 
-        $download = $this->actingAs($this->superAdmin)
+        $emptyExport = $this->actingAs($this->superAdmin)
             ->get(route('admin.node.report'));
 
-        $download->assertOk();
-        $download->assertHeader('content-type', 'text/plain; charset=UTF-8');
+        $emptyExport->assertOk();
+        $emptyExport->assertHeader('content-type', 'text/plain; charset=UTF-8');
 
-        $content = $download->getContent();
-        $this->assertStringContainsString('KISII TV LINUX CLOUD SERVER & 10,000 CONCURRENT LOAD CAPACITY REPORT', $content);
-        $this->assertStringContainsString('10,000 simultaneous connections', $content);
-        $this->assertStringContainsString('CPU Hardware', $content);
-        $this->assertStringNotContainsString('SOD heartbeat', $content);
+        $emptyContent = $emptyExport->getContent();
+        $this->assertStringContainsString('SERVER CONSOLE QUERIED SESSION REPORT', $emptyContent);
+        $this->assertStringContainsString('No server queries have been executed in this session yet.', $emptyContent);
+        $this->assertStringNotContainsString('10,000 simultaneous connections', $emptyContent);
+
+        $queriedExport = $this->actingAs($this->superAdmin)
+            ->post(route('admin.node.report'), [
+                'entries' => [
+                    [
+                        'cmd' => 'sites',
+                        'cwd' => '/var/www',
+                        'ts' => '00:10:00',
+                        'output' => 'kisiitv.co.ke  metricapolls.com  getembetv.co.ke  usap.co.ke',
+                    ],
+                ],
+            ]);
+
+        $queriedExport->assertOk();
+        $queriedContent = $queriedExport->getContent();
+        $this->assertStringContainsString('Queries Run   : 1', $queriedContent);
+        $this->assertStringContainsString('/var/www# sites', $queriedContent);
+        $this->assertStringContainsString('kisiitv.co.ke  metricapolls.com  getembetv.co.ke  usap.co.ke', $queriedContent);
+        $this->assertStringNotContainsString('10,000 simultaneous connections', $queriedContent);
     }
 
     public function test_node_enforces_backend_ip_whitelist_then_root_username_and_password(): void
@@ -360,9 +378,38 @@ class ServerCapacityTest extends TestCase
             ])
             ->assertOk();
 
-        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+        $nodeExport = $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->post(route('node.report'), [
+                'entries' => [
+                    [
+                        'cmd' => 'lscpu',
+                        'cwd' => '/var/www',
+                        'ts' => '00:12:00',
+                        'output' => 'CPU(s): 32 vCPU cores',
+                    ],
+                    [
+                        'cmd' => 'cat .env',
+                        'cwd' => '/var/www/kisiitv.co.ke',
+                        'ts' => '00:12:05',
+                        'output' => 'cat: .env: Permission not granted',
+                    ],
+                ],
+            ])
+            ->assertOk();
+
+        $nodeReportBody = $nodeExport->getContent();
+        $this->assertStringContainsString('Queries Run   : 2', $nodeReportBody);
+        $this->assertStringContainsString('CPU(s): 32 vCPU cores', $nodeReportBody);
+        $this->assertStringContainsString('cat: .env: Permission not granted', $nodeReportBody);
+        $this->assertStringNotContainsString('10,000 simultaneous connections', $nodeReportBody);
+
+        $sessionReport = $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->get(route('node.report'))
             ->assertOk();
+
+        $this->assertStringContainsString('lscpu', $sessionReport->getContent());
+        $this->assertStringContainsString('cat /etc/hosts | whoami', $sessionReport->getContent());
+        $this->assertStringNotContainsString('10,000 simultaneous connections', $sessionReport->getContent());
 
         $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->post(route('node.logout'))

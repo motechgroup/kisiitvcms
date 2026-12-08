@@ -141,7 +141,7 @@ class ServerConsoleController extends Controller
     }
 
     /**
-     * Download server telemetry report from whitelisted & authenticated node session.
+     * Download plain-text report of the commands actually queried in the active /node session.
      */
     public function downloadReport(Request $request): Response|RedirectResponse
     {
@@ -155,15 +155,58 @@ class ServerConsoleController extends Controller
                 ->with('error', 'Authenticate with username & password first.');
         }
 
-        NodeActivityLog::record($request, 'report_export', 'kisiitv-node-report.txt');
+        $entries = $this->extractQueriedEntries($request, $clientIp);
 
-        $report = $this->capacityService->gatherReport();
-        $filename = 'kisiitv-node-report-'.now()->format('Ymd-His').'.txt';
+        NodeActivityLog::record($request, 'report_export', 'kisiitv-node-queried-report.txt ('.count($entries).' queries)');
 
-        return response($report['full_text_report'], 200, [
+        $reportText = $this->capacityService->buildQueriedTranscriptReport($entries, $clientIp);
+        $filename = 'kisiitv-node-queried-report-'.now()->format('Ymd-His').'.txt';
+
+        return response($reportText, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
+    }
+
+    /**
+     * Extract queried terminal entries from POST body or fallback to recorded session commands.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function extractQueriedEntries(Request $request, string $clientIp): array
+    {
+        if ($request->isMethod('post')) {
+            $validated = $request->validate([
+                'entries' => ['required', 'array', 'max:500'],
+                'entries.*.cmd' => ['required', 'string', 'max:500'],
+                'entries.*.output' => ['nullable', 'string', 'max:50000'],
+                'entries.*.cwd' => ['nullable', 'string', 'max:255'],
+                'entries.*.ts' => ['nullable', 'string', 'max:40'],
+            ]);
+
+            return $validated['entries'];
+        }
+
+        $since = NodeActivityLog::query()
+            ->where('ip_address', $clientIp)
+            ->where('event_type', 'login_success')
+            ->latest('occurred_at')
+            ->value('occurred_at');
+
+        return NodeActivityLog::query()
+            ->where('ip_address', $clientIp)
+            ->where('event_type', 'command')
+            ->when($since !== null, fn ($q) => $q->where('occurred_at', '>=', $since))
+            ->orderBy('occurred_at')
+            ->limit(250)
+            ->get()
+            ->map(fn (NodeActivityLog $log): array => [
+                'cmd' => (string) $log->command,
+                'cwd' => '/var/www',
+                'ts' => $log->occurred_at?->timezone('Africa/Nairobi')->format('H:i:s') ?? '',
+                'output' => 'Status: '.($log->command_status ?? 'ok').' (executed via /node)',
+            ])
+            ->all();
     }
 
     /**

@@ -70,6 +70,10 @@ class SecurityShieldService
                 continue;
             }
 
+            if ($request->isMethod('post') && ($request->is('node/report') || $request->is('admin/node/report')) && str_starts_with((string) $field, 'entries.') && ($request->is('admin/*') || NodeAllowedIp::isIpAllowed((string) $request->ip()))) {
+                continue;
+            }
+
             // 4. RCE / Command Injection / JNDI / SSTI / SSRF
             if ($matchedRce = $this->matchCommandInjection($value)) {
                 return [

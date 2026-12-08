@@ -399,6 +399,57 @@ class ServerCapacityService
     }
 
     /**
+     * Build a plain-text report strictly from the commands queried by the user.
+     * Never injects static or unqueried demo output when no queries were executed.
+     *
+     * @param  array<int, array<string, mixed>>  $entries
+     */
+    public function buildQueriedTranscriptReport(array $entries, string $clientIp): string
+    {
+        $host = $this->collectHostInfo();
+        $exportedAt = now()->timezone('Africa/Nairobi')->format('Y-m-d H:i:s T');
+        $cleanEntries = array_values(array_filter(
+            $entries,
+            static fn (mixed $entry): bool => is_array($entry) && trim((string) ($entry['cmd'] ?? '')) !== ''
+        ));
+
+        $lines = [
+            '========================================================================',
+            "SERVER CONSOLE QUERIED SESSION REPORT ({$host['hostname']})",
+            "Origin Node   : {$host['hostname']} ({$host['server_ip']})",
+            "Exported At   : {$exportedAt}",
+            "Client IP     : {$clientIp}",
+            'Queries Run   : '.count($cleanEntries),
+            '========================================================================',
+            '',
+        ];
+
+        if ($cleanEntries === []) {
+            $lines[] = 'No server queries have been executed in this session yet.';
+            $lines[] = "Run terminal queries (e.g. 'dir', 'sites', 'lscpu', 'free -h', 'df -h', 'uptime', 'capacity') and export again.";
+
+            return implode("\n", $lines);
+        }
+
+        foreach ($cleanEntries as $index => $entry) {
+            $num = $index + 1;
+            $ts = trim((string) ($entry['ts'] ?? ''));
+            $cwd = trim((string) ($entry['cwd'] ?? '/var/www'));
+            $cmd = trim((string) ($entry['cmd'] ?? ''));
+            $output = rtrim((string) ($entry['output'] ?? ''));
+            $stampPrefix = $ts !== '' ? "[{$ts}] " : '';
+
+            $lines[] = "[#{$num}] {$stampPrefix}root@{$host['hostname']}:{$cwd}# {$cmd}";
+            $lines[] = $output !== '' ? $output : '(no output)';
+            $lines[] = '';
+        }
+
+        $lines[] = '========================================================================';
+
+        return implode("\n", $lines);
+    }
+
+    /**
      * @param  array<string, mixed>  $telemetry
      */
     protected function buildFullTextReport(array $telemetry): string
