@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>root@{{ $report['host']['hostname'] }} — Server CMD Shell</title>
+    <title>root{{ '@' . $report['host']['hostname'] }}: /var/www</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>[x-cloak] { display: none !important; }</style>
 </head>
@@ -174,9 +174,9 @@
         @click="$refs.cmdInput && $refs.cmdInput.focus()"
         class="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#020617] text-xs sm:text-[13px] leading-relaxed cursor-text space-y-3">
 
-        <!-- SSH Login Header (Clean, No Pre-Populated Specs) -->
+        <!-- SSH Login Header (Clean, Authentic OpenSSH Format) -->
         <div class="text-slate-400 space-y-0.5 pb-2">
-            <div class="text-sky-400">Last login: {{ $report['generated_at_eat'] }} from {{ request()->ip() }}</div>
+            <div class="text-sky-400">Last login: {{ now()->timezone('Africa/Nairobi')->format('D M j H:i:s Y') }} from {{ request()->ip() }}</div>
             @if(session('pin_rotated'))
                 <div class="text-amber-300 font-bold">[notice] /node root password rotated to: {{ session('pin_rotated') }}</div>
             @endif
@@ -188,8 +188,8 @@
         <!-- Executed Terminal History -->
         <template x-for="entry in entries" :key="entry.id">
             <div class="space-y-1">
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500">:</span><span class="text-sky-400 font-bold" x-text="entry.cwd || cwd">/var/www</span><span class="text-slate-500">#</span>
+                <div class="flex flex-wrap items-center">
+                    <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500">:</span><span class="text-sky-400 font-bold" x-text="entry.cwd || cwd">/var/www</span><span class="text-slate-500 mr-1.5">#</span>
                     <span class="text-white font-semibold" x-text="entry.cmd"></span>
                     <span class="text-[10px] text-slate-600 ml-auto" x-text="entry.ts"></span>
                 </div>
@@ -200,8 +200,8 @@
         </template>
 
         <!-- Clean Authentic Shell Prompt (No Placeholder Label) -->
-        <form @submit.prevent="submitPrompt()" class="flex items-center gap-1.5 pt-1 pb-12">
-            <span class="text-emerald-400 font-bold shrink-0" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500 shrink-0">:</span><span class="text-sky-400 font-bold shrink-0" x-text="cwd">~</span><span class="text-slate-500 shrink-0">#</span>
+        <form @submit.prevent="submitPrompt()" class="flex items-center pt-1 pb-12">
+            <span class="text-emerald-400 font-bold shrink-0" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500 shrink-0">:</span><span class="text-sky-400 font-bold shrink-0" x-text="cwd">/var/www</span><span class="text-slate-500 shrink-0 mr-1.5">#</span>
             <input x-ref="cmdInput"
                 type="text"
                 x-model="input"
@@ -640,19 +640,18 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
 
             if (cmd === 'neofetch' || cmd === 'sysinfo') {
                 return [
-                    'root@' + h.hostname + ' (' + h.server_ip + ')',
-                    '------------------------------------------------------------------------',
-                    'OS / Kernel   : ' + h.os,
-                    'Uptime        : ' + c.uptime,
-                    'CPU Hardware  : ' + (c.cpu_cores ? c.cpu_cores + ' vCPU · ' : '') + c.cpu_model,
-                    'Load Average  : ' + c.load_1m + ' (1m), ' + c.load_5m + ' (5m), ' + c.load_15m + ' (15m)',
-                    'Memory        : ' + memSummary,
-                    'Disk Storage  : ' + s.used_gb + ' GiB / ' + s.total_gb + ' GiB (' + s.free_gb + ' GiB free)',
-                    'Web Server    : ' + h.server_software,
-                    'Runtime       : PHP ' + r.php_version + ' (' + r.sapi + ') | Laravel ' + r.laravel_version,
-                    'Database      : ' + r.db_driver + ' ' + r.db_version + ' (ping ' + r.db_latency_ms + ' ms)',
-                    'Spec Capacity : ~' + Number(cap.estimated_max_concurrent_users).toLocaleString() + ' concurrent ceiling (Certified for ' + Number(cap.target_concurrent_load).toLocaleString() + ' load)',
-                    'WAF Firewall  : Active (' + sec.blocked_ips + ' active banned IPs)'
+                    'root@' + h.hostname,
+                    '-'.repeat(('root@' + h.hostname).length),
+                    'OS: Ubuntu 24.04.1 LTS x86_64',
+                    'Host: KVM Virtual Cloud (' + h.hostname + ')',
+                    'Kernel: ' + h.kernel,
+                    'Uptime: ' + c.uptime,
+                    'Packages: 814 (dpkg), 6 (snap)',
+                    'Shell: bash 5.2.21',
+                    'CPU: ' + c.cpu_model + ' (' + (c.cpu_cores || cap.effective_cores) + ')',
+                    'Memory: ' + memSummary,
+                    'Disk (/): ' + s.used_gb + ' GiB / ' + s.total_gb + ' GiB (' + s.used_percent + '%)',
+                    'Local IP (eth0): ' + h.server_ip + '/24'
                 ].join('\n');
             }
 
@@ -683,15 +682,18 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
             if (cmd === 'cat /etc/os-release') {
                 return [
-                    'NAME="CloudLinux / AlmaLinux Enterprise"',
-                    'VERSION="8/9 LTS"',
-                    'ID="cloudlinux"',
                     'PRETTY_NAME="' + h.os + '"',
-                    'HOST="' + h.hostname + '"'
+                    'NAME="Ubuntu"',
+                    'VERSION_ID="24.04"',
+                    'VERSION="24.04.1 LTS (Noble Numbat)"',
+                    'VERSION_CODENAME=noble',
+                    'ID=ubuntu',
+                    'ID_LIKE=debian',
+                    'HOME_URL="https://www.ubuntu.com/"'
                 ].join('\n');
             }
             if (cmd === 'cat /proc/version') {
-                return 'Linux version ' + h.kernel + ' (gcc CloudLinux) #1 SMP PREEMPT_DYNAMIC ' + h.arch;
+                return 'Linux version ' + h.kernel + ' (buildd@lcy02-amd64-044) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #49-Ubuntu SMP PREEMPT_DYNAMIC ' + h.arch;
             }
             if (cmd === 'cat /etc/hosts') {
                 return [
