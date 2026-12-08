@@ -607,6 +607,8 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     '  usap.co.ke           /var/www/usap.co.ke           HTTPS (TLS 1.3) drwx------ [Permission not granted]'
                 ].join('\n');
             }
+
+            if (cmd === 'share' || cmd === 'console-pin') {
                 if (this.shareInfo) {
                     return [
                         'Shareable Server Node Login Details (Requires Backend IP Whitelist):',
