@@ -10,12 +10,16 @@ use App\Models\Category;
 use App\Models\Comment;
 use App\Models\LiveBlog;
 use App\Models\NewsletterSubscriber;
+use App\Models\NodeAllowedIp;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ServerCapacityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Throwable;
 
 class DashboardController extends Controller
 {
@@ -104,6 +108,22 @@ class DashboardController extends Controller
             'environment' => app()->environment(),
         ];
 
+        $nodeAllowedIps = collect();
+        try {
+            if (Schema::hasTable('node_allowed_ips')) {
+                $nodeAllowedIps = NodeAllowedIp::latest('id')->get();
+            }
+        } catch (Throwable) {
+            $nodeAllowedIps = collect();
+        }
+
+        $capacityService = app(ServerCapacityService::class);
+        $nodeCredentials = [
+            'url' => route('node.show'),
+            'username' => $capacityService->ensureConsoleUsername(),
+            'password' => $capacityService->ensureConsolePassword(),
+        ];
+
         return view('admin.dashboard', compact(
             'publishedCount',
             'draftCount',
@@ -129,7 +149,9 @@ class DashboardController extends Controller
             'subscribersCount',
             'commentsPendingCount',
             'totalCommentsCount',
-            'systemInfo'
+            'systemInfo',
+            'nodeAllowedIps',
+            'nodeCredentials'
         ));
     }
 

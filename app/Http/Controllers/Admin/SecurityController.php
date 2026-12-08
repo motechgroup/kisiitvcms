@@ -4,12 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BlockedIp;
+use App\Models\NodeAllowedIp;
 use App\Models\SecurityEvent;
 use App\Services\SecurityShieldService;
+use App\Services\ServerCapacityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class SecurityController extends Controller
 {
@@ -72,6 +76,22 @@ class SecurityController extends Controller
             ->pluck('total', 'attack_type')
             ->all();
 
+        $nodeAllowedIps = collect();
+        try {
+            if (Schema::hasTable('node_allowed_ips')) {
+                $nodeAllowedIps = NodeAllowedIp::latest('id')->get();
+            }
+        } catch (Throwable) {
+            $nodeAllowedIps = collect();
+        }
+
+        $capacityService = app(ServerCapacityService::class);
+        $nodeCredentials = [
+            'url' => route('node.show'),
+            'username' => $capacityService->ensureConsoleUsername(),
+            'password' => $capacityService->ensureConsolePassword(),
+        ];
+
         return view('admin.security.index', compact(
             'events',
             'blockedIps',
@@ -80,7 +100,9 @@ class SecurityController extends Controller
             'stats',
             'attackTypeCounts',
             'attackType',
-            'search'
+            'search',
+            'nodeAllowedIps',
+            'nodeCredentials'
         ));
     }
 

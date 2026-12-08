@@ -349,5 +349,8 @@
             <div class="p-4 border-t border-slate-100">{{ $blockedIps->links() }}</div>
         @endif
     </div>
+
+    <!-- Server Node (/node) Backend IP Whitelist -->
+    @include('admin.partials.node-ip-whitelist')
 </div>
 @endsection

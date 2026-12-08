@@ -71,7 +71,8 @@ class ServerCapacityController extends Controller
             ]
         );
 
-        return redirect()->route('admin.node.index')
+        return redirect()->back()
+            ->with('success', "Whitelisted client IP {$ip} for /node access.")
             ->with('node_notice', "Whitelisted client IP {$ip} for /node access.");
     }
 
@@ -86,7 +87,8 @@ class ServerCapacityController extends Controller
 
         $state = $allowedIp->is_active ? 'enabled' : 'disabled';
 
-        return redirect()->route('admin.node.index')
+        return redirect()->back()
+            ->with('success', "Node IP {$allowedIp->ip_address} {$state}.")
             ->with('node_notice', "IP {$allowedIp->ip_address} {$state}.");
     }
 
@@ -98,7 +100,8 @@ class ServerCapacityController extends Controller
         $ip = $allowedIp->ip_address;
         $allowedIp->delete();
 
-        return redirect()->route('admin.node.index')
+        return redirect()->back()
+            ->with('success', "Removed {$ip} from /node whitelist.")
             ->with('node_notice', "Removed {$ip} from /node whitelist.");
     }
 

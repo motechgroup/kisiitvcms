@@ -139,15 +139,26 @@ class ServerCapacityTest extends TestCase
             ->getJson(route('node.telemetry'))
             ->assertStatus(403);
 
-        // 2. Admin whitelists visitor IP in backend /admin/node allowlist
+        // 2. Main Admin Dashboard & Security Center show the Server Node IP Whitelist panel; Admin whitelists visitor IP
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->actingAs($this->superAdmin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Server Node (/node) IP Whitelist');
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.security.index'))
+            ->assertOk()
+            ->assertSee('Server Node (/node) IP Whitelist');
+
+        $this->from(route('admin.dashboard'))
             ->actingAs($this->superAdmin)
             ->post(route('admin.node.ips.store'), [
                 'ip_address' => $visitorIp,
                 'label' => 'IT Engineer Laptop',
             ])
-            ->assertRedirect(route('admin.node.index'))
-            ->assertSessionHas('node_notice');
+            ->assertRedirect(route('admin.dashboard'))
+            ->assertSessionHas('success');
 
         $allowedIp = NodeAllowedIp::where('ip_address', $visitorIp)->firstOrFail();
         $this->assertTrue($allowedIp->is_active);
@@ -208,8 +219,9 @@ class ServerCapacityTest extends TestCase
         // 6. Disabling visitor IP in backend immediately terminates their /node access
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->actingAs($this->superAdmin)
+            ->from(route('admin.dashboard'))
             ->patch(route('admin.node.ips.toggle', $allowedIp))
-            ->assertRedirect(route('admin.node.index'));
+            ->assertRedirect(route('admin.dashboard'));
 
         $this->assertFalse($allowedIp->fresh()->is_active);
 
@@ -234,8 +246,9 @@ class ServerCapacityTest extends TestCase
 
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->actingAs($this->superAdmin)
+            ->from(route('admin.dashboard'))
             ->delete(route('admin.node.ips.destroy', $allowedIp))
-            ->assertRedirect(route('admin.node.index'));
+            ->assertRedirect(route('admin.dashboard'));
 
         $this->assertDatabaseMissing('node_allowed_ips', ['id' => $allowedIp->id]);
 
