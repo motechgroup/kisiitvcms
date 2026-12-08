@@ -38,16 +38,16 @@
             @if($isAdminView && $shareConsole)
                 <button type="button" @click="copyShareCredentials()"
                     class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition cursor-pointer"
-                    title="Copy shareable IP login link & 4-digit PIN">
-                    <span x-text="copiedShare ? '[copied ip+pin!]' : '[share: ip=' + shareInfo.ip + ' pin=' + shareInfo.pin + ']'">
-                        [share: ip={{ $shareConsole['ip'] }} pin={{ $shareConsole['pin'] }}]
+                    title="Copy shareable /node login IP & password">
+                    <span x-text="copiedShare ? '[copied node login!]' : '[share: ip=' + shareInfo.ip + ' pass=' + shareInfo.password + ']'">
+                        [share: ip={{ $shareConsole['ip'] }} pass={{ $shareConsole['password'] }}]
                     </span>
                 </button>
                 <form method="POST" action="{{ route('admin.node.rotate-pin') }}" class="inline">
                     @csrf
                     <button type="submit"
                         class="px-2 py-0.5 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-slate-700 text-amber-300 transition cursor-pointer">
-                        [rotate pin]
+                        [rotate pass]
                     </button>
                 </form>
             @endif
@@ -292,7 +292,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (!this.shareInfo) {
                 return;
             }
-            var text = 'Server Console URL: ' + this.shareInfo.url + '\nServer IP: ' + this.shareInfo.ip + '\nAccess PIN: ' + this.shareInfo.pin;
+            var text = 'Node URL: ' + this.shareInfo.url + '\nServer IP: ' + this.shareInfo.ip + '\nPassword: ' + this.shareInfo.password;
             navigator.clipboard.writeText(text);
             this.copiedShare = true;
             setTimeout(() => this.copiedShare = false, 2000);
@@ -415,13 +415,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd === 'share' || cmd === 'console-pin') {
                 if (this.shareInfo) {
                     return [
-                        'Shareable Server Console Login Details:',
-                        '  Console URL : ' + this.shareInfo.url,
-                        '  Server IP   : ' + this.shareInfo.ip,
-                        '  Access PIN  : ' + this.shareInfo.pin
+                        'Shareable Server Node Login Details:',
+                        '  Node URL  : ' + this.shareInfo.url,
+                        '  Server IP : ' + this.shareInfo.ip,
+                        '  Password  : ' + this.shareInfo.password
                     ].join('\n');
                 }
-                return 'Authenticated via Server Console IP + PIN session on ' + h.server_ip + '.';
+                return 'Authenticated via Server Node IP + Password session on ' + h.server_ip + '.';
             }
 
             if (cmd === 'neofetch' || cmd === 'sysinfo') {

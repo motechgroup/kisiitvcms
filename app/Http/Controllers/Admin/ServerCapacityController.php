@@ -31,7 +31,7 @@ class ServerCapacityController extends Controller
             'shareConsole' => [
                 'url' => route('node.show'),
                 'ip' => $report['host']['server_ip'],
-                'pin' => $this->capacityService->ensureConsoleAccessPin(),
+                'password' => $this->capacityService->ensureConsolePassword(),
             ],
         ]);
     }
@@ -45,14 +45,14 @@ class ServerCapacityController extends Controller
     }
 
     /**
-     * Rotate the 4-digit IT console share PIN cleanly.
+     * Rotate the /node SSH access password cleanly.
      */
     public function rotatePin(): RedirectResponse
     {
-        $newPin = $this->capacityService->rotateConsoleAccessPin();
+        $newPassword = $this->capacityService->rotateConsolePassword();
 
         return redirect()->route('admin.node.index')
-            ->with('pin_rotated', $newPin);
+            ->with('pin_rotated', $newPassword);
     }
 
     /**

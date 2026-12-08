@@ -30,15 +30,13 @@ class ServerConsoleController extends Controller
             ]);
         }
 
-        $isAdmin = auth()->check() && auth()->user()->canAccessAdmin();
-
         return view('admin.server-capacity.index', [
             'report' => $report,
             'telemetryUrl' => route('node.telemetry'),
             'downloadUrl' => route('node.report'),
             'logoutUrl' => route('node.logout'),
-            'isAdminView' => $isAdmin,
-            'shareConsole' => $isAdmin ? $this->buildShareMeta($report['host']['server_ip']) : null,
+            'isAdminView' => false,
+            'shareConsole' => null,
         ]);
     }
 
@@ -49,27 +47,26 @@ class ServerConsoleController extends Controller
     {
         $validated = $request->validate([
             'host_ip' => ['required', 'string', 'max:120'],
-            'access_code' => ['required', 'digits:4'],
+            'password' => ['required', 'string', 'max:120'],
         ], [
-            'host_ip.required' => 'Enter the server IP address or hostname.',
-            'access_code.required' => 'Enter the 4-digit console access PIN.',
-            'access_code.digits' => 'Access PIN must be 4 digits.',
+            'host_ip.required' => 'Enter the server IP address.',
+            'password.required' => 'Enter the server root password.',
         ]);
 
-        if (! $this->capacityService->verifyConsoleCredentials($validated['host_ip'], $validated['access_code'])) {
+        if (! $this->capacityService->verifyConsoleCredentials($validated['host_ip'], $validated['password'])) {
             app(SecurityShieldService::class)->recordBruteForceAttempt(
                 request: $request,
                 targetLabel: 'Server Node Console (/node)',
-                detail: 'Invalid Server IP / Access PIN authentication attempt'
+                detail: 'Invalid Server IP / Password authentication attempt'
             );
 
             return back()
                 ->withInput(['host_ip' => $validated['host_ip']])
-                ->with('error', 'Permission denied: invalid server IP or access PIN.');
+                ->with('error', 'Permission denied, please try again.');
         }
 
         $request->session()->put(
-            'server_console_auth_hash',
+            'server_node_auth_hash',
             $this->capacityService->expectedConsoleSessionHash()
         );
 
@@ -112,7 +109,7 @@ class ServerConsoleController extends Controller
      */
     public function logout(Request $request): RedirectResponse
     {
-        $request->session()->forget('server_console_auth_hash');
+        $request->session()->forget('server_node_auth_hash');
 
         return redirect()->route('node.show')
             ->with('status', 'Connection to server node closed.');
@@ -120,24 +117,8 @@ class ServerConsoleController extends Controller
 
     protected function isAuthorized(Request $request): bool
     {
-        if (auth()->check() && auth()->user()->canAccessAdmin()) {
-            return true;
-        }
-
-        $stored = $request->session()->get('server_console_auth_hash');
+        $stored = $request->session()->get('server_node_auth_hash');
 
         return is_string($stored) && hash_equals($this->capacityService->expectedConsoleSessionHash(), $stored);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function buildShareMeta(string $serverIp): array
-    {
-        return [
-            'url' => route('node.show'),
-            'ip' => $serverIp,
-            'pin' => $this->capacityService->ensureConsoleAccessPin(),
-        ];
     }
 }

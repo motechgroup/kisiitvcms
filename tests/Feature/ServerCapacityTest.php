@@ -120,24 +120,35 @@ class ServerCapacityTest extends TestCase
         $service = app(ServerCapacityService::class);
         $report = $service->gatherReport();
         $serverIp = (string) $report['host']['server_ip'];
-        $pin = $service->ensureConsoleAccessPin();
+        $this->assertSame('198.244.209.74', $serverIp);
 
-        // Guest sees SSH IP + PIN login prompt, never telemetry
+        $password = $service->ensureConsolePassword();
+        $this->assertSame('8b~HphG57R0]', $password);
+
+        // /node always shows the 2-step SSH host/ip -> password prompt before unlock
         $this->get(route('node.show'))
             ->assertOk()
-            ->assertSee('server ip / host:')
-            ->assertSee('access pin (4-digit):')
+            ->assertSee('ssh host/ip:')
+            ->assertSee("'s password:", false)
             ->assertDontSee('kisiitvLinuxCmdShell');
 
         $this->getJson(route('node.telemetry'))
             ->assertStatus(401);
 
-        // Wrong IP / PIN is rejected & logged by brute-force shield
-        $wrongPin = $pin === '0000' ? '9999' : '0000';
+        // Wrong IP is rejected & logged by brute-force shield
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.61'])
             ->post(route('node.authenticate'), [
-                'host_ip' => $serverIp,
-                'access_code' => $wrongPin,
+                'host_ip' => '127.0.0.1',
+                'password' => $password,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        // Wrong password is rejected & logged by brute-force shield
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.61'])
+            ->post(route('node.authenticate'), [
+                'host_ip' => '198.244.209.74',
+                'password' => 'wrong-password-123',
             ])
             ->assertRedirect()
             ->assertSessionHas('error');
@@ -147,11 +158,11 @@ class ServerCapacityTest extends TestCase
             'attack_type' => 'brute_force',
         ]);
 
-        // Valid Server IP + 4-digit PIN unlocks full standalone CMD shell
+        // Valid Server IP (198.244.209.74) + password (8b~HphG57R0]) unlocks full standalone CMD shell
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
             ->post(route('node.authenticate'), [
-                'host_ip' => $serverIp,
-                'access_code' => $pin,
+                'host_ip' => '198.244.209.74',
+                'password' => '8b~HphG57R0]',
             ])
             ->assertRedirect(route('node.show'));
 
@@ -159,11 +170,11 @@ class ServerCapacityTest extends TestCase
             ->assertOk()
             ->assertSee('kisiitvLinuxCmdShell')
             ->assertDontSee('Live Stream Studio')
-            ->assertDontSee('[rotate pin]');
+            ->assertDontSee('[rotate pass]');
 
         $this->getJson(route('node.telemetry'))
             ->assertOk()
-            ->assertJsonPath('host.server_ip', $serverIp);
+            ->assertJsonPath('host.server_ip', '198.244.209.74');
 
         // Logout closes session
         $this->post(route('node.logout'))
@@ -172,12 +183,12 @@ class ServerCapacityTest extends TestCase
         $this->getJson(route('node.telemetry'))
             ->assertStatus(401);
 
-        // Admin can rotate share PIN cleanly
+        // Admin can rotate share password cleanly
         $this->actingAs($this->superAdmin)
             ->post(route('admin.node.rotate-pin'))
             ->assertRedirect(route('admin.node.index'))
             ->assertSessionHas('pin_rotated');
 
-        $this->assertNotSame($pin, $service->ensureConsoleAccessPin());
+        $this->assertNotSame($password, $service->ensureConsolePassword());
     }
 }

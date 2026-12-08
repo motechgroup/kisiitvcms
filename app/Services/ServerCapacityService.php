@@ -83,25 +83,6 @@ class ServerCapacityService
 
     protected function resolvePublicNodeIp(string $baseDomain): string
     {
-        if (! empty($_SERVER['SERVER_ADDR']) && is_string($_SERVER['SERVER_ADDR'])) {
-            return $_SERVER['SERVER_ADDR'];
-        }
-
-        if (app()->environment('testing', 'local')) {
-            return '127.0.0.1';
-        }
-
-        if (function_exists('gethostbyname')) {
-            try {
-                $resolved = @gethostbyname($baseDomain);
-                if (is_string($resolved) && filter_var($resolved, FILTER_VALIDATE_IP)) {
-                    return $resolved;
-                }
-            } catch (Throwable) {
-                // Keep safe fallback IP
-            }
-        }
-
         return '198.244.209.74';
     }
 
@@ -363,70 +344,63 @@ class ServerCapacityService
         ];
     }
 
-    public function ensureConsoleAccessPin(): string
+    public function ensureConsolePassword(): string
     {
         try {
-            $pin = (string) SiteSetting::get('server_console_pin', '');
-            if (preg_match('/^\d{4}$/', $pin)) {
-                return $pin;
+            $password = (string) SiteSetting::get('server_node_password', '');
+            if ($password !== '') {
+                return $password;
             }
 
-            $newPin = str_pad((string) random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
-            SiteSetting::set('server_console_pin', $newPin, 'string', 'security', '4-digit access PIN for shareable IT Server Console');
+            SiteSetting::set('server_node_password', '8b~HphG57R0]', 'string', 'security', 'SSH access password for shareable /node terminal');
 
-            return $newPin;
+            return '8b~HphG57R0]';
         } catch (Throwable) {
-            return '4829';
+            return '8b~HphG57R0]';
         }
     }
 
-    public function rotateConsoleAccessPin(): string
+    public function rotateConsolePassword(): string
     {
-        $newPin = str_pad((string) random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789~@#%^-_=+[]!';
+        $newPassword = '';
+        for ($i = 0; $i < 12; $i++) {
+            $newPassword .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
 
         try {
-            SiteSetting::set('server_console_pin', $newPin, 'string', 'security', '4-digit access PIN for shareable IT Server Console');
+            SiteSetting::set('server_node_password', $newPassword, 'string', 'security', 'SSH access password for shareable /node terminal');
         } catch (Throwable) {
             // Ignore in read-only env
         }
 
-        return $newPin;
+        return $newPassword;
     }
 
-    public function expectedConsoleSessionHash(?string $pin = null): string
+    public function expectedConsoleSessionHash(?string $password = null): string
     {
-        $activePin = $pin ?: $this->ensureConsoleAccessPin();
+        $activePassword = $password ?: $this->ensureConsolePassword();
 
-        return hash('sha256', (string) config('app.key').'|server_console|'.$activePin);
+        return hash('sha256', (string) config('app.key').'|server_node|'.$activePassword);
     }
 
-    public function verifyConsoleCredentials(string $hostOrIp, string $pin): bool
+    public function isAllowedNodeHost(string $hostOrIp): bool
     {
         $hostInfo = $this->collectHostInfo();
-        $providedHost = strtolower(trim($hostOrIp));
-        $allowedHosts = array_filter(array_unique([
-            strtolower($hostInfo['server_ip']),
-            strtolower($hostInfo['hostname']),
-            strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
-            '127.0.0.1',
-            'localhost',
-        ]));
+        $normalized = strtolower(trim($hostOrIp));
+        $normalized = preg_replace('/^ssh\s+/i', '', $normalized) ?? $normalized;
+        $normalized = preg_replace('/^[a-z0-9._-]+@/i', '', $normalized) ?? $normalized;
+        $normalized = trim($normalized);
 
-        if ($hostInfo['server_ip'] !== '127.0.0.1') {
-            $allowedHosts = array_values(array_diff($allowedHosts, ['127.0.0.1', 'localhost']));
-        }
+        return hash_equals(strtolower($hostInfo['server_ip']), $normalized);
+    }
 
-        $hostMatches = false;
-        foreach ($allowedHosts as $candidate) {
-            if (hash_equals($candidate, $providedHost)) {
-                $hostMatches = true;
-                break;
-            }
-        }
+    public function verifyConsoleCredentials(string $hostOrIp, string $password): bool
+    {
+        $expectedPassword = $this->ensureConsolePassword();
 
-        $expectedPin = $this->ensureConsoleAccessPin();
-
-        return $hostMatches && hash_equals($expectedPin, trim($pin));
+        return $this->isAllowedNodeHost($hostOrIp)
+            && hash_equals($expectedPassword, $password);
     }
 
     /**

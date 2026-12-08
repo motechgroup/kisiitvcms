@@ -4,89 +4,99 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>SSH Console Login — {{ $hostname }}</title>
+    <title>ssh — {{ $hostname }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <style>[x-cloak] { display: none !important; }</style>
 </head>
 <body class="h-full bg-[#020617] text-emerald-300 font-mono antialiased flex flex-col">
     <!-- Minimal Terminal Titlebar -->
-    <div class="px-4 py-2.5 bg-[#0b1120] border-b border-slate-800 flex items-center justify-between text-xs">
-        <div class="flex items-center gap-2.5">
+    <header class="px-4 py-2 bg-[#0b1120] border-b border-slate-800 flex items-center justify-between text-[11px] shrink-0">
+        <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
             <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
-            <span class="text-slate-300 font-bold ml-1">ssh — {{ $hostname }} (Authorized IT Access Only)</span>
+            <span class="text-slate-300 font-bold ml-1">ssh — node</span>
         </div>
-        <span class="text-slate-500 text-[11px]">{{ $os }}</span>
-    </div>
+        <span class="text-slate-500">OpenSSH_9.6p1</span>
+    </header>
 
-    <!-- Fullscreen CMD SSH Login Viewport -->
-    <main class="flex-1 p-5 sm:p-10 flex items-start justify-start overflow-y-auto">
-        <div class="w-full max-w-2xl space-y-4 text-xs sm:text-[13px] leading-relaxed">
-            <div class="space-y-1 text-slate-300">
-                <div class="text-sky-400 font-bold">OpenSSH_9.6p1 Cloud Gateway — {{ $hostname }}</div>
-                <div>Authorized system inspection shell. Authenticate using the assigned <span class="text-emerald-300">Server IP Address</span> and <span class="text-emerald-300">4-Digit Access PIN</span>.</div>
-                <div class="text-slate-500">All authentication attempts are monitored and auto-protected by Security Shield WAF.</div>
-            </div>
+    <!-- Fullscreen 2-Step SSH CMD Login Terminal -->
+    <main class="flex-1 p-5 sm:p-8 overflow-y-auto text-xs sm:text-[13px] leading-relaxed cursor-text"
+        x-data="{
+            step: 1,
+            hostIp: @js((string) old('host_ip', '')),
+            proceedToPassword() {
+                var val = this.hostIp.trim().replace(/^ssh\s+/i, '').replace(/^[a-z0-9._-]+@/i, '');
+                if (!val) {
+                    return;
+                }
+                this.hostIp = val;
+                this.step = 2;
+                this.$nextTick(() => this.$refs.pwInput && this.$refs.pwInput.focus());
+            },
+            resetIp() {
+                this.step = 1;
+                this.hostIp = '';
+                this.$nextTick(() => this.$refs.ipInput && this.$refs.ipInput.focus());
+            }
+        }"
+        @click="step === 1 ? ($refs.ipInput && $refs.ipInput.focus()) : ($refs.pwInput && $refs.pwInput.focus())">
 
+        <div class="w-full max-w-2xl space-y-2">
             @if(session('status'))
-                <div class="text-amber-300 border-l-2 border-amber-400 pl-3 py-1">
-                    {{ session('status') }}
-                </div>
+                <div class="text-amber-300">{{ session('status') }}</div>
             @endif
 
             @if(session('error'))
-                <div class="text-red-400 border-l-2 border-red-500 pl-3 py-1 font-bold">
-                    {{ session('error') }}
-                </div>
+                <div class="text-red-400">{{ session('error') }}</div>
             @endif
 
             @if($errors->any())
-                <div class="text-red-400 border-l-2 border-red-500 pl-3 py-1 font-bold">
-                    {{ $errors->first() }}
-                </div>
+                <div class="text-red-400">{{ $errors->first() }}</div>
             @endif
 
-            <form method="POST" action="{{ route('node.authenticate') }}" class="space-y-3 pt-2">
-                @csrf
-
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <label for="host_ip" class="text-slate-200 shrink-0 w-44">server ip / host:</label>
-                    <input id="host_ip"
-                        type="text"
-                        name="host_ip"
-                        value="{{ old('host_ip') }}"
-                        required
-                        autofocus
-                        autocomplete="off"
-                        autocorrect="off"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        placeholder="e.g. 198.244.209.74"
-                        class="flex-1 bg-[#0a0f1c] border border-slate-700 focus:border-emerald-400 px-3 py-2 text-emerald-300 placeholder-slate-600 focus:outline-none">
-                </div>
-
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-                    <label for="access_code" class="text-slate-200 shrink-0 w-44">access pin (4-digit):</label>
-                    <input id="access_code"
-                        type="password"
-                        name="access_code"
-                        inputmode="numeric"
-                        maxlength="4"
-                        pattern="[0-9]{4}"
-                        required
-                        autocomplete="off"
-                        placeholder="••••"
-                        class="w-40 bg-[#0a0f1c] border border-slate-700 focus:border-emerald-400 px-3 py-2 text-emerald-300 tracking-[0.4em] placeholder-slate-600 focus:outline-none">
-                </div>
-
-                <div class="pt-2 flex flex-wrap items-center gap-3">
-                    <button type="submit"
-                        class="px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black uppercase tracking-wider text-xs transition cursor-pointer">
-                        [ Connect &rarr; ]
-                    </button>
-                    <span class="text-slate-500 text-[11px]">Press Enter to authenticate</span>
-                </div>
+            <!-- Step 1: Enter Server IP (198.244.209.74) -->
+            <form x-show="step === 1" @submit.prevent="proceedToPassword()" class="flex items-center gap-2 pt-1">
+                <span class="text-slate-300 shrink-0">ssh host/ip:</span>
+                <input x-ref="ipInput"
+                    type="text"
+                    x-model="hostIp"
+                    required
+                    autofocus
+                    autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    aria-label="Server IP address"
+                    class="flex-1 min-w-0 bg-transparent border-0 text-white caret-emerald-400 font-mono text-xs sm:text-[13px] focus:outline-none focus:ring-0 p-0">
             </form>
+
+            <!-- Step 2: After IP entered, prompt for root password -->
+            <div x-show="step === 2" x-cloak class="space-y-1.5 pt-1">
+                <div class="text-slate-400 flex items-center gap-3">
+                    <span>ssh root@<span class="text-emerald-300" x-text="hostIp"></span></span>
+                    <button type="button" @click.stop="resetIp()"
+                        class="text-[10px] text-slate-500 hover:text-amber-300 underline cursor-pointer">
+                        [change ip]
+                    </button>
+                </div>
+
+                <form method="POST" action="{{ route('node.authenticate') }}" class="flex items-center gap-2">
+                    @csrf
+                    <input type="hidden" name="host_ip" :value="hostIp">
+                    <label for="node_password" class="text-slate-200 shrink-0">
+                        root@<span x-text="hostIp"></span>'s password:
+                    </label>
+                    <input id="node_password"
+                        x-ref="pwInput"
+                        type="password"
+                        name="password"
+                        required
+                        autocomplete="off"
+                        aria-label="Server root password"
+                        class="flex-1 min-w-0 bg-transparent border-0 text-white caret-emerald-400 font-mono text-xs sm:text-[13px] focus:outline-none focus:ring-0 p-0">
+                </form>
+            </div>
         </div>
     </main>
 </body>
