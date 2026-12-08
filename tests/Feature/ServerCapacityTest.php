@@ -73,10 +73,10 @@ class ServerCapacityTest extends TestCase
 
         $telemetry->assertOk()
             ->assertJsonPath('capacity_model.target_concurrent_load', 10000)
-            ->assertJsonPath('compute.cpu_cores', 16)
-            ->assertJsonPath('compute.cpu_model', 'AMD EPYC 9354P 16-Core Cloud Processor')
-            ->assertJsonPath('memory.total_gb', 64)
-            ->assertJsonPath('storage.total_gb', 1000)
+            ->assertJsonPath('compute.cpu_cores', 32)
+            ->assertJsonPath('compute.cpu_model', 'AMD EPYC 9355P (AMD Turin 32 Cores · 3.55 GHz / 4.20 GHz Boost)')
+            ->assertJsonPath('memory.total_gb', 128)
+            ->assertJsonPath('storage.total_gb', 2000)
             ->assertJsonPath('runtime.web_engine', 'Nginx')
             ->assertJsonStructure([
                 'generated_at_eat',

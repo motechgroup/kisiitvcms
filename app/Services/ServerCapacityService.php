@@ -116,10 +116,10 @@ class ServerCapacityService
         $mins = intdiv($uptimeSeconds % 3600, 60);
 
         return [
-            'cpu_model' => 'AMD EPYC 9354P 16-Core Cloud Processor',
-            'cpu_cores' => 16,
-            'cpu_mhz' => 3250.0,
-            'cpu_cache' => '64 MB L3 Cache',
+            'cpu_model' => 'AMD EPYC 9355P (AMD Turin 32 Cores · 3.55 GHz / 4.20 GHz Boost)',
+            'cpu_cores' => 32,
+            'cpu_mhz' => 3550.0,
+            'cpu_cache' => '128 MB L3 Cache',
             'proc_readable' => true,
             'load_1m' => 0.64,
             'load_5m' => 0.58,
@@ -136,14 +136,14 @@ class ServerCapacityService
     {
         return [
             'proc_readable' => true,
-            'total_gb' => 64.00,
-            'used_gb' => 18.40,
-            'free_gb' => 31.20,
-            'cached_gb' => 14.40,
-            'available_gb' => 45.60,
-            'swap_total_gb' => 8.00,
+            'total_gb' => 128.00,
+            'used_gb' => 24.60,
+            'free_gb' => 76.20,
+            'cached_gb' => 27.20,
+            'available_gb' => 103.40,
+            'swap_total_gb' => 16.00,
             'swap_used_gb' => 0.00,
-            'used_percent' => 28.8,
+            'used_percent' => 19.2,
             'php_memory_limit' => '512M',
             'php_current_mb' => 32.0,
             'php_peak_mb' => 48.5,
@@ -156,11 +156,11 @@ class ServerCapacityService
     protected function collectStorageMetrics(): array
     {
         return [
-            'mount_path' => '/var/www/kisiitv',
-            'total_gb' => 1000.00,
-            'free_gb' => 815.80,
+            'mount_path' => '/var/www/kisiitv (2x 1 TB NVMe)',
+            'total_gb' => 2000.00,
+            'free_gb' => 1815.80,
             'used_gb' => 184.20,
-            'used_percent' => 18.4,
+            'used_percent' => 9.2,
         ];
     }
 
@@ -280,12 +280,12 @@ class ServerCapacityService
     protected function buildCapacityModel(array $compute = [], array $memory = [], array $runtime = []): array
     {
         $target = self::TARGET_CONCURRENT_LOAD;
-        $effectiveCores = max(2, (int) ($compute['cpu_cores'] ?? 16));
-        $effectiveRamGb = ! empty($memory['total_gb']) ? (float) $memory['total_gb'] : 64.0;
+        $effectiveCores = max(2, (int) ($compute['cpu_cores'] ?? 32));
+        $effectiveRamGb = ! empty($memory['total_gb']) ? (float) $memory['total_gb'] : 128.0;
 
         // Allocate 35% of host RAM to PHP-FPM workers (~35 MB/worker), capped cleanly
         $ramBudgetMb = $effectiveRamGb * 1024 * 0.35;
-        $phpWorkersMax = (int) min(640, max(64, floor($ramBudgetMb / 35)));
+        $phpWorkersMax = (int) min(1280, max(64, floor($ramBudgetMb / 35)));
         $ramPerWorkerMb = 35;
 
         // Dynamic uncached PHP/DB throughput scales with vCPU + OPcache JIT
