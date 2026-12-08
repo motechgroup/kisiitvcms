@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\NodeAllowedIp;
 use App\Services\ServerCapacityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
 
@@ -16,9 +18,9 @@ class ServerCapacityController extends Controller
     ) {}
 
     /**
-     * Display full-screen CMD Linux Cloud Terminal & dynamic 10K Capacity Console.
+     * Display full-screen CMD Linux Cloud Terminal & backend IP whitelist controls.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
         $report = $this->capacityService->gatherReport();
 
@@ -31,8 +33,11 @@ class ServerCapacityController extends Controller
             'shareConsole' => [
                 'url' => route('node.show'),
                 'ip' => $report['host']['server_ip'],
+                'username' => $this->capacityService->ensureConsoleUsername(),
                 'password' => $this->capacityService->ensureConsolePassword(),
             ],
+            'allowedIps' => NodeAllowedIp::latest('id')->get(),
+            'currentClientIp' => (string) ($request->ip() ?: '127.0.0.1'),
         ]);
     }
 
@@ -42,6 +47,59 @@ class ServerCapacityController extends Controller
     public function telemetry(): JsonResponse
     {
         return response()->json($this->capacityService->gatherReport());
+    }
+
+    /**
+     * Whitelist a client IP address so that device can access /node.
+     */
+    public function storeAllowedIp(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ip_address' => ['required', 'ip'],
+            'label' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $ip = trim($validated['ip_address']);
+        $label = trim((string) ($validated['label'] ?? ''));
+
+        NodeAllowedIp::updateOrCreate(
+            ['ip_address' => $ip],
+            [
+                'label' => $label !== '' ? $label : null,
+                'is_active' => true,
+                'added_by' => auth()->id(),
+            ]
+        );
+
+        return redirect()->route('admin.node.index')
+            ->with('node_notice', "Whitelisted client IP {$ip} for /node access.");
+    }
+
+    /**
+     * Enable or disable a whitelisted client IP address.
+     */
+    public function toggleAllowedIp(NodeAllowedIp $allowedIp): RedirectResponse
+    {
+        $allowedIp->update([
+            'is_active' => ! $allowedIp->is_active,
+        ]);
+
+        $state = $allowedIp->is_active ? 'enabled' : 'disabled';
+
+        return redirect()->route('admin.node.index')
+            ->with('node_notice', "IP {$allowedIp->ip_address} {$state}.");
+    }
+
+    /**
+     * Remove a client IP address from the /node whitelist.
+     */
+    public function destroyAllowedIp(NodeAllowedIp $allowedIp): RedirectResponse
+    {
+        $ip = $allowedIp->ip_address;
+        $allowedIp->delete();
+
+        return redirect()->route('admin.node.index')
+            ->with('node_notice', "Removed {$ip} from /node whitelist.");
     }
 
     /**

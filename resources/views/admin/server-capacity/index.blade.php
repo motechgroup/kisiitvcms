@@ -36,11 +36,16 @@
             <span x-show="loading" x-cloak class="text-amber-300 animate-pulse mr-1">[polling...]</span>
 
             @if($isAdminView && $shareConsole)
+                <button type="button" @click="showAllowlist = !showAllowlist"
+                    :class="showAllowlist ? 'bg-emerald-500 text-slate-950 font-black border-emerald-400' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-emerald-300'"
+                    class="px-2 py-0.5 border transition cursor-pointer">
+                    [allowlist ({{ $allowedIps->where('is_active', true)->count() }})]
+                </button>
                 <button type="button" @click="copyShareCredentials()"
                     class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition cursor-pointer"
-                    title="Copy shareable /node login IP & password">
-                    <span x-text="copiedShare ? '[copied node login!]' : '[share: ip=' + shareInfo.ip + ' pass=' + shareInfo.password + ']'">
-                        [share: ip={{ $shareConsole['ip'] }} pass={{ $shareConsole['password'] }}]
+                    title="Copy shareable /node login URL, username & password">
+                    <span x-text="copiedShare ? '[copied node login!]' : '[share: user=' + shareInfo.username + ' pass=' + shareInfo.password + ']'">
+                        [share: user={{ $shareConsole['username'] }} pass={{ $shareConsole['password'] }}]
                     </span>
                 </button>
                 <form method="POST" action="{{ route('admin.node.rotate-pin') }}" class="inline">
@@ -82,6 +87,77 @@
         </div>
     </header>
 
+    @if($isAdminView)
+        <!-- Backend Client IP Allowlist Panel (Toggled via [allowlist]) -->
+        <section x-show="showAllowlist" x-cloak
+            class="px-4 py-3 bg-[#070d1d] border-b border-slate-800 text-xs space-y-3 shrink-0">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                    <span class="text-emerald-400 font-bold uppercase tracking-wider">[backend ip whitelist for /node]</span>
+                    <span class="text-slate-400 ml-2">Only whitelisted client IPs can open <code class="text-sky-300">{{ route('node.show') }}</code> and authenticate.</span>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <form method="POST" action="{{ route('admin.node.ips.store') }}" class="flex flex-wrap items-center gap-1.5">
+                        @csrf
+                        <input type="text" name="ip_address" required placeholder="Client IP (e.g. 41.139.181.57)"
+                            class="w-48 bg-[#020617] border border-slate-700 focus:border-emerald-400 px-2.5 py-1 text-emerald-300 placeholder-slate-600 focus:outline-none">
+                        <input type="text" name="label" maxlength="100" placeholder="Label (optional)"
+                            class="w-36 bg-[#020617] border border-slate-700 focus:border-emerald-400 px-2.5 py-1 text-slate-200 placeholder-slate-600 focus:outline-none">
+                        <button type="submit"
+                            class="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black uppercase cursor-pointer">
+                            + Allow IP
+                        </button>
+                    </form>
+
+                    <form method="POST" action="{{ route('admin.node.ips.store') }}">
+                        @csrf
+                        <input type="hidden" name="ip_address" value="{{ $currentClientIp }}">
+                        <input type="hidden" name="label" value="Admin Current Device">
+                        <button type="submit"
+                            class="px-2.5 py-1 bg-sky-500/20 hover:bg-sky-500 hover:text-slate-950 border border-sky-500/40 text-sky-300 font-bold cursor-pointer">
+                            + Allow My IP ({{ $currentClientIp }})
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            @if($errors->any())
+                <div class="text-red-400">{{ $errors->first() }}</div>
+            @endif
+
+            <div class="flex flex-wrap gap-2">
+                @forelse($allowedIps as $allowedIp)
+                    <div class="inline-flex items-center gap-2 px-2.5 py-1 bg-[#020617] border {{ $allowedIp->is_active ? 'border-emerald-500/40' : 'border-slate-700 opacity-60' }}">
+                        <span class="font-bold {{ $allowedIp->is_active ? 'text-emerald-300' : 'text-slate-400 line-through' }}">{{ $allowedIp->ip_address }}</span>
+                        @if($allowedIp->label)
+                            <span class="text-slate-400">({{ $allowedIp->label }})</span>
+                        @endif
+                        @if($allowedIp->last_seen_at)
+                            <span class="text-[10px] text-slate-500">seen {{ $allowedIp->last_seen_at->diffForHumans() }}</span>
+                        @endif
+                        <form method="POST" action="{{ route('admin.node.ips.toggle', $allowedIp) }}" class="inline">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="text-[10px] text-amber-300 hover:underline cursor-pointer">
+                                {{ $allowedIp->is_active ? '[disable]' : '[enable]' }}
+                            </button>
+                        </form>
+                        <form method="POST" action="{{ route('admin.node.ips.destroy', $allowedIp) }}" class="inline">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="text-[10px] text-red-400 hover:underline cursor-pointer">
+                                [rm]
+                            </button>
+                        </form>
+                    </div>
+                @empty
+                    <span class="text-slate-500">No client IPs whitelisted yet. Add the visitor's IP above before sharing {{ route('node.show') }}.</span>
+                @endforelse
+            </div>
+        </section>
+    @endif
+
     <!-- Fullscreen Interactive CMD Terminal Body -->
     <main x-ref="viewport"
         @click="$refs.cmdInput && $refs.cmdInput.focus()"
@@ -91,7 +167,10 @@
         <div class="text-slate-400 space-y-0.5 pb-2">
             <div class="text-sky-400">Last login: {{ $report['generated_at_eat'] }} from {{ request()->ip() }}</div>
             @if(session('pin_rotated'))
-                <div class="text-amber-300 font-bold">[notice] Share console access PIN rotated to: {{ session('pin_rotated') }}</div>
+                <div class="text-amber-300 font-bold">[notice] /node root password rotated to: {{ session('pin_rotated') }}</div>
+            @endif
+            @if(session('node_notice'))
+                <div class="text-emerald-400 font-bold">[allowlist] {{ session('node_notice') }}</div>
             @endif
         </div>
 
@@ -180,6 +259,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         loading: false,
         copied: false,
         copiedShare: false,
+        showAllowlist: @json(session()->has('node_notice') || $errors->any()),
         autoWatch: false,
         watchTimer: null,
 
@@ -292,7 +372,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (!this.shareInfo) {
                 return;
             }
-            var text = 'Node URL: ' + this.shareInfo.url + '\nServer IP: ' + this.shareInfo.ip + '\nPassword: ' + this.shareInfo.password;
+            var text = 'Node URL: ' + this.shareInfo.url + '\nUsername: ' + this.shareInfo.username + '\nPassword: ' + this.shareInfo.password + '\n(Note: Visitor IP must be added in [allowlist] first)';
             navigator.clipboard.writeText(text);
             this.copiedShare = true;
             setTimeout(() => this.copiedShare = false, 2000);
@@ -415,13 +495,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd === 'share' || cmd === 'console-pin') {
                 if (this.shareInfo) {
                     return [
-                        'Shareable Server Node Login Details:',
+                        'Shareable Server Node Login Details (Requires Backend IP Whitelist):',
                         '  Node URL  : ' + this.shareInfo.url,
-                        '  Server IP : ' + this.shareInfo.ip,
+                        '  Username  : ' + this.shareInfo.username,
                         '  Password  : ' + this.shareInfo.password
                     ].join('\n');
                 }
-                return 'Authenticated via Server Node IP + Password session on ' + h.server_ip + '.';
+                return 'Authenticated as root on ' + h.hostname + ' (' + h.server_ip + ').';
             }
 
             if (cmd === 'neofetch' || cmd === 'sysinfo') {

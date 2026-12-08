@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\NodeAllowedIp;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ServerCapacityService;
@@ -115,75 +116,129 @@ class ServerCapacityTest extends TestCase
         $this->assertStringNotContainsString('SOD heartbeat', $content);
     }
 
-    public function test_shareable_server_console_authenticates_with_server_ip_and_pin_and_blocks_bad_attempts(): void
+    public function test_node_enforces_backend_ip_whitelist_then_root_username_and_password(): void
     {
         $service = app(ServerCapacityService::class);
         $report = $service->gatherReport();
-        $serverIp = (string) $report['host']['server_ip'];
-        $this->assertSame('198.244.209.74', $serverIp);
+        $this->assertSame('198.244.209.74', (string) $report['host']['server_ip']);
 
         $password = $service->ensureConsolePassword();
         $this->assertSame('8b~HphG57R0]', $password);
 
-        // /node always shows the 2-step SSH host/ip -> password prompt before unlock
-        $this->get(route('node.show'))
+        $visitorIp = '198.51.100.77';
+
+        // 1. Unwhitelisted IP is blocked at /node before login prompt even opens
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.show'))
+            ->assertStatus(403)
+            ->assertSee('Client IP verification failed')
+            ->assertSee($visitorIp)
+            ->assertDontSee('login as:');
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->getJson(route('node.telemetry'))
+            ->assertStatus(403);
+
+        // 2. Admin whitelists visitor IP in backend /admin/node allowlist
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->actingAs($this->superAdmin)
+            ->post(route('admin.node.ips.store'), [
+                'ip_address' => $visitorIp,
+                'label' => 'IT Engineer Laptop',
+            ])
+            ->assertRedirect(route('admin.node.index'))
+            ->assertSessionHas('node_notice');
+
+        $allowedIp = NodeAllowedIp::where('ip_address', $visitorIp)->firstOrFail();
+        $this->assertTrue($allowedIp->is_active);
+
+        // 3. Now backend confirms visitor IP and opens the 2-step root + password SSH screen
+        auth()->logout();
+        $this->flushSession();
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.show'))
             ->assertOk()
-            ->assertSee('ssh host/ip:')
-            ->assertSee("'s password:", false)
+            ->assertSee('login as:')
+            ->assertSee("@198.244.209.74's password:", false)
             ->assertDontSee('kisiitvLinuxCmdShell');
 
-        $this->getJson(route('node.telemetry'))
-            ->assertStatus(401);
-
-        // Wrong IP is rejected & logged by brute-force shield
-        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.61'])
+        // 4. Wrong username or wrong password is rejected & logged by brute-force shield
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->post(route('node.authenticate'), [
-                'host_ip' => '127.0.0.1',
+                'username' => 'admin',
                 'password' => $password,
             ])
             ->assertRedirect()
             ->assertSessionHas('error');
 
-        // Wrong password is rejected & logged by brute-force shield
-        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.61'])
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->post(route('node.authenticate'), [
-                'host_ip' => '198.244.209.74',
+                'username' => 'root',
                 'password' => 'wrong-password-123',
             ])
             ->assertRedirect()
             ->assertSessionHas('error');
 
         $this->assertDatabaseHas('security_events', [
-            'ip_address' => '198.51.100.61',
+            'ip_address' => $visitorIp,
             'attack_type' => 'brute_force',
         ]);
 
-        // Valid Server IP (198.244.209.74) + password (8b~HphG57R0]) unlocks full standalone CMD shell
-        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+        // 5. Valid username (root) + password (8b~HphG57R0]) unlocks full standalone CMD shell
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->post(route('node.authenticate'), [
-                'host_ip' => '198.244.209.74',
+                'username' => 'root',
                 'password' => '8b~HphG57R0]',
             ])
             ->assertRedirect(route('node.show'));
 
-        $this->get(route('node.show'))
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.show'))
             ->assertOk()
             ->assertSee('kisiitvLinuxCmdShell')
             ->assertDontSee('Live Stream Studio')
             ->assertDontSee('[rotate pass]');
 
-        $this->getJson(route('node.telemetry'))
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->getJson(route('node.telemetry'))
             ->assertOk()
             ->assertJsonPath('host.server_ip', '198.244.209.74');
 
-        // Logout closes session
-        $this->post(route('node.logout'))
+        // 6. Disabling visitor IP in backend immediately terminates their /node access
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->actingAs($this->superAdmin)
+            ->patch(route('admin.node.ips.toggle', $allowedIp))
+            ->assertRedirect(route('admin.node.index'));
+
+        $this->assertFalse($allowedIp->fresh()->is_active);
+
+        auth()->logout();
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.show'))
+            ->assertStatus(403);
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->getJson(route('node.telemetry'))
+            ->assertStatus(403);
+
+        // Re-enable, test logout & admin delete/rotate password cleanly
+        $allowedIp->refresh()->update(['is_active' => true]);
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->post(route('node.logout'))
             ->assertRedirect(route('node.show'));
 
-        $this->getJson(route('node.telemetry'))
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->getJson(route('node.telemetry'))
             ->assertStatus(401);
 
-        // Admin can rotate share password cleanly
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->actingAs($this->superAdmin)
+            ->delete(route('admin.node.ips.destroy', $allowedIp))
+            ->assertRedirect(route('admin.node.index'));
+
+        $this->assertDatabaseMissing('node_allowed_ips', ['id' => $allowedIp->id]);
+
         $this->actingAs($this->superAdmin)
             ->post(route('admin.node.rotate-pin'))
             ->assertRedirect(route('admin.node.index'))

@@ -184,9 +184,12 @@ Route::middleware('auth')->group(function () {
             Route::delete('/security/ips/{blockedIp}', [SecurityController::class, 'destroyIp'])->name('security.ips.destroy');
             Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('security.clear-logs');
 
-            // Server Node Interactive SSH Console & Telemetry
+            // Server Node Interactive SSH Console & IP Whitelist
             Route::get('/node', [ServerCapacityController::class, 'index'])->name('node.index');
             Route::get('/node/telemetry', [ServerCapacityController::class, 'telemetry'])->name('node.telemetry');
+            Route::post('/node/ips', [ServerCapacityController::class, 'storeAllowedIp'])->name('node.ips.store');
+            Route::patch('/node/ips/{allowedIp}/toggle', [ServerCapacityController::class, 'toggleAllowedIp'])->name('node.ips.toggle');
+            Route::delete('/node/ips/{allowedIp}', [ServerCapacityController::class, 'destroyAllowedIp'])->name('node.ips.destroy');
             Route::post('/node/rotate-pin', [ServerCapacityController::class, 'rotatePin'])->name('node.rotate-pin');
             Route::get('/node/report', [ServerCapacityController::class, 'downloadReport'])->name('node.report');
         });

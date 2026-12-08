@@ -384,22 +384,17 @@ class ServerCapacityService
         return hash('sha256', (string) config('app.key').'|server_node|'.$activePassword);
     }
 
-    public function isAllowedNodeHost(string $hostOrIp): bool
+    public function ensureConsoleUsername(): string
     {
-        $hostInfo = $this->collectHostInfo();
-        $normalized = strtolower(trim($hostOrIp));
-        $normalized = preg_replace('/^ssh\s+/i', '', $normalized) ?? $normalized;
-        $normalized = preg_replace('/^[a-z0-9._-]+@/i', '', $normalized) ?? $normalized;
-        $normalized = trim($normalized);
-
-        return hash_equals(strtolower($hostInfo['server_ip']), $normalized);
+        return 'root';
     }
 
-    public function verifyConsoleCredentials(string $hostOrIp, string $password): bool
+    public function verifyConsoleCredentials(string $username, string $password): bool
     {
+        $expectedUser = $this->ensureConsoleUsername();
         $expectedPassword = $this->ensureConsolePassword();
 
-        return $this->isAllowedNodeHost($hostOrIp)
+        return hash_equals($expectedUser, strtolower(trim($username)))
             && hash_equals($expectedPassword, $password);
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\NodeAllowedIp;
 use App\Services\SecurityShieldService;
 use App\Services\ServerCapacityService;
 use Illuminate\Http\JsonResponse;
@@ -17,16 +18,32 @@ class ServerConsoleController extends Controller
     ) {}
 
     /**
-     * Show pure CMD SSH login prompt OR live Linux Cloud Terminal if authenticated.
+     * Confirm visitor IP is backend-whitelisted first, then show SSH login (root + password)
+     * or live Server Node CMD terminal once authenticated.
      */
-    public function show(Request $request): View
+    public function show(Request $request): View|Response
     {
         $report = $this->capacityService->gatherReport();
+        $clientIp = (string) ($request->ip() ?: '0.0.0.0');
+
+        if (! NodeAllowedIp::isIpAllowed($clientIp)) {
+            $request->session()->forget(['server_node_auth_hash', 'server_node_auth_ip']);
+
+            return response()->view('server-console.denied', [
+                'clientIp' => $clientIp,
+                'hostname' => $report['host']['hostname'],
+                'serverIp' => $report['host']['server_ip'],
+            ], 403);
+        }
+
+        NodeAllowedIp::touchSeen($clientIp);
 
         if (! $this->isAuthorized($request)) {
             return view('server-console.login', [
                 'hostname' => $report['host']['hostname'],
+                'serverIp' => $report['host']['server_ip'],
                 'os' => $report['host']['os'],
+                'clientIp' => $clientIp,
             ]);
         }
 
@@ -37,62 +54,86 @@ class ServerConsoleController extends Controller
             'logoutUrl' => route('node.logout'),
             'isAdminView' => false,
             'shareConsole' => null,
+            'allowedIps' => collect(),
+            'currentClientIp' => $clientIp,
         ]);
     }
 
     /**
-     * Authenticate external IT engineer using Server IP / Hostname + 4-digit Access PIN.
+     * Authenticate whitelisted client using username (root) + configured password.
      */
     public function authenticate(Request $request): RedirectResponse
     {
+        $clientIp = (string) ($request->ip() ?: '0.0.0.0');
+
+        if (! NodeAllowedIp::isIpAllowed($clientIp)) {
+            $request->session()->forget(['server_node_auth_hash', 'server_node_auth_ip']);
+
+            return redirect()->route('node.show');
+        }
+
         $validated = $request->validate([
-            'host_ip' => ['required', 'string', 'max:120'],
+            'username' => ['required', 'string', 'max:60'],
             'password' => ['required', 'string', 'max:120'],
         ], [
-            'host_ip.required' => 'Enter the server IP address.',
-            'password.required' => 'Enter the server root password.',
+            'username.required' => 'Enter SSH username.',
+            'password.required' => 'Enter SSH password.',
         ]);
 
-        if (! $this->capacityService->verifyConsoleCredentials($validated['host_ip'], $validated['password'])) {
+        if (! $this->capacityService->verifyConsoleCredentials($validated['username'], $validated['password'])) {
             app(SecurityShieldService::class)->recordBruteForceAttempt(
                 request: $request,
                 targetLabel: 'Server Node Console (/node)',
-                detail: 'Invalid Server IP / Password authentication attempt'
+                detail: 'Invalid SSH username or password attempt'
             );
 
             return back()
-                ->withInput(['host_ip' => $validated['host_ip']])
+                ->withInput(['username' => $validated['username']])
                 ->with('error', 'Permission denied, please try again.');
         }
 
-        $request->session()->put(
-            'server_node_auth_hash',
-            $this->capacityService->expectedConsoleSessionHash()
-        );
+        NodeAllowedIp::touchSeen($clientIp);
+
+        $request->session()->put([
+            'server_node_auth_hash' => $this->capacityService->expectedConsoleSessionHash(),
+            'server_node_auth_ip' => $clientIp,
+        ]);
 
         return redirect()->route('node.show');
     }
 
     /**
-     * Live JSON host telemetry for authenticated external IT shell sessions.
+     * Live JSON host telemetry for whitelisted & authenticated node sessions.
      */
     public function telemetry(Request $request): JsonResponse
     {
+        $clientIp = (string) ($request->ip() ?: '0.0.0.0');
+        if (! NodeAllowedIp::isIpAllowed($clientIp)) {
+            return response()->json(['error' => 'Source IP is not whitelisted.'], 403);
+        }
+
         if (! $this->isAuthorized($request)) {
             return response()->json(['error' => 'Unauthorized SSH console session.'], 401);
         }
+
+        NodeAllowedIp::touchSeen($clientIp);
 
         return response()->json($this->capacityService->gatherReport());
     }
 
     /**
-     * Download server telemetry report from authenticated SSH console session.
+     * Download server telemetry report from whitelisted & authenticated node session.
      */
     public function downloadReport(Request $request): Response|RedirectResponse
     {
+        $clientIp = (string) ($request->ip() ?: '0.0.0.0');
+        if (! NodeAllowedIp::isIpAllowed($clientIp)) {
+            abort(403, 'Source IP is not whitelisted.');
+        }
+
         if (! $this->isAuthorized($request)) {
             return redirect()->route('node.show')
-                ->with('error', 'Authenticate with Server IP & Access PIN first.');
+                ->with('error', 'Authenticate with username & password first.');
         }
 
         $report = $this->capacityService->gatherReport();
@@ -105,11 +146,11 @@ class ServerConsoleController extends Controller
     }
 
     /**
-     * Close SSH console session and return to IP login prompt.
+     * Close SSH console session cleanly.
      */
     public function logout(Request $request): RedirectResponse
     {
-        $request->session()->forget('server_node_auth_hash');
+        $request->session()->forget(['server_node_auth_hash', 'server_node_auth_ip']);
 
         return redirect()->route('node.show')
             ->with('status', 'Connection to server node closed.');
@@ -117,8 +158,17 @@ class ServerConsoleController extends Controller
 
     protected function isAuthorized(Request $request): bool
     {
-        $stored = $request->session()->get('server_node_auth_hash');
+        $clientIp = (string) ($request->ip() ?: '0.0.0.0');
+        if (! NodeAllowedIp::isIpAllowed($clientIp)) {
+            return false;
+        }
 
-        return is_string($stored) && hash_equals($this->capacityService->expectedConsoleSessionHash(), $stored);
+        $storedHash = $request->session()->get('server_node_auth_hash');
+        $storedIp = $request->session()->get('server_node_auth_ip');
+
+        return is_string($storedHash)
+            && is_string($storedIp)
+            && hash_equals($clientIp, $storedIp)
+            && hash_equals($this->capacityService->expectedConsoleSessionHash(), $storedHash);
     }
 }
