@@ -68,13 +68,13 @@ Route::post('/sod-report/{token}/sync-device', [SodReportShareController::class,
 Route::post('/sod-report/{token}/lock', [SodReportShareController::class, 'lock'])->middleware('throttle:api-polling')->name('sod-report.lock');
 Route::get('/sod-report/{token}/export', [SodReportShareController::class, 'export'])->middleware('throttle:checkout-submit')->name('sod-report.export');
 
-// Standalone Shareable IT Server Console (IP + PIN SSH Terminal Login)
-Route::get('/server-console', [ServerConsoleController::class, 'show'])->middleware('throttle:public-browse')->name('server-console.show');
-Route::redirect('/ssh', '/server-console', 302);
-Route::post('/server-console/authenticate', [ServerConsoleController::class, 'authenticate'])->middleware('throttle:auth-strict')->name('server-console.authenticate');
-Route::get('/server-console/telemetry', [ServerConsoleController::class, 'telemetry'])->middleware('throttle:api-polling')->name('server-console.telemetry');
-Route::get('/server-console/report', [ServerConsoleController::class, 'downloadReport'])->middleware('throttle:checkout-submit')->name('server-console.report');
-Route::post('/server-console/logout', [ServerConsoleController::class, 'logout'])->middleware('throttle:api-polling')->name('server-console.logout');
+// Standalone Shareable Server Node Console (IP + PIN SSH Terminal Login)
+Route::get('/node', [ServerConsoleController::class, 'show'])->middleware('throttle:public-browse')->name('node.show');
+Route::redirect('/ssh', '/node', 302);
+Route::post('/node/authenticate', [ServerConsoleController::class, 'authenticate'])->middleware('throttle:auth-strict')->name('node.authenticate');
+Route::get('/node/telemetry', [ServerConsoleController::class, 'telemetry'])->middleware('throttle:api-polling')->name('node.telemetry');
+Route::get('/node/report', [ServerConsoleController::class, 'downloadReport'])->middleware('throttle:checkout-submit')->name('node.report');
+Route::post('/node/logout', [ServerConsoleController::class, 'logout'])->middleware('throttle:api-polling')->name('node.logout');
 Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->middleware('throttle:webhook-ingest')->name('mpesa.checkout.callback');
 Route::get('/donate', [DonationController::class, 'index'])->middleware('throttle:public-browse')->name('donations.index');
 Route::get('/campaigns', [DonationCampaignController::class, 'index'])->middleware('throttle:public-browse')->name('campaigns.index');
@@ -184,11 +184,11 @@ Route::middleware('auth')->group(function () {
             Route::delete('/security/ips/{blockedIp}', [SecurityController::class, 'destroyIp'])->name('security.ips.destroy');
             Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('security.clear-logs');
 
-            // Server Cloud Specs, 10K Concurrent Load Capacity & Interactive Terminal
-            Route::get('/server-capacity', [ServerCapacityController::class, 'index'])->name('server-capacity.index');
-            Route::get('/server-capacity/telemetry', [ServerCapacityController::class, 'telemetry'])->name('server-capacity.telemetry');
-            Route::post('/server-capacity/rotate-pin', [ServerCapacityController::class, 'rotatePin'])->name('server-capacity.rotate-pin');
-            Route::get('/server-capacity/report', [ServerCapacityController::class, 'downloadReport'])->name('server-capacity.report');
+            // Server Node Interactive SSH Console & Telemetry
+            Route::get('/node', [ServerCapacityController::class, 'index'])->name('node.index');
+            Route::get('/node/telemetry', [ServerCapacityController::class, 'telemetry'])->name('node.telemetry');
+            Route::post('/node/rotate-pin', [ServerCapacityController::class, 'rotatePin'])->name('node.rotate-pin');
+            Route::get('/node/report', [ServerCapacityController::class, 'downloadReport'])->name('node.report');
         });
 
         // Live Streaming Studio Management (YouTube, Facebook, Twitch)

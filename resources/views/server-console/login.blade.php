@@ -46,7 +46,7 @@
                 </div>
             @endif
 
-            <form method="POST" action="{{ route('server-console.authenticate') }}" class="space-y-3 pt-2">
+            <form method="POST" action="{{ route('node.authenticate') }}" class="space-y-3 pt-2">
                 @csrf
 
                 <div class="flex flex-col sm:flex-row sm:items-center gap-2">

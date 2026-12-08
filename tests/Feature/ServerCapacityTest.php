@@ -33,22 +33,22 @@ class ServerCapacityTest extends TestCase
 
     public function test_non_admin_cannot_access_server_capacity_console(): void
     {
-        $this->get(route('admin.server-capacity.index'))
+        $this->get(route('admin.node.index'))
             ->assertRedirect(route('login'));
 
         $this->actingAs($this->regularUser)
-            ->get(route('admin.server-capacity.index'))
+            ->get(route('admin.node.index'))
             ->assertStatus(403);
 
         $this->actingAs($this->regularUser)
-            ->getJson(route('admin.server-capacity.telemetry'))
+            ->getJson(route('admin.node.telemetry'))
             ->assertStatus(403);
     }
 
     public function test_admin_can_view_pure_standalone_cmd_terminal_without_side_menu_or_white_cards(): void
     {
         $response = $this->actingAs($this->superAdmin)
-            ->get(route('admin.server-capacity.index'));
+            ->get(route('admin.node.index'));
 
         $response->assertOk()
             ->assertSee('kisiitvLinuxCmdShell')
@@ -72,7 +72,7 @@ class ServerCapacityTest extends TestCase
     public function test_admin_can_query_live_dynamic_spec_telemetry_json_and_download_10k_report(): void
     {
         $telemetry = $this->actingAs($this->superAdmin)
-            ->getJson(route('admin.server-capacity.telemetry'));
+            ->getJson(route('admin.node.telemetry'));
 
         $telemetry->assertOk()
             ->assertJsonPath('capacity_model.target_concurrent_load', 10000)
@@ -103,7 +103,7 @@ class ServerCapacityTest extends TestCase
             ]);
 
         $download = $this->actingAs($this->superAdmin)
-            ->get(route('admin.server-capacity.report'));
+            ->get(route('admin.node.report'));
 
         $download->assertOk();
         $download->assertHeader('content-type', 'text/plain; charset=UTF-8');
@@ -123,19 +123,19 @@ class ServerCapacityTest extends TestCase
         $pin = $service->ensureConsoleAccessPin();
 
         // Guest sees SSH IP + PIN login prompt, never telemetry
-        $this->get(route('server-console.show'))
+        $this->get(route('node.show'))
             ->assertOk()
             ->assertSee('server ip / host:')
             ->assertSee('access pin (4-digit):')
             ->assertDontSee('kisiitvLinuxCmdShell');
 
-        $this->getJson(route('server-console.telemetry'))
+        $this->getJson(route('node.telemetry'))
             ->assertStatus(401);
 
         // Wrong IP / PIN is rejected & logged by brute-force shield
         $wrongPin = $pin === '0000' ? '9999' : '0000';
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.61'])
-            ->post(route('server-console.authenticate'), [
+            ->post(route('node.authenticate'), [
                 'host_ip' => $serverIp,
                 'access_code' => $wrongPin,
             ])
@@ -149,33 +149,33 @@ class ServerCapacityTest extends TestCase
 
         // Valid Server IP + 4-digit PIN unlocks full standalone CMD shell
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
-            ->post(route('server-console.authenticate'), [
+            ->post(route('node.authenticate'), [
                 'host_ip' => $serverIp,
                 'access_code' => $pin,
             ])
-            ->assertRedirect(route('server-console.show'));
+            ->assertRedirect(route('node.show'));
 
-        $this->get(route('server-console.show'))
+        $this->get(route('node.show'))
             ->assertOk()
             ->assertSee('kisiitvLinuxCmdShell')
             ->assertDontSee('Live Stream Studio')
             ->assertDontSee('[rotate pin]');
 
-        $this->getJson(route('server-console.telemetry'))
+        $this->getJson(route('node.telemetry'))
             ->assertOk()
             ->assertJsonPath('host.server_ip', $serverIp);
 
         // Logout closes session
-        $this->post(route('server-console.logout'))
-            ->assertRedirect(route('server-console.show'));
+        $this->post(route('node.logout'))
+            ->assertRedirect(route('node.show'));
 
-        $this->getJson(route('server-console.telemetry'))
+        $this->getJson(route('node.telemetry'))
             ->assertStatus(401);
 
         // Admin can rotate share PIN cleanly
         $this->actingAs($this->superAdmin)
-            ->post(route('admin.server-capacity.rotate-pin'))
-            ->assertRedirect(route('admin.server-capacity.index'))
+            ->post(route('admin.node.rotate-pin'))
+            ->assertRedirect(route('admin.node.index'))
             ->assertSessionHas('pin_rotated');
 
         $this->assertNotSame($pin, $service->ensureConsoleAccessPin());

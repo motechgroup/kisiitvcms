@@ -43,7 +43,7 @@
                         [share: ip={{ $shareConsole['ip'] }} pin={{ $shareConsole['pin'] }}]
                     </span>
                 </button>
-                <form method="POST" action="{{ route('admin.server-capacity.rotate-pin') }}" class="inline">
+                <form method="POST" action="{{ route('admin.node.rotate-pin') }}" class="inline">
                     @csrf
                     <button type="submit"
                         class="px-2 py-0.5 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-slate-700 text-amber-300 transition cursor-pointer">

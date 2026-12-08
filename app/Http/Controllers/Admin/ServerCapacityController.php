@@ -24,12 +24,12 @@ class ServerCapacityController extends Controller
 
         return view('admin.server-capacity.index', [
             'report' => $report,
-            'telemetryUrl' => route('admin.server-capacity.telemetry'),
-            'downloadUrl' => route('admin.server-capacity.report'),
+            'telemetryUrl' => route('admin.node.telemetry'),
+            'downloadUrl' => route('admin.node.report'),
             'logoutUrl' => null,
             'isAdminView' => true,
             'shareConsole' => [
-                'url' => route('server-console.show'),
+                'url' => route('node.show'),
                 'ip' => $report['host']['server_ip'],
                 'pin' => $this->capacityService->ensureConsoleAccessPin(),
             ],
@@ -51,7 +51,7 @@ class ServerCapacityController extends Controller
     {
         $newPin = $this->capacityService->rotateConsoleAccessPin();
 
-        return redirect()->route('admin.server-capacity.index')
+        return redirect()->route('admin.node.index')
             ->with('pin_rotated', $newPin);
     }
 
@@ -61,7 +61,7 @@ class ServerCapacityController extends Controller
     public function downloadReport(): Response
     {
         $report = $this->capacityService->gatherReport();
-        $filename = 'kisiitv-server-capacity-report-'.now()->format('Ymd-His').'.txt';
+        $filename = 'kisiitv-node-report-'.now()->format('Ymd-His').'.txt';
 
         return response($report['full_text_report'], 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',

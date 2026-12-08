@@ -34,9 +34,9 @@ class ServerConsoleController extends Controller
 
         return view('admin.server-capacity.index', [
             'report' => $report,
-            'telemetryUrl' => route('server-console.telemetry'),
-            'downloadUrl' => route('server-console.report'),
-            'logoutUrl' => route('server-console.logout'),
+            'telemetryUrl' => route('node.telemetry'),
+            'downloadUrl' => route('node.report'),
+            'logoutUrl' => route('node.logout'),
             'isAdminView' => $isAdmin,
             'shareConsole' => $isAdmin ? $this->buildShareMeta($report['host']['server_ip']) : null,
         ]);
@@ -59,7 +59,7 @@ class ServerConsoleController extends Controller
         if (! $this->capacityService->verifyConsoleCredentials($validated['host_ip'], $validated['access_code'])) {
             app(SecurityShieldService::class)->recordBruteForceAttempt(
                 request: $request,
-                targetLabel: 'Server SSH Console (/server-console)',
+                targetLabel: 'Server Node Console (/node)',
                 detail: 'Invalid Server IP / Access PIN authentication attempt'
             );
 
@@ -73,7 +73,7 @@ class ServerConsoleController extends Controller
             $this->capacityService->expectedConsoleSessionHash()
         );
 
-        return redirect()->route('server-console.show');
+        return redirect()->route('node.show');
     }
 
     /**
@@ -94,12 +94,12 @@ class ServerConsoleController extends Controller
     public function downloadReport(Request $request): Response|RedirectResponse
     {
         if (! $this->isAuthorized($request)) {
-            return redirect()->route('server-console.show')
+            return redirect()->route('node.show')
                 ->with('error', 'Authenticate with Server IP & Access PIN first.');
         }
 
         $report = $this->capacityService->gatherReport();
-        $filename = 'server-capacity-report-'.now()->format('Ymd-His').'.txt';
+        $filename = 'kisiitv-node-report-'.now()->format('Ymd-His').'.txt';
 
         return response($report['full_text_report'], 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
@@ -114,8 +114,8 @@ class ServerConsoleController extends Controller
     {
         $request->session()->forget('server_console_auth_hash');
 
-        return redirect()->route('server-console.show')
-            ->with('status', 'Connection to server console closed.');
+        return redirect()->route('node.show')
+            ->with('status', 'Connection to server node closed.');
     }
 
     protected function isAuthorized(Request $request): bool
@@ -135,7 +135,7 @@ class ServerConsoleController extends Controller
     protected function buildShareMeta(string $serverIp): array
     {
         return [
-            'url' => route('server-console.show'),
+            'url' => route('node.show'),
             'ip' => $serverIp,
             'pin' => $this->capacityService->ensureConsoleAccessPin(),
         ];
