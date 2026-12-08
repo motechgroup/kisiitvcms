@@ -50,16 +50,48 @@ class ServerCapacityService
      */
     protected function collectHostInfo(): array
     {
-        $hostname = gethostname() ?: 'kisiitv-origin-01';
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $hostname = is_string($appHost) && $appHost !== '' ? $appHost : 'kisiitv-origin-01';
+
+        if (function_exists('gethostname')) {
+            try {
+                $detected = @gethostname();
+                if (is_string($detected) && $detected !== '') {
+                    $hostname = $detected;
+                }
+            } catch (Throwable) {
+                // Keep fallback hostname when gethostname() is restricted
+            }
+        }
+
         $serverIp = $_SERVER['SERVER_ADDR'] ?? null;
+        if ((! is_string($serverIp) || $serverIp === '') && function_exists('gethostbyname')) {
+            try {
+                $resolved = @gethostbyname($hostname);
+                $serverIp = (is_string($resolved) && $resolved !== '' && $resolved !== $hostname) ? $resolved : '127.0.0.1';
+            } catch (Throwable) {
+                $serverIp = '127.0.0.1';
+            }
+        }
         if (! is_string($serverIp) || $serverIp === '') {
-            $resolved = @gethostbyname($hostname);
-            $serverIp = ($resolved && $resolved !== $hostname) ? $resolved : '127.0.0.1';
+            $serverIp = '127.0.0.1';
+        }
+
+        $osString = PHP_OS_FAMILY.' ('.PHP_OS.')';
+        if (function_exists('php_uname')) {
+            try {
+                $uname = @php_uname('s').' '.@php_uname('r').' ('.@php_uname('m').')';
+                if (trim($uname) !== '()') {
+                    $osString = $uname;
+                }
+            } catch (Throwable) {
+                // Keep PHP_OS fallback when php_uname() is in disable_functions
+            }
         }
 
         return [
             'hostname' => $hostname,
-            'os' => php_uname('s').' '.php_uname('r').' ('.php_uname('m').')',
+            'os' => $osString,
             'os_family' => PHP_OS_FAMILY,
             'server_software' => (string) ($_SERVER['SERVER_SOFTWARE'] ?? 'Nginx / PHP-FPM Cloud Stack'),
             'server_ip' => $serverIp,
@@ -74,8 +106,20 @@ class ServerCapacityService
      */
     protected function collectComputeMetrics(): array
     {
-        $loads = function_exists('sys_getloadavg') ? (@sys_getloadavg() ?: [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0];
-        $cpuModel = php_uname('m').' Cloud Compute';
+        $loads = [0.0, 0.0, 0.0];
+        if (function_exists('sys_getloadavg')) {
+            try {
+                $rawLoads = @sys_getloadavg();
+                if (is_array($rawLoads)) {
+                    $loads = $rawLoads;
+                }
+            } catch (Throwable) {
+                // Ignore restricted sys_getloadavg()
+            }
+        }
+
+        $arch = function_exists('php_uname') ? (string) (@php_uname('m') ?: PHP_OS_FAMILY) : PHP_OS_FAMILY;
+        $cpuModel = $arch.' Cloud Compute';
         $cpuCores = null;
         $procReadable = false;
 
@@ -147,9 +191,9 @@ class ServerCapacityService
             'used_gb' => $usedGb,
             'available_gb' => $availableGb,
             'used_percent' => $usedPercent,
-            'php_memory_limit' => (string) ini_get('memory_limit'),
-            'php_current_mb' => round(memory_get_usage(true) / 1048576, 2),
-            'php_peak_mb' => round(memory_get_peak_usage(true) / 1048576, 2),
+            'php_memory_limit' => (string) (@ini_get('memory_limit') ?: '256M'),
+            'php_current_mb' => function_exists('memory_get_usage') ? round(memory_get_usage(true) / 1048576, 2) : 0.0,
+            'php_peak_mb' => function_exists('memory_get_peak_usage') ? round(memory_get_peak_usage(true) / 1048576, 2) : 0.0,
         ];
     }
 
@@ -159,8 +203,23 @@ class ServerCapacityService
     protected function collectStorageMetrics(): array
     {
         $path = base_path();
-        $totalBytes = @disk_total_space($path);
-        $freeBytes = @disk_free_space($path);
+        $totalBytes = null;
+        $freeBytes = null;
+
+        set_error_handler(static fn (): bool => true);
+        try {
+            if (function_exists('disk_total_space')) {
+                $totalBytes = @disk_total_space($path);
+            }
+            if (function_exists('disk_free_space')) {
+                $freeBytes = @disk_free_space($path);
+            }
+        } catch (Throwable) {
+            $totalBytes = null;
+            $freeBytes = null;
+        } finally {
+            restore_error_handler();
+        }
 
         $totalGb = is_numeric($totalBytes) ? round((float) $totalBytes / 1073741824, 2) : 0.0;
         $freeGb = is_numeric($freeBytes) ? round((float) $freeBytes / 1073741824, 2) : 0.0;
@@ -195,19 +254,26 @@ class ServerCapacityService
         $opcacheHitRate = null;
         $opcacheMemMb = null;
         if (function_exists('opcache_get_status')) {
-            $status = @opcache_get_status(false);
-            if (is_array($status) && ($status['opcache_enabled'] ?? false)) {
-                $opcacheEnabled = true;
-                $opcacheHitRate = round((float) ($status['opcache_statistics']['opcache_hit_rate'] ?? 0.0), 2);
-                $opcacheMemMb = round(((float) ($status['memory_usage']['used_memory'] ?? 0.0)) / 1048576, 1);
+            set_error_handler(static fn (): bool => true);
+            try {
+                $status = @opcache_get_status(false);
+                if (is_array($status) && ($status['opcache_enabled'] ?? false)) {
+                    $opcacheEnabled = true;
+                    $opcacheHitRate = round((float) ($status['opcache_statistics']['opcache_hit_rate'] ?? 0.0), 2);
+                    $opcacheMemMb = round(((float) ($status['memory_usage']['used_memory'] ?? 0.0)) / 1048576, 1);
+                }
+            } catch (Throwable) {
+                $opcacheEnabled = false;
+            } finally {
+                restore_error_handler();
             }
         }
 
         $targetExtensions = ['openssl', 'pdo_mysql', 'sqlite3', 'curl', 'mbstring', 'gd', 'intl', 'zip', 'Zend OPcache', 'redis'];
-        $loaded = array_flip(get_loaded_extensions());
+        $loaded = function_exists('get_loaded_extensions') ? array_flip(get_loaded_extensions()) : [];
         $extensionStatus = [];
         foreach ($targetExtensions as $ext) {
-            $extensionStatus[$ext] = isset($loaded[$ext]);
+            $extensionStatus[$ext] = isset($loaded[$ext]) || extension_loaded($ext);
         }
 
         return [
@@ -223,8 +289,8 @@ class ServerCapacityService
             'opcache_enabled' => $opcacheEnabled,
             'opcache_hit_rate' => $opcacheHitRate,
             'opcache_memory_mb' => $opcacheMemMb,
-            'max_execution_time' => (string) ini_get('max_execution_time').'s',
-            'upload_max_filesize' => (string) ini_get('upload_max_filesize'),
+            'max_execution_time' => (string) (@ini_get('max_execution_time') ?: '30').'s',
+            'upload_max_filesize' => (string) (@ini_get('upload_max_filesize') ?: '2M'),
             'extensions' => $extensionStatus,
         ];
     }
@@ -234,16 +300,24 @@ class ServerCapacityService
      */
     protected function collectApplicationMetrics(): array
     {
+        $safeCount = static function (callable $query): int {
+            try {
+                return (int) $query();
+            } catch (Throwable) {
+                return 0;
+            }
+        };
+
         return [
-            'active_streams' => LiveStream::where('is_active', true)->count(),
-            'live_streams_now' => LiveStream::where('is_active', true)->where('status', 'live')->count(),
-            'paid_sod_passes' => StreamAccessPass::where('status', 'paid')->count(),
-            'active_viewers_5m' => StreamAccessPass::where('status', 'paid')
+            'active_streams' => $safeCount(fn () => LiveStream::where('is_active', true)->count()),
+            'live_streams_now' => $safeCount(fn () => LiveStream::where('is_active', true)->where('status', 'live')->count()),
+            'paid_sod_passes' => $safeCount(fn () => StreamAccessPass::where('status', 'paid')->count()),
+            'active_viewers_5m' => $safeCount(fn () => StreamAccessPass::where('status', 'paid')
                 ->whereNotNull('last_watched_at')
                 ->where('last_watched_at', '>=', now()->subMinutes(5))
-                ->count(),
-            'blocked_ips' => BlockedIp::where('is_active', true)->count(),
-            'attacks_24h' => SecurityEvent::where('occurred_at', '>=', now()->subDay())->count(),
+                ->count()),
+            'blocked_ips' => $safeCount(fn () => BlockedIp::where('is_active', true)->count()),
+            'attacks_24h' => $safeCount(fn () => SecurityEvent::where('occurred_at', '>=', now()->subDay())->count()),
         ];
     }
 
@@ -453,6 +527,7 @@ class ServerCapacityService
 
     protected function safeReadProc(string $path): ?string
     {
+        set_error_handler(static fn (): bool => true);
         try {
             if (@file_exists($path) && @is_readable($path)) {
                 $content = @file_get_contents($path);
@@ -461,6 +536,8 @@ class ServerCapacityService
             }
         } catch (Throwable) {
             return null;
+        } finally {
+            restore_error_handler();
         }
 
         return null;
