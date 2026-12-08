@@ -174,7 +174,7 @@
                                 <td class="px-4 py-2 font-mono text-[11px] text-slate-800 max-w-md truncate" title="{{ $activity->command }}">
                                     {{ $activity->command ?? '—' }}
                                 </td>
-                                <td class="px-5 py-2 text-right font-mono text-[11px] whitespace-nowrap {{ $activity->command_status === 'unknown_cmd' ? 'text-amber-600 font-bold' : 'text-slate-500' }}">
+                                <td class="px-5 py-2 text-right font-mono text-[11px] whitespace-nowrap {{ $activity->command_status === 'denied' ? 'text-red-600 font-bold' : ($activity->command_status === 'unknown_cmd' ? 'text-amber-600 font-bold' : 'text-slate-500') }}">
                                     {{ $activity->command_status ?? 'ok' }}
                                 </td>
                             </tr>

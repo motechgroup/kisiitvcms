@@ -328,11 +328,24 @@ class ServerCapacityTest extends TestCase
             'client_label' => 'Field Ops',
         ]);
 
-        // 4. Commands (including piped Linux inspect command bypassed safely by WAF) & report export & logout
+        // 4. Console includes populated locked directory catalog, and commands (including denied probes & piped commands) are logged cleanly
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.show'))
+            ->assertOk()
+            ->assertSee('serverFsCatalog')
+            ->assertSee('Operation not permitted');
+
         $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->postJson(route('node.telemetry'), [
                 'command' => 'lscpu',
                 'command_status' => 'ok',
+            ])
+            ->assertOk();
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->postJson(route('node.telemetry'), [
+                'command' => 'cat .env',
+                'command_status' => 'denied',
             ])
             ->assertOk();
 
@@ -356,6 +369,12 @@ class ServerCapacityTest extends TestCase
             'event_type' => 'command',
             'command' => 'lscpu',
             'command_status' => 'ok',
+        ]);
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'command',
+            'command' => 'cat .env',
+            'command_status' => 'denied',
         ]);
         $this->assertDatabaseHas('node_activity_logs', [
             'ip_address' => $visitorIp,

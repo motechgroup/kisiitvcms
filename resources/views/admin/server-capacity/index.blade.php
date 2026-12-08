@@ -254,7 +254,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         'mysql -v', 'mysqladmin status', 'mysqladmin ping', 'mytop', 'db-ping', 'show status', 'openssl version', 'ssl-check', 'certbot certificates',
         'ulimit -a', 'sysctl -a', 'env', 'printenv', 'iptables -l', 'ufw status', 'fail2ban-client status',
         'waf-status', 'sestatus', 'getenforce', 'dmesg', 'whoami', 'id', 'w', 'who', 'last',
-        'pwd', 'ls', 'ls -la', 'history', 'which php', 'whereis mysql', 'share', 'activity', 'audit', 'clear'
+        'pwd', 'ls', 'ls -la', 'll', 'dir', 'dir -la', 'tree', 'history', 'which php', 'whereis mysql', 'share', 'activity', 'audit', 'clear'
     ];
 
     return {
@@ -431,7 +431,12 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             try {
                 var res;
                 if (!this.shareInfo) {
+                    var savedCwd = this.cwd;
                     var previewOutput = this.evaluateWithPipes(cmd, this.data);
+                    this.cwd = savedCwd;
+                    var previewStatus = previewOutput === null
+                        ? 'unknown_cmd'
+                        : (this.isDeniedOutput(previewOutput) ? 'denied' : 'ok');
                     var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
                     res = await fetch(this.telemetryUrl, {
                         method: 'POST',
@@ -442,7 +447,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                         },
                         body: JSON.stringify({
                             command: cmd,
-                            command_status: previewOutput === null ? 'unknown_cmd' : 'ok'
+                            command_status: previewStatus
                         }),
                         credentials: 'same-origin'
                     });
@@ -465,7 +470,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (output === null) {
                 this.appendEntry(cmd, '-bash: ' + cmd + ": command not found\nType 'help' for full server command reference.", true);
             } else {
-                this.appendEntry(cmd, output, false);
+                this.appendEntry(cmd, output, this.isDeniedOutput(output));
             }
 
             this.$nextTick(() => this.$refs.cmdInput && this.$refs.cmdInput.focus());
@@ -531,7 +536,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     '  [Runtime & DB]    php -v, php -m, php -i, php --ini, php artisan about, composer --version,',
                     '                    nginx -t, nginx -v, mysql -v, mysqladmin status, db-ping',
                     '  [Security/Shell]  waf-status, iptables -l, ufw status, ulimit -a, sysctl -a, env,',
-                    '                    ls, pwd, cd <dir>, whoami, id, hostname, history, share, clear',
+                    '                    dir, ls, ll, tree, pwd, cd <dir>, cat <file>, whoami, id, hostname, clear',
                     '  [Pipes]           Append | grep <text>, | head -n 10, | tail -n 10, or | wc -l'
                 ].join('\n');
             }
@@ -636,34 +641,45 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd === 'last' || cmd.startsWith('last ')) {
                 return 'root     pts/0        ' + h.server_ip + '    ' + d.generated_at_eat + '   still logged in';
             }
-            if (cmd === 'pwd') { return this.cwd === '~' ? h.doc_root : this.cwd; }
+            if (cmd === 'pwd') { return this.cwd === '~' ? '/var/www/kisiitv' : this.cwd; }
             if (cmd === 'cd' || cmd === 'cd ~') { this.cwd = '~'; return ''; }
             if (cmd.startsWith('cd ')) {
-                var target = orig.slice(3).trim();
-                this.cwd = target.startsWith('/') ? target : (target === '..' ? '~' : '/' + target.replace(/^\/+/, ''));
-                return '';
+                var cdArg = orig.slice(3).trim().replace(/^["']|["']$/g, '');
+                var targetDir = this.resolveFsPath(cdArg);
+                if (this.isListableDir(targetDir)) {
+                    this.cwd = targetDir === '/var/www/kisiitv' ? '~' : targetDir;
+                    return '';
+                }
+                if (this.isLockedPath(targetDir)) {
+                    return '-bash: cd: ' + cdArg + ': Operation not permitted';
+                }
+                return '-bash: cd: ' + cdArg + ': No such file or directory';
             }
             if (cmd === 'date' || cmd === 'timedatectl') {
                 return 'Local time (EAT): ' + d.generated_at_eat + '\nTime zone: ' + h.timezone + '\nNTP synchronized: yes';
             }
-            if (cmd === 'ls' || cmd.startsWith('ls ')) {
-                if (cmd.includes('/etc')) {
-                    return 'hosts  my.cnf  nginx/  os-release  php/  resolv.conf  ssl/  sysctl.conf';
+            if (cmd === 'ls' || cmd.startsWith('ls ') || cmd === 'll' || cmd.startsWith('ll ') || cmd === 'dir' || cmd.startsWith('dir ') || cmd === 'tree' || cmd.startsWith('tree ')) {
+                return this.renderDirectoryCommand(orig);
+            }
+            var fileVerbMatch = orig.match(/^(cat|head|tail|less|more|vi|vim|nano|touch|mkdir|chmod|chown|cp|mv)\s+(.+)$/i);
+            if (fileVerbMatch) {
+                var verb = fileVerbMatch[1].toLowerCase();
+                var rawTarget = fileVerbMatch[2].trim().split(/\s+/).pop().replace(/^["']|["']$/g, '');
+                var fullPath = this.resolveFsPath(rawTarget);
+                var safeContent = this.readSafeVirtualFile(fullPath, d);
+                if (safeContent !== null) {
+                    if (verb === 'touch' || verb === 'chmod' || verb === 'chown' || verb === 'cp' || verb === 'mv' || verb === 'mkdir' || verb === 'vi' || verb === 'vim' || verb === 'nano') {
+                        return verb + ': ' + rawTarget + ': Operation not permitted (read-only audit shell)';
+                    }
+                    return safeContent;
                 }
-                if (cmd.includes('/var/log')) {
-                    return 'laravel.log  messages  mysqld.log  nginx/  php-fpm/  secure';
+                if (this.isListableDir(fullPath)) {
+                    return verb + ': ' + rawTarget + ': Is a directory';
                 }
-                return [
-                    'drwxr-xr-x 14 www-data www-data  4096 app/',
-                    'drwxr-xr-x  6 www-data www-data  4096 bootstrap/',
-                    'drwxr-xr-x  2 www-data www-data  4096 config/',
-                    'drwxr-xr-x  5 www-data www-data  4096 database/',
-                    'drwxr-xr-x  6 www-data www-data  4096 public/',
-                    'drwxr-xr-x  6 www-data www-data  4096 resources/',
-                    'drwxr-xr-x  3 www-data www-data  4096 routes/',
-                    'drwxr-xr-x  5 www-data www-data  4096 storage/',
-                    '-rwxr-xr-x  1 www-data www-data  2148 artisan'
-                ].join('\n');
+                if (this.isLockedPath(fullPath)) {
+                    return verb + ': ' + rawTarget + ': Operation not permitted';
+                }
+                return verb + ': ' + rawTarget + ': No such file or directory';
             }
             if (cmd === 'history') {
                 return this.cmdHistory.map(function (item, idx) { return '  ' + (idx + 1) + '  ' + item; }).join('\n');
@@ -937,6 +953,262 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
 
             return null;
+        },
+
+        isDeniedOutput(text) {
+            if (!text) {
+                return false;
+            }
+            return text.includes('Operation not permitted')
+                || text.includes('No such file or directory')
+                || text.includes('Permission denied')
+                || text.includes('Permission check:')
+                || text.includes('operation blocked');
+        },
+
+        serverFsCatalog() {
+            return {
+                '/': [
+                    { name: 'bin', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'boot', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'dev', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'etc', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false },
+                    { name: 'home', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false },
+                    { name: 'lib', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'opt', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'proc', type: 'd', perms: 'dr-xr-xr-x', owner: 'root', group: 'root', size: 0, locked: false },
+                    { name: 'root', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'run', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'sbin', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'srv', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'sys', type: 'd', perms: 'dr-xr-xr-x', owner: 'root', group: 'root', size: 0, locked: true },
+                    { name: 'tmp', type: 'd', perms: 'drwxrwxrwt', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'usr', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'var', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false }
+                ],
+                '/var': [
+                    { name: 'backups', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'cache', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'lib', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'log', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'syslog', size: 4096, locked: false },
+                    { name: 'opt', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'spool', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'www', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'www-data', size: 4096, locked: false }
+                ],
+                '/var/www': [
+                    { name: 'html', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'kisiitv', type: 'd', perms: 'drwxr-x---', owner: 'www-data', group: 'www-data', size: 4096, locked: false },
+                    { name: 'stream-ingest', type: 'd', perms: 'drwx------', owner: 'media', group: 'media', size: 4096, locked: true }
+                ],
+                '/var/www/kisiitv': [
+                    { name: '.env', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 1280, locked: true, hidden: true },
+                    { name: '.git', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true, hidden: true },
+                    { name: 'app', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'artisan', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 2148, locked: true },
+                    { name: 'bootstrap', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'composer.json', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 3842, locked: true },
+                    { name: 'composer.lock', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 94120, locked: true },
+                    { name: 'config', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'database', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'public', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'resources', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'routes', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'storage', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
+                    { name: 'vendor', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true }
+                ],
+                '/etc': [
+                    { name: 'hosts', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 224, locked: false },
+                    { name: 'my.cnf', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 1840, locked: true },
+                    { name: 'nginx', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'os-release', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 392, locked: false },
+                    { name: 'php', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'resolv.conf', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 112, locked: false },
+                    { name: 'shadow', type: 'f', perms: '-rw-------', owner: 'root', group: 'shadow', size: 1420, locked: true },
+                    { name: 'ssh', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'ssl', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true },
+                    { name: 'sudoers', type: 'f', perms: '-r--r-----', owner: 'root', group: 'root', size: 1680, locked: true },
+                    { name: 'sysctl.conf', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 2310, locked: true },
+                    { name: 'waf', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true }
+                ],
+                '/var/log': [
+                    { name: 'auth.log', type: 'f', perms: '-rw-r-----', owner: 'syslog', group: 'adm', size: 48210, locked: true },
+                    { name: 'fail2ban.log', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 19400, locked: true },
+                    { name: 'laravel.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 128400, locked: true },
+                    { name: 'messages', type: 'f', perms: '-rw-r-----', owner: 'syslog', group: 'adm', size: 64120, locked: true },
+                    { name: 'mysqld.log', type: 'f', perms: '-rw-r-----', owner: 'mysql', group: 'adm', size: 32090, locked: true },
+                    { name: 'nginx', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'adm', size: 4096, locked: true },
+                    { name: 'php-fpm', type: 'd', perms: 'drwx------', owner: 'root', group: 'adm', size: 4096, locked: true },
+                    { name: 'secure', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 14220, locked: true },
+                    { name: 'syslog', type: 'f', perms: '-rw-r-----', owner: 'syslog', group: 'adm', size: 84200, locked: true }
+                ],
+                '/home': [
+                    { name: 'deploy', type: 'd', perms: 'drwx------', owner: 'deploy', group: 'deploy', size: 4096, locked: true },
+                    { name: 'kisiitv', type: 'd', perms: 'drwx------', owner: 'kisiitv', group: 'kisiitv', size: 4096, locked: true }
+                ],
+                '/proc': [
+                    { name: 'cpuinfo', type: 'f', perms: '-r--r--r--', owner: 'root', group: 'root', size: 0, locked: false },
+                    { name: 'loadavg', type: 'f', perms: '-r--r--r--', owner: 'root', group: 'root', size: 0, locked: false },
+                    { name: 'meminfo', type: 'f', perms: '-r--r--r--', owner: 'root', group: 'root', size: 0, locked: false },
+                    { name: 'net', type: 'd', perms: 'dr-xr-xr-x', owner: 'root', group: 'root', size: 0, locked: true },
+                    { name: 'uptime', type: 'f', perms: '-r--r--r--', owner: 'root', group: 'root', size: 0, locked: false },
+                    { name: 'version', type: 'f', perms: '-r--r--r--', owner: 'root', group: 'root', size: 0, locked: false }
+                ]
+            };
+        },
+
+        resolveFsPath(target) {
+            var base = this.cwd === '~' ? '/var/www/kisiitv' : this.cwd;
+            var raw = (target || '').trim();
+            if (!raw || raw === '~') {
+                return '/var/www/kisiitv';
+            }
+            if (raw.startsWith('~/')) {
+                raw = '/var/www/kisiitv/' + raw.slice(2);
+            }
+            var combined = raw.startsWith('/') ? raw : (base === '/' ? '/' + raw : base + '/' + raw);
+            var parts = combined.split('/');
+            var stack = [];
+            for (var i = 0; i < parts.length; i++) {
+                if (!parts[i] || parts[i] === '.') {
+                    continue;
+                }
+                if (parts[i] === '..') {
+                    stack.pop();
+                } else {
+                    stack.push(parts[i]);
+                }
+            }
+            return '/' + stack.join('/');
+        },
+
+        isListableDir(path) {
+            return Object.prototype.hasOwnProperty.call(this.serverFsCatalog(), path);
+        },
+
+        findCatalogEntry(fullPath) {
+            if (fullPath === '/') {
+                return { name: '/', type: 'd', locked: false };
+            }
+            var idx = fullPath.lastIndexOf('/');
+            var parentPath = idx <= 0 ? '/' : fullPath.slice(0, idx);
+            var itemName = fullPath.slice(idx + 1);
+            var catalog = this.serverFsCatalog();
+            if (catalog[parentPath]) {
+                var match = catalog[parentPath].find(function (e) { return e.name === itemName; });
+                if (match) {
+                    return match;
+                }
+            }
+            return null;
+        },
+
+        isLockedPath(fullPath) {
+            var entry = this.findCatalogEntry(fullPath);
+            if (entry) {
+                return Boolean(entry.locked);
+            }
+            // Any deeper path nested inside a locked directory (e.g. /root/.ssh, /etc/ssl/private, /var/www/kisiitv/storage/logs)
+            var catalog = this.serverFsCatalog();
+            var parents = Object.keys(catalog);
+            for (var i = 0; i < parents.length; i++) {
+                var p = parents[i];
+                var entries = catalog[p];
+                for (var j = 0; j < entries.length; j++) {
+                    if (entries[j].locked && entries[j].type === 'd') {
+                        var prefix = (p === '/' ? '/' : p + '/') + entries[j].name + '/';
+                        if (fullPath.startsWith(prefix)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        },
+
+        readSafeVirtualFile(fullPath, d) {
+            if (fullPath === '/etc/os-release') {
+                return this.renderBaseCommand('cat /etc/os-release', d);
+            }
+            if (fullPath === '/etc/hosts') {
+                return this.renderBaseCommand('cat /etc/hosts', d);
+            }
+            if (fullPath === '/etc/resolv.conf') {
+                return this.renderBaseCommand('cat /etc/resolv.conf', d);
+            }
+            if (fullPath === '/proc/cpuinfo') {
+                return this.renderBaseCommand('lscpu', d);
+            }
+            if (fullPath === '/proc/meminfo') {
+                return this.renderBaseCommand('free -h', d);
+            }
+            if (fullPath === '/proc/loadavg') {
+                return this.renderBaseCommand('cat /proc/loadavg', d);
+            }
+            if (fullPath === '/proc/uptime') {
+                return this.renderBaseCommand('cat /proc/uptime', d);
+            }
+            if (fullPath === '/proc/version') {
+                return this.renderBaseCommand('cat /proc/version', d);
+            }
+            return null;
+        },
+
+        renderDirectoryCommand(orig) {
+            var tokens = orig.trim().split(/\s+/);
+            var tool = tokens[0].toLowerCase();
+            var args = tokens.slice(1);
+            var showLong = tool === 'll' || args.some(function (a) { return a.startsWith('-') && (a.includes('l') || a === '-la' || a === '-al'); });
+            var showAll = tool === 'll' || args.some(function (a) { return a.startsWith('-') && a.includes('a'); });
+            var pathArg = args.find(function (a) { return !a.startsWith('-'); }) || '';
+            var targetPath = pathArg ? this.resolveFsPath(pathArg) : (this.cwd === '~' ? '/var/www/kisiitv' : this.cwd);
+
+            if (this.isListableDir(targetPath)) {
+                var catalog = this.serverFsCatalog();
+                var entries = (catalog[targetPath] || []).filter(function (e) {
+                    return showAll || !e.hidden;
+                });
+
+                if (tool === 'tree') {
+                    var treeLines = [targetPath];
+                    entries.forEach((e, idx) => {
+                        var branch = idx === entries.length - 1 ? '└── ' : '├── ';
+                        treeLines.push(branch + e.name + (e.type === 'd' ? '/' : '') + (e.locked ? ' [restricted]' : ''));
+                    });
+                    return treeLines.join('\n');
+                }
+
+                if (showLong) {
+                    var out = ['total ' + (entries.length * 4)];
+                    entries.forEach((e) => {
+                        var suffix = e.type === 'd' ? '/' : '';
+                        out.push(
+                            e.perms + '  1 ' +
+                            this.padRight(e.owner, 9) + ' ' +
+                            this.padRight(e.group, 9) + ' ' +
+                            this.padLeft(e.size, 7) + '  ' +
+                            e.name + suffix
+                        );
+                    });
+                    return out.join('\n');
+                }
+
+                return entries.map(function (e) {
+                    return e.name + (e.type === 'd' ? '/' : '');
+                }).join('  ');
+            }
+
+            var fileEntry = this.findCatalogEntry(targetPath);
+            if (fileEntry && fileEntry.type === 'f') {
+                return showLong
+                    ? fileEntry.perms + '  1 ' + this.padRight(fileEntry.owner, 9) + ' ' + this.padRight(fileEntry.group, 9) + ' ' + this.padLeft(fileEntry.size, 7) + '  ' + fileEntry.name
+                    : fileEntry.name;
+            }
+
+            if (this.isLockedPath(targetPath)) {
+                return tool + ": cannot open directory '" + (pathArg || targetPath) + "': Operation not permitted";
+            }
+
+            return tool + ": cannot access '" + (pathArg || targetPath) + "': No such file or directory";
         }
     };
 };

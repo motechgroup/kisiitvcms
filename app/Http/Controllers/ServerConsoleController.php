@@ -126,7 +126,7 @@ class ServerConsoleController extends Controller
         if ($request->isMethod('post') && filled($request->input('command'))) {
             $validated = $request->validate([
                 'command' => ['required', 'string', 'max:255'],
-                'command_status' => ['nullable', 'in:ok,unknown_cmd,watch'],
+                'command_status' => ['nullable', 'in:ok,unknown_cmd,denied,watch'],
             ]);
 
             NodeActivityLog::record(
