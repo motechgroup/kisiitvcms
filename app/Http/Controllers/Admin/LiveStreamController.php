@@ -10,6 +10,7 @@ use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
 use App\Models\SodReportPin;
 use App\Models\StreamAccessPass;
+use App\Services\SodReportExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -494,7 +495,7 @@ class LiveStreamController extends Controller
             ->values();
 
         $dailyRevenue = $paidPasses
-            ->groupBy(fn (StreamAccessPass $pass): string => ($pass->paid_at ?? $pass->created_at)?->format('Y-m-d') ?? 'Unknown')
+            ->groupBy(fn (StreamAccessPass $pass): string => ($pass->paid_at ?? $pass->created_at)?->timezone('Africa/Nairobi')->format('Y-m-d') ?? 'Unknown')
             ->map(fn ($group, string $date): array => [
                 'date' => $date,
                 'passes_count' => $group->count(),
@@ -863,57 +864,9 @@ class LiveStreamController extends Controller
     /**
      * Export SOD subscribers and finance ledger for a given SOD stream as CSV.
      */
-    public function exportSodReport(LiveStream $liveStream): StreamedResponse
+    public function exportSodReport(LiveStream $liveStream, SodReportExportService $exportService): StreamedResponse
     {
-        $filename = 'sod-finance-report-'.$liveStream->slug.'-'.now()->format('Ymd-His').'.csv';
-        $passes = $liveStream->accessPasses()->latest('id')->get();
-
-        return response()->streamDownload(function () use ($passes): void {
-            $handle = fopen('php://output', 'w');
-            if ($handle === false) {
-                return;
-            }
-
-            fputcsv($handle, [
-                'Order Reference',
-                'External Reference',
-                'Subscriber Name',
-                'Phone',
-                'Email',
-                'Gateway',
-                'Currency',
-                'Amount',
-                'Status',
-                'Device Bound',
-                'Paid At',
-                'Last Watched At',
-                'Expires At',
-                'Created At',
-            ]);
-
-            foreach ($passes as $pass) {
-                fputcsv($handle, [
-                    $pass->order_reference,
-                    $pass->external_reference ?? '',
-                    $pass->buyer_name ?? '',
-                    $pass->buyer_phone ?? '',
-                    $pass->buyer_email ?? '',
-                    strtoupper((string) $pass->gateway_code),
-                    $pass->currency,
-                    number_format((float) $pass->amount, 2, '.', ''),
-                    $pass->status,
-                    $pass->device_fingerprint_hash ? 'Yes' : 'No',
-                    $pass->paid_at?->toDateTimeString() ?? '',
-                    $pass->last_watched_at?->toDateTimeString() ?? '',
-                    $pass->expires_at?->toDateTimeString() ?? '',
-                    $pass->created_at?->toDateTimeString() ?? '',
-                ]);
-            }
-
-            fclose($handle);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return $exportService->downloadCsv($liveStream);
     }
 
     /**

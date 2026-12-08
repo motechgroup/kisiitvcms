@@ -346,6 +346,22 @@
                                     </tr>
                                 @endforeach
                             </tbody>
+                            @php
+                                $pageTotal = (float) $passes->getCollection()->sum(fn ($p) => (float) $p->amount);
+                            @endphp
+                            <tfoot class="bg-slate-50 border-t-2 border-slate-200 text-xs">
+                                <tr>
+                                    <td colspan="3" class="px-4 py-3 font-bold uppercase text-slate-600">
+                                        Gross Paid Total ({{ $paidPasses->count() }} paid)
+                                    </td>
+                                    <td class="px-4 py-3 text-right font-mono font-black text-emerald-700">
+                                        {{ $currency }} {{ number_format($grossPaidRevenue, 2) }}
+                                    </td>
+                                    <td colspan="2" class="px-4 py-3 text-[11px] text-slate-500">
+                                        Showing {{ $passes->count() }} of {{ $passes->total() }} rows (Page sum: {{ $currency }} {{ number_format($pageTotal, 2) }})
+                                    </td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
                     <div class="p-4 border-t border-slate-100">{{ $passes->links() }}</div>

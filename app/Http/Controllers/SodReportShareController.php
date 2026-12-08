@@ -6,6 +6,7 @@ use App\Models\LiveStream;
 use App\Models\SodReportPin;
 use App\Models\StreamAccessPass;
 use App\Services\SecurityShieldService;
+use App\Services\SodReportExportService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,7 +45,7 @@ class SodReportShareController extends Controller
         }
 
         $validated = $request->validate([
-            'status' => ['nullable', 'in:all,paid,pending,revoked'],
+            'status' => ['nullable', 'in:all,paid,pending,revoked,expired'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
 
@@ -355,7 +356,7 @@ class SodReportShareController extends Controller
     /**
      * Export shared SOD report as CSV (strictly requires device-locked 4-digit auth session).
      */
-    public function export(Request $request, string $token): StreamedResponse|RedirectResponse
+    public function export(Request $request, string $token, SodReportExportService $exportService): StreamedResponse|RedirectResponse
     {
         $liveStream = LiveStream::where('report_share_token', $token)->firstOrFail();
 
@@ -364,55 +365,7 @@ class SodReportShareController extends Controller
                 ->with('error', 'Please enter the 4-digit authentication code on the authorized device to export this report.');
         }
 
-        $filename = 'sod-finance-report-'.$liveStream->slug.'-'.now()->format('Ymd-His').'.csv';
-        $passes = $liveStream->accessPasses()->latest('id')->get();
-
-        return response()->streamDownload(function () use ($passes): void {
-            $handle = fopen('php://output', 'w');
-            if ($handle === false) {
-                return;
-            }
-
-            fputcsv($handle, [
-                'Order Reference',
-                'Receipt / External Ref',
-                'Subscriber Name',
-                'Phone',
-                'Email',
-                'Gateway',
-                'Currency',
-                'Amount',
-                'Status',
-                'Device Bound',
-                'Paid At (EAT)',
-                'Last Watched At (EAT)',
-                'Expires At (EAT)',
-                'Created At (EAT)',
-            ]);
-
-            foreach ($passes as $pass) {
-                fputcsv($handle, [
-                    $pass->order_reference,
-                    $pass->external_reference ?? '',
-                    $pass->buyer_name ?? '',
-                    $pass->buyer_phone ?? '',
-                    $pass->buyer_email ?? '',
-                    strtoupper((string) $pass->gateway_code),
-                    $pass->currency,
-                    number_format((float) $pass->amount, 2, '.', ''),
-                    $pass->status,
-                    $pass->device_fingerprint_hash ? 'Yes' : 'No',
-                    $pass->paid_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
-                    $pass->last_watched_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
-                    $pass->expires_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
-                    $pass->created_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i:s') ?? '',
-                ]);
-            }
-
-            fclose($handle);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-        ]);
+        return $exportService->downloadCsv($liveStream);
     }
 
     protected function isAuthenticated(Request $request, LiveStream $liveStream): bool

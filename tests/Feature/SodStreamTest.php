@@ -1097,6 +1097,9 @@ class SodStreamTest extends TestCase
         $this->assertStringContainsString('KTV-SOD-PARTNER1', $csvContent);
         $this->assertStringContainsString('Samuel Nyambane', $csvContent);
         $this->assertStringContainsString('Device Bound', $csvContent);
+        $this->assertStringContainsString('TOTAL PAID REVENUE', $csvContent);
+        $this->assertStringContainsString('500.00', $csvContent);
+        $this->assertStringContainsString('GRAND TOTAL (ALL TRANSACTIONS)', $csvContent);
 
         // 4. Device B (new device / fresh cookies) tries to open the shared link with the SAME 4-digit code -> BLOCKED!
         $this->defaultCookies = [];
@@ -1277,5 +1280,77 @@ class SodStreamTest extends TestCase
             ->delete(route('admin.streams.sod.pins.destroy', [$sod, $pins[2]]))
             ->assertRedirect();
         $this->assertDatabaseMissing('sod_report_pins', ['id' => $pins[2]->id]);
+    }
+
+    public function test_sod_report_csv_export_includes_exact_paid_pending_revoked_and_grand_totals(): void
+    {
+        $sod = LiveStream::factory()->create([
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'status' => 'live',
+            'is_active' => true,
+        ]);
+
+        // Two paid passes (300 + 450.50 = 750.50), one pending (300), one revoked (200) -> grand total 1250.50
+        StreamAccessPass::create([
+            'live_stream_id' => $sod->id,
+            'gateway_code' => 'mpesa',
+            'order_reference' => 'KTV-SUM-PAID-1',
+            'buyer_name' => 'Paid One',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'paid_at' => now(),
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        StreamAccessPass::create([
+            'live_stream_id' => $sod->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SUM-PAID-2',
+            'buyer_name' => 'Paid Two',
+            'amount' => 450.50,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'paid_at' => now(),
+            'expires_at' => now()->addHours(24),
+        ]);
+
+        StreamAccessPass::create([
+            'live_stream_id' => $sod->id,
+            'gateway_code' => 'mpesa',
+            'order_reference' => 'KTV-SUM-PEND-1',
+            'buyer_name' => 'Pending One',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        StreamAccessPass::create([
+            'live_stream_id' => $sod->id,
+            'gateway_code' => 'mpesa',
+            'order_reference' => 'KTV-SUM-REV-1',
+            'buyer_name' => 'Revoked One',
+            'amount' => 200,
+            'currency' => 'KES',
+            'status' => 'revoked',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $csv = $this->actingAs($this->superAdmin)->get(route('admin.streams.sod.export', $sod));
+        $csv->assertOk();
+
+        $content = $csv->streamedContent();
+        $rows = array_map('str_getcsv', preg_split("/\r\n|\n|\r/", trim(ltrim($content, "\xEF\xBB\xBF"))));
+        $summaryMap = collect($rows)->keyBy(0);
+
+        $this->assertSame('750.50', $summaryMap['TOTAL PAID REVENUE'][7]);
+        $this->assertSame('300.00', $summaryMap['TOTAL PENDING'][7]);
+        $this->assertSame('200.00', $summaryMap['TOTAL REVOKED'][7]);
+        $this->assertSame('1250.50', $summaryMap['GRAND TOTAL (ALL TRANSACTIONS)'][7]);
     }
 }
