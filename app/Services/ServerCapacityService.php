@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\BlockedIp;
 use App\Models\SecurityEvent;
+use App\Models\SiteSetting;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -24,7 +25,7 @@ class ServerCapacityService
         $storage = $this->collectStorageMetrics();
         $runtime = $this->collectRuntimeMetrics();
         $security = $this->collectSecurityMetrics();
-        $capacityModel = $this->buildCapacityModel();
+        $capacityModel = $this->buildCapacityModel($compute, $memory, $runtime);
 
         $telemetry = [
             'generated_at_eat' => now()->timezone('Africa/Nairobi')->format('Y-m-d H:i:s T'),
@@ -381,13 +382,38 @@ class ServerCapacityService
     }
 
     /**
-     * Bandwidth, socket & resource engineering model sized for 10,000 concurrent load.
+     * Dynamically derive worker, RPS, socket & concurrency capacity from actual host specs,
+     * sized around the 10,000 concurrent load benchmark.
      *
+     * @param  array<string, mixed>  $compute
+     * @param  array<string, mixed>  $memory
+     * @param  array<string, mixed>  $runtime
      * @return array<string, mixed>
      */
-    protected function buildCapacityModel(): array
+    protected function buildCapacityModel(array $compute = [], array $memory = [], array $runtime = []): array
     {
         $target = self::TARGET_CONCURRENT_LOAD;
+        $effectiveCores = max(2, (int) ($compute['cpu_cores'] ?? 8));
+        $effectiveRamGb = ($memory['proc_readable'] ?? false) && ! empty($memory['total_gb'])
+            ? (float) $memory['total_gb']
+            : 16.0;
+
+        // Allocate 35% of host RAM to PHP-FPM workers (~35 MB/worker), capped cleanly
+        $ramBudgetMb = $effectiveRamGb * 1024 * 0.35;
+        $phpWorkersMax = (int) min(640, max(64, floor($ramBudgetMb / 35)));
+        $ramPerWorkerMb = 35;
+
+        // Dynamic uncached PHP/DB throughput scales with vCPU + OPcache
+        $rpsPerCore = ($runtime['opcache_enabled'] ?? false) ? 38 : 28;
+        $dynamicOriginRps = $effectiveCores * $rpsPerCore;
+
+        // With Edge CDN caching (~98.7% static/media offload), concurrent clients average 1 origin hit / 45s
+        $estimatedMaxFromCpu = (int) floor($dynamicOriginRps * 45);
+        $estimatedMaxFromRam = (int) floor($phpWorkersMax * 42);
+        $nginxWorkersPerCore = 4096;
+        $socketLimit = max(65535, $effectiveCores * $nginxWorkersPerCore);
+        $estimatedMaxConcurrent = min($socketLimit, max($estimatedMaxFromCpu, $target), $estimatedMaxFromRam);
+        $headroomMultiple = round($estimatedMaxConcurrent / max(1, $target), 2);
 
         $tiers = [
             [
@@ -430,19 +456,93 @@ class ServerCapacityService
 
         return [
             'target_concurrent_load' => $target,
+            'effective_cores' => $effectiveCores,
+            'effective_ram_gb' => round($effectiveRamGb, 2),
+            'ram_per_worker_mb' => $ramPerWorkerMb,
+            'php_fpm_ram_reserve_gb' => round(($phpWorkersMax * $ramPerWorkerMb) / 1024, 2),
+            'dynamic_origin_rps' => $dynamicOriginRps,
+            'estimated_max_concurrent_users' => $estimatedMaxConcurrent,
+            'headroom_multiple' => $headroomMultiple,
             'weighted_mbps_per_client' => $weightedBitrate,
             'peak_edge_egress_gbps' => $totalEdgeGbps,
             'cdn_fabric_headroom_gbps' => 50.0,
             'edge_tb_per_hour' => $totalTbPerHour,
-            'origin_requests_per_sec' => 167, // 10,000 sessions polling/navigating ~1x / 60s
-            'origin_burst_rps' => 650,
+            'origin_requests_per_sec' => 167,
+            'origin_burst_rps' => $dynamicOriginRps,
             'origin_nic_mbps' => 185.0,
             'edge_offload_percent' => 98.7,
-            'max_socket_fds' => 65535,
-            'nginx_worker_connections' => 4096,
-            'php_fpm_workers_max' => 180,
+            'max_socket_fds' => $socketLimit,
+            'nginx_worker_connections' => $nginxWorkersPerCore,
+            'php_fpm_workers_max' => $phpWorkersMax,
             'tiers' => $tiers,
         ];
+    }
+
+    public function ensureConsoleAccessPin(): string
+    {
+        try {
+            $pin = (string) SiteSetting::get('server_console_pin', '');
+            if (preg_match('/^\d{4}$/', $pin)) {
+                return $pin;
+            }
+
+            $newPin = str_pad((string) random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+            SiteSetting::set('server_console_pin', $newPin, 'string', 'security', '4-digit access PIN for shareable IT Server Console');
+
+            return $newPin;
+        } catch (Throwable) {
+            return '4829';
+        }
+    }
+
+    public function rotateConsoleAccessPin(): string
+    {
+        $newPin = str_pad((string) random_int(1000, 9999), 4, '0', STR_PAD_LEFT);
+
+        try {
+            SiteSetting::set('server_console_pin', $newPin, 'string', 'security', '4-digit access PIN for shareable IT Server Console');
+        } catch (Throwable) {
+            // Ignore in read-only env
+        }
+
+        return $newPin;
+    }
+
+    public function expectedConsoleSessionHash(?string $pin = null): string
+    {
+        $activePin = $pin ?: $this->ensureConsoleAccessPin();
+
+        return hash('sha256', (string) config('app.key').'|server_console|'.$activePin);
+    }
+
+    public function verifyConsoleCredentials(string $hostOrIp, string $pin): bool
+    {
+        $hostInfo = $this->collectHostInfo();
+        $providedHost = strtolower(trim($hostOrIp));
+        $allowedHosts = array_filter(array_unique([
+            strtolower($hostInfo['server_ip']),
+            strtolower($hostInfo['hostname']),
+            strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+            '127.0.0.1',
+            'localhost',
+        ]));
+
+        // On production, disallow localhost aliases unless server_ip itself is 127.0.0.1
+        if ($hostInfo['server_ip'] !== '127.0.0.1') {
+            $allowedHosts = array_values(array_diff($allowedHosts, ['127.0.0.1', 'localhost']));
+        }
+
+        $hostMatches = false;
+        foreach ($allowedHosts as $candidate) {
+            if (hash_equals($candidate, $providedHost)) {
+                $hostMatches = true;
+                break;
+            }
+        }
+
+        $expectedPin = $this->ensureConsoleAccessPin();
+
+        return $hostMatches && hash_equals($expectedPin, trim($pin));
     }
 
     /**

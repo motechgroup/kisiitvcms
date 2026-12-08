@@ -24,6 +24,7 @@ use App\Http\Controllers\LiveStreamController;
 use App\Http\Controllers\MpesaCheckoutCallbackController;
 use App\Http\Controllers\PublicCategoryController;
 use App\Http\Controllers\SeoController;
+use App\Http\Controllers\ServerConsoleController;
 use App\Http\Controllers\SodReportShareController;
 use App\Http\Controllers\SodStreamController;
 use App\Services\SecurityShieldService;
@@ -66,6 +67,14 @@ Route::post('/sod-report/{token}/authenticate', [SodReportShareController::class
 Route::post('/sod-report/{token}/sync-device', [SodReportShareController::class, 'syncDevice'])->middleware('throttle:api-polling')->name('sod-report.sync-device');
 Route::post('/sod-report/{token}/lock', [SodReportShareController::class, 'lock'])->middleware('throttle:api-polling')->name('sod-report.lock');
 Route::get('/sod-report/{token}/export', [SodReportShareController::class, 'export'])->middleware('throttle:checkout-submit')->name('sod-report.export');
+
+// Standalone Shareable IT Server Console (IP + PIN SSH Terminal Login)
+Route::get('/server-console', [ServerConsoleController::class, 'show'])->middleware('throttle:public-browse')->name('server-console.show');
+Route::redirect('/ssh', '/server-console', 302);
+Route::post('/server-console/authenticate', [ServerConsoleController::class, 'authenticate'])->middleware('throttle:auth-strict')->name('server-console.authenticate');
+Route::get('/server-console/telemetry', [ServerConsoleController::class, 'telemetry'])->middleware('throttle:api-polling')->name('server-console.telemetry');
+Route::get('/server-console/report', [ServerConsoleController::class, 'downloadReport'])->middleware('throttle:checkout-submit')->name('server-console.report');
+Route::post('/server-console/logout', [ServerConsoleController::class, 'logout'])->middleware('throttle:api-polling')->name('server-console.logout');
 Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->middleware('throttle:webhook-ingest')->name('mpesa.checkout.callback');
 Route::get('/donate', [DonationController::class, 'index'])->middleware('throttle:public-browse')->name('donations.index');
 Route::get('/campaigns', [DonationCampaignController::class, 'index'])->middleware('throttle:public-browse')->name('campaigns.index');
@@ -178,6 +187,7 @@ Route::middleware('auth')->group(function () {
             // Server Cloud Specs, 10K Concurrent Load Capacity & Interactive Terminal
             Route::get('/server-capacity', [ServerCapacityController::class, 'index'])->name('server-capacity.index');
             Route::get('/server-capacity/telemetry', [ServerCapacityController::class, 'telemetry'])->name('server-capacity.telemetry');
+            Route::post('/server-capacity/rotate-pin', [ServerCapacityController::class, 'rotatePin'])->name('server-capacity.rotate-pin');
             Route::get('/server-capacity/report', [ServerCapacityController::class, 'downloadReport'])->name('server-capacity.report');
         });
 

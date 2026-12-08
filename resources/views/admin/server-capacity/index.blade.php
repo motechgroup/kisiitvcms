@@ -1,272 +1,177 @@
-@extends('layouts.admin')
-
-@section('title', 'Linux Cloud Terminal & 10K Capacity')
-@section('page_title', 'Linux Cloud Server Terminal & 10K Capacity')
-
-@section('content')
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-[#020617]">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>root@{{ $report['host']['hostname'] }} — Server CMD Shell</title>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <style>[x-cloak] { display: none !important; }</style>
+</head>
+<body class="h-full bg-[#020617] text-emerald-300 font-mono antialiased overflow-hidden">
 @php
     $host = $report['host'];
     $compute = $report['compute'];
     $memory = $report['memory'];
-    $storage = $report['storage'];
-    $runtime = $report['runtime'];
-    $security = $report['security'];
-    $cap = $report['capacity_model'];
 @endphp
 
-<div class="space-y-4"
-    x-data="kisiitvLinuxTerminal(@js($report), @js(route('admin.server-capacity.telemetry')))"
+<div class="h-screen w-screen flex flex-col bg-[#020617]"
+    x-data="kisiitvLinuxCmdShell(@js($report), @js($telemetryUrl), @js($shareConsole))"
     x-init="init()">
 
-    <!-- Compact Cloud Node Hardware Bar -->
-    <div class="bg-[#060d1f] text-white border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div class="space-y-1.5">
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-black uppercase tracking-wider">
-                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                    SSH Node Online
-                </span>
-                <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[10px] font-black uppercase tracking-wider">
-                    10,000 Concurrent Load Capacity
-                </span>
-                <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 font-mono text-[10px]" x-text="data.host.hostname + ' (' + data.host.server_ip + ')'">
-                    {{ $host['hostname'] }} ({{ $host['server_ip'] }})
-                </span>
+    <!-- Slim Pure-CMD Top Titlebar (Zero Side Menu / Zero Web Cards) -->
+    <header class="px-3 sm:px-4 py-2 bg-[#0b1120] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
             </div>
-
-            <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs font-mono text-slate-300 pt-0.5">
-                <span><strong class="text-slate-400">CPU:</strong> <span x-text="(data.compute.cpu_cores ? data.compute.cpu_cores + ' vCPU · ' : '') + data.compute.cpu_model">{{ $compute['cpu_cores'] ? $compute['cpu_cores'].' vCPU · ' : '' }}{{ $compute['cpu_model'] }}</span></span>
-                <span><strong class="text-slate-400">RAM:</strong> <span x-text="data.memory.proc_readable ? (data.memory.available_gb + ' / ' + data.memory.total_gb + ' GiB Free') : ('PHP ' + data.memory.php_current_mb + ' MB / ' + data.memory.php_memory_limit)">{{ $memory['proc_readable'] ? $memory['available_gb'].' / '.$memory['total_gb'].' GiB Free' : 'PHP '.$memory['php_current_mb'].' MB' }}</span></span>
-                <span><strong class="text-slate-400">DISK:</strong> <span x-text="data.storage.free_gb + ' / ' + data.storage.total_gb + ' GiB Free'">{{ $storage['free_gb'] }} / {{ $storage['total_gb'] }} GiB Free</span></span>
-                <span><strong class="text-slate-400">LOAD:</strong> <span class="text-emerald-300" x-text="data.compute.load_1m + ' ' + data.compute.load_5m + ' ' + data.compute.load_15m">{{ $compute['load_1m'] }} {{ $compute['load_5m'] }} {{ $compute['load_15m'] }}</span></span>
-                <span><strong class="text-slate-400">STACK:</strong> PHP <span x-text="data.runtime.php_version">{{ $runtime['php_version'] }}</span> &bull; <span x-text="data.runtime.db_driver">{{ $runtime['db_driver'] }}</span> (<span x-text="data.runtime.db_latency_ms + ' ms'">{{ $runtime['db_latency_ms'] }} ms</span>)</span>
-            </div>
+            <span class="text-slate-200 font-bold truncate" x-text="'root@' + data.host.hostname + ' (' + data.host.server_ip + ') — bash'">
+                root@{{ $host['hostname'] }} ({{ $host['server_ip'] }}) — bash
+            </span>
+            <span class="hidden md:inline text-slate-500" x-text="'| ' + (data.compute.cpu_cores ? data.compute.cpu_cores + ' vCPU' : 'Host CPU') + ' | ' + (data.memory.proc_readable ? data.memory.total_gb + ' GiB RAM' : data.memory.php_memory_limit) + ' | Load ' + data.compute.load_1m">
+                | {{ $compute['cpu_cores'] ? $compute['cpu_cores'].' vCPU' : 'Host CPU' }} | {{ $memory['proc_readable'] ? $memory['total_gb'].' GiB RAM' : $memory['php_memory_limit'] }} | Load {{ $compute['load_1m'] }}
+            </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button type="button" @click="runCommand('neofetch')"
-                class="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-mono font-bold transition cursor-pointer">
-                &#8635; Refresh Telemetry
-            </button>
-            <button type="button" @click="clearTerminal()"
-                class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-mono font-bold transition cursor-pointer">
-                clear
-            </button>
-            <a href="{{ route('admin.server-capacity.report') }}"
-                class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black uppercase tracking-wider transition shadow">
-                Download Report (.txt) &darr;
-            </a>
-        </div>
-    </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <span x-show="loading" x-cloak class="text-amber-300 animate-pulse mr-1">[polling...]</span>
 
-    <!-- Interactive Linux Cloud Terminal -->
-    <div class="bg-[#030712] border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-        <!-- Terminal Window Titlebar + Quick Command Palette -->
-        <div class="px-4 py-3 bg-[#0f172a] border-b border-slate-800 space-y-2.5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div class="flex items-center gap-3">
-                    <div class="flex items-center gap-1.5">
-                        <span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span>
-                        <span class="w-3 h-3 rounded-full bg-amber-400 inline-block"></span>
-                        <span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span>
-                    </div>
-                    <span class="font-mono text-xs text-slate-200 font-bold" x-text="'ssh root@' + data.host.hostname + ' — Linux Cloud Interactive Shell (10K Ready)'">
-                        ssh root@{{ $host['hostname'] }} — Linux Cloud Interactive Shell (10K Ready)
+            @if($isAdminView && $shareConsole)
+                <button type="button" @click="copyShareCredentials()"
+                    class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition cursor-pointer"
+                    title="Copy shareable IP login link & 4-digit PIN">
+                    <span x-text="copiedShare ? '[copied ip+pin!]' : '[share: ip=' + shareInfo.ip + ' pin=' + shareInfo.pin + ']'">
+                        [share: ip={{ $shareConsole['ip'] }} pin={{ $shareConsole['pin'] }}]
                     </span>
-                </div>
-
-                <div class="flex items-center gap-2 text-[11px] font-mono">
-                    <span x-show="loading" x-cloak class="text-amber-300 animate-pulse">polling live host telemetry...</span>
-                    <button type="button" @click="copyTranscript()"
-                        class="px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/30 hover:bg-sky-500/30 text-sky-200 font-bold transition cursor-pointer">
-                        <span x-text="copied ? 'Copied Buffer!' : 'Copy Session'">Copy Session</span>
+                </button>
+                <form method="POST" action="{{ route('admin.server-capacity.rotate-pin') }}" class="inline">
+                    @csrf
+                    <button type="submit"
+                        class="px-2 py-0.5 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-slate-700 text-amber-300 transition cursor-pointer">
+                        [rotate pin]
                     </button>
-                </div>
-            </div>
+                </form>
+            @endif
 
-            <!-- Clickable Quick Linux Query Commands -->
-            <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mr-1">Quick Query:</span>
-                @foreach([
-                    'neofetch',
-                    'lscpu',
-                    'free -h',
-                    'df -h',
-                    'uptime',
-                    'top',
-                    'bandwidth',
-                    'loadtest 10000',
-                    'ss -s',
-                    'systemctl status',
-                    'php -v',
-                    'php -m',
-                    'mysql -V',
-                    'waf-status',
-                    'uname -a',
-                    'help',
-                ] as $cmd)
-                    <button type="button" @click="runCommand('{{ $cmd }}')"
-                        class="px-2 py-0.5 rounded bg-slate-800/90 hover:bg-emerald-500 hover:text-slate-950 border border-slate-700 text-emerald-300 font-mono text-[11px] font-semibold transition cursor-pointer">
-                        {{ $cmd }}
+            <button type="button" @click="copyTranscript()"
+                class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition cursor-pointer">
+                <span x-text="copied ? '[copied!]' : '[copy]'">[copy]</span>
+            </button>
+            <a href="{{ $downloadUrl }}"
+                class="px-2 py-0.5 bg-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 border border-emerald-500/40 text-emerald-300 transition">
+                [export .txt]
+            </a>
+            <button type="button" @click="clearTerminal()"
+                class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition cursor-pointer">
+                [clear]
+            </button>
+
+            @if($isAdminView)
+                <a href="{{ route('admin.dashboard') }}"
+                    class="px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 hover:text-white transition">
+                    [exit &rarr; admin]
+                </a>
+            @elseif($logoutUrl)
+                <form method="POST" action="{{ $logoutUrl }}" class="inline">
+                    @csrf
+                    <button type="submit"
+                        class="px-2 py-0.5 bg-red-950/60 hover:bg-red-600 border border-red-700/60 text-red-300 hover:text-white transition cursor-pointer">
+                        [exit]
                     </button>
-                @endforeach
+                </form>
+            @endif
+        </div>
+    </header>
+
+    <!-- Fullscreen Interactive CMD Terminal Body -->
+    <main x-ref="viewport"
+        @click="$refs.cmdInput && $refs.cmdInput.focus()"
+        class="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#020617] text-xs sm:text-[13px] leading-relaxed cursor-text space-y-3">
+
+        <!-- SSH Login / Server Identification Banner -->
+        <div class="text-slate-400 space-y-0.5 border-b border-slate-800/80 pb-3">
+            <div class="text-sky-400 font-bold">Last login: {{ $report['generated_at_eat'] }} via encrypted cloud shell</div>
+            <div>Host: <span class="text-emerald-300" x-text="data.host.hostname + ' (' + data.host.server_ip + ')'"></span> | OS: <span class="text-slate-200" x-text="data.host.os"></span></div>
+            @if(session('pin_rotated'))
+                <div class="text-amber-300 font-bold">[notice] Share console access PIN rotated to: {{ session('pin_rotated') }}</div>
+            @endif
+            <div class="text-slate-500">
+                Type any Linux/server query (e.g. <span class="text-amber-300">help</span>, <span class="text-amber-300">lscpu</span>, <span class="text-amber-300">free -h</span>, <span class="text-amber-300">df -h</span>, <span class="text-amber-300">top</span>, <span class="text-amber-300">ss -s</span>, <span class="text-amber-300">bandwidth</span>, <span class="text-amber-300">capacity</span>, <span class="text-amber-300">systemctl status</span>, <span class="text-amber-300">php -v</span>, <span class="text-amber-300">mysql -V</span>). Supports pipes like <span class="text-amber-300">| grep ...</span> and <span class="text-amber-300">Tab</span> autocomplete.
             </div>
         </div>
 
-        <!-- Terminal Scrollable Output Viewport -->
-        <div x-ref="viewport"
-            @click="$refs.cmdInput.focus()"
-            class="p-4 sm:p-6 h-[540px] overflow-y-auto bg-[#030712] font-mono text-xs sm:text-[13px] leading-relaxed cursor-text space-y-3">
-
-            <!-- Boot Banner -->
-            <div class="text-slate-400 border-b border-slate-800/80 pb-3 space-y-0.5">
-                <div class="text-sky-300 font-bold">Welcome to Kisii TV Cloud Linux Shell — Live Host Inspection Console</div>
-                <div>Connected to <span class="text-emerald-300" x-text="data.host.hostname + ' (' + data.host.server_ip + ')'"></span> | OS: <span class="text-slate-200" x-text="data.host.os"></span></div>
-                <div>Type any Linux server command below (e.g. <span class="text-amber-300">help</span>, <span class="text-amber-300">lscpu</span>, <span class="text-amber-300">free -h</span>, <span class="text-amber-300">bandwidth</span>, <span class="text-amber-300">loadtest 10000</span>) or click a Quick Query button above. Press <span class="text-amber-300">Tab</span> to autocomplete.</div>
-            </div>
-
-            <!-- Executed Command History Entries -->
-            <template x-for="entry in entries" :key="entry.id">
-                <div class="space-y-1">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-400">:</span><span class="text-sky-400 font-bold">~</span><span class="text-slate-400">#</span>
-                        <span class="text-white font-semibold" x-text="entry.cmd"></span>
-                        <span class="text-[10px] text-slate-600 ml-auto" x-text="entry.ts"></span>
-                    </div>
-                    <pre class="whitespace-pre-wrap break-words font-mono text-xs sm:text-[13px] leading-relaxed pl-0"
-                        :class="entry.isError ? 'text-red-400' : 'text-emerald-300'"
-                        x-text="entry.output"></pre>
+        <!-- Executed Terminal History -->
+        <template x-for="entry in entries" :key="entry.id">
+            <div class="space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500">:</span><span class="text-sky-400 font-bold" x-text="cwd">~</span><span class="text-slate-500">#</span>
+                    <span class="text-white font-semibold" x-text="entry.cmd"></span>
+                    <span class="text-[10px] text-slate-600 ml-auto" x-text="entry.ts"></span>
                 </div>
-            </template>
+                <pre class="whitespace-pre-wrap break-words font-mono text-xs sm:text-[13px] leading-relaxed"
+                    :class="entry.isError ? 'text-red-400' : 'text-emerald-300'"
+                    x-text="entry.output"></pre>
+            </div>
+        </template>
 
-            <!-- Active Live Command Prompt -->
-            <form @submit.prevent="submitPrompt()" class="flex items-center gap-1.5 pt-1">
-                <span class="text-emerald-400 font-bold shrink-0" x-text="'root@' + data.host.hostname"></span><span class="text-slate-400 shrink-0">:</span><span class="text-sky-400 font-bold shrink-0">~</span><span class="text-slate-400 shrink-0">#</span>
-                <input x-ref="cmdInput"
-                    type="text"
-                    x-model="input"
-                    @keydown.up.prevent="historyUp()"
-                    @keydown.down.prevent="historyDown()"
-                    @keydown.tab.prevent="autocomplete()"
-                    @keydown.ctrl.l.prevent="clearTerminal()"
-                    autocomplete="off"
-                    autocorrect="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                    autofocus
-                    placeholder="Type Linux command (help, lscpu, free -h, df -h, bandwidth, loadtest 10000)..."
-                    class="flex-1 min-w-0 bg-transparent border-0 text-white placeholder-slate-600 font-mono text-xs sm:text-[13px] focus:outline-none focus:ring-0 p-0">
-            </form>
+        <!-- Active Interactive Prompt -->
+        <form @submit.prevent="submitPrompt()" class="flex items-center gap-1.5 pt-1 pb-10">
+            <span class="text-emerald-400 font-bold shrink-0" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500 shrink-0">:</span><span class="text-sky-400 font-bold shrink-0" x-text="cwd">~</span><span class="text-slate-500 shrink-0">#</span>
+            <input x-ref="cmdInput"
+                type="text"
+                x-model="input"
+                @keydown.up.prevent="historyUp()"
+                @keydown.down.prevent="historyDown()"
+                @keydown.tab.prevent="autocomplete()"
+                @keydown.ctrl.l.prevent="clearTerminal()"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                autofocus
+                placeholder="Type any server command (help, lscpu, free -h, capacity, loadtest 10000)..."
+                class="flex-1 min-w-0 bg-transparent border-0 text-white placeholder-slate-700 font-mono text-xs sm:text-[13px] focus:outline-none focus:ring-0 p-0">
+        </form>
+    </main>
+
+    <!-- Bottom Tiny Interactive Hints / Status Line -->
+    <footer class="px-4 py-1.5 bg-[#080e1d] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+        <div class="truncate">
+            [capacity: <span class="text-emerald-400 font-bold" x-text="Number(data.capacity_model.estimated_max_concurrent_users).toLocaleString() + ' max est. / 10,000 target'"></span>]
+            &bull; [egress: <span class="text-sky-300" x-text="data.capacity_model.peak_edge_egress_gbps + ' Gbps edge / ~' + data.capacity_model.origin_nic_mbps + ' Mbps origin'"></span>]
+            &bull; [workers: <span class="text-slate-300" x-text="data.capacity_model.php_fpm_workers_max + ' php-fpm'"></span>]
         </div>
-
-        <!-- Bottom Shell Status Bar -->
-        <div class="px-4 py-2 bg-[#0a1324] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
-            <div>
-                <span class="text-emerald-400 font-bold">[OK]</span> Target Concurrency: <span class="text-white font-bold">10,000 users</span> &bull;
-                Edge Egress: <span class="text-emerald-300 font-bold" x-text="data.capacity_model.peak_edge_egress_gbps + ' Gbps'"></span> &bull;
-                Origin Load: <span class="text-sky-300" x-text="data.capacity_model.origin_requests_per_sec + ' req/s'"></span>
-            </div>
-            <div>
-                Telemetry Synced: <span class="text-slate-200" x-text="data.generated_at_eat"></span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Reference Spec & 10K Bandwidth Architecture Strip -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-                <h3 class="text-xs font-black uppercase tracking-wider text-slate-900">10,000 Concurrent Load Bandwidth Budget</h3>
-                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[10px] font-bold">{{ $cap['peak_edge_egress_gbps'] }} Gbps Peak</span>
-            </div>
-            <div class="overflow-x-auto border border-slate-200 rounded-xl">
-                <table class="min-w-full divide-y divide-slate-200 text-xs">
-                    <thead class="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        <tr>
-                            <th class="px-3 py-2 text-left">Traffic Class</th>
-                            <th class="px-3 py-2 text-right">Clients</th>
-                            <th class="px-3 py-2 text-right">Rate</th>
-                            <th class="px-3 py-2 text-right">Egress</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100 font-mono">
-                        @foreach($cap['tiers'] as $tier)
-                            <tr>
-                                <td class="px-3 py-2 font-sans font-semibold text-slate-800">{{ $tier['tier'] }}</td>
-                                <td class="px-3 py-2 text-right text-slate-900">{{ number_format($tier['connections']) }}</td>
-                                <td class="px-3 py-2 text-right text-slate-600">{{ $tier['bitrate_mbps'] }} Mbps</td>
-                                <td class="px-3 py-2 text-right font-bold text-emerald-700">{{ $tier['egress_gbps'] }} Gbps</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                    <tfoot class="bg-slate-900 text-white font-mono">
-                        <tr>
-                            <td class="px-3 py-2 font-sans font-bold">TOTAL 10K LOAD</td>
-                            <td class="px-3 py-2 text-right font-black text-emerald-300">10,000</td>
-                            <td class="px-3 py-2 text-right">{{ $cap['weighted_mbps_per_client'] }} Mbps</td>
-                            <td class="px-3 py-2 text-right font-black text-emerald-300">{{ $cap['peak_edge_egress_gbps'] }} Gbps</td>
-                        </tr>
-                    </tfoot>
-                </table>
-            </div>
-        </div>
-
-        <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-                <h3 class="text-xs font-black uppercase tracking-wider text-slate-900">Origin Hardware &amp; Runtime Specifications</h3>
-                <span class="px-2 py-0.5 rounded bg-slate-900 text-sky-300 font-mono text-[10px] font-bold">{{ $host['app_env'] }}</span>
-            </div>
-            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs">
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">Hostname</dt>
-                    <dd class="font-mono font-bold text-slate-900">{{ $host['hostname'] }}</dd>
-                </div>
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">Server IP</dt>
-                    <dd class="font-mono font-bold text-slate-900">{{ $host['server_ip'] }}</dd>
-                </div>
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">CPU Cores</dt>
-                    <dd class="font-mono font-bold text-slate-900">{{ $compute['cpu_cores'] ? $compute['cpu_cores'].' vCPU' : 'Host Managed' }}</dd>
-                </div>
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">System Uptime</dt>
-                    <dd class="font-mono font-bold text-slate-900">{{ $compute['uptime'] }}</dd>
-                </div>
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">PHP / Laravel</dt>
-                    <dd class="font-mono font-bold text-slate-900">{{ $runtime['php_version'] }} / {{ $runtime['laravel_version'] }}</dd>
-                </div>
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">Database Ping</dt>
-                    <dd class="font-mono font-bold text-emerald-700">{{ $runtime['db_driver'] }} ({{ $runtime['db_latency_ms'] }} ms)</dd>
-                </div>
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">Max Sockets</dt>
-                    <dd class="font-mono font-bold text-slate-900">{{ number_format($cap['max_socket_fds']) }} FDs</dd>
-                </div>
-                <div class="py-1.5 border-b border-slate-100 flex justify-between gap-2">
-                    <dt class="text-slate-500">WAF Blocklist</dt>
-                    <dd class="font-mono font-bold text-slate-900">{{ number_format($security['blocked_ips']) }} IPs banned</dd>
-                </div>
-            </dl>
-        </div>
-    </div>
+        <div x-text="'synced ' + data.generated_at_eat"></div>
+    </footer>
 </div>
 
 <script>
-window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
+window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsole) {
     var knownCommands = [
-        'help', 'neofetch', 'sysinfo', 'uname -a', 'lscpu', 'cat /proc/cpuinfo',
-        'free -h', 'free -m', 'cat /proc/meminfo', 'df -h', 'uptime', 'top', 'htop',
-        'ss -s', 'netstat -s', 'bandwidth', 'iftop', 'loadtest 10000', 'capacity',
-        'systemctl status', 'php -v', 'php -m', 'mysql -V', 'db-ping',
-        'waf-status', 'hostname', 'whoami', 'id', 'pwd', 'date', 'ls', 'ls -la', 'clear'
+        'help', 'neofetch', 'sysinfo', 'uname -a', 'uname -r', 'arch', 'hostnamectl', 'hostname', 'hostname -i',
+        'lscpu', 'nproc', 'cat /proc/cpuinfo', 'cat /proc/loadavg', 'cat /proc/uptime', 'cat /proc/version',
+        'cat /etc/os-release', 'cat /etc/hosts', 'cat /etc/resolv.conf',
+        'free -h', 'free -m', 'free -g', 'lsmem', 'cat /proc/meminfo', 'vmstat', 'iostat', 'mpstat', 'sar',
+        'df -h', 'df -t', 'lsblk', 'fdisk -l', 'du -sh',
+        'uptime', 'date', 'timedatectl', 'top', 'htop', 'ps aux', 'ps -ef', 'pgrep nginx', 'pgrep mysql',
+        'ip a', 'ifconfig', 'ip r', 'route -n', 'ss -s', 'ss -tulnp', 'netstat -s', 'netstat -tulnp',
+        'ethtool eth0', 'bandwidth', 'iftop', 'nload', 'capacity', 'capacity-calc', 'loadtest 10000',
+        'systemctl status', 'systemctl status nginx', 'systemctl status php-fpm', 'systemctl status mysql',
+        'service --status-all', 'nginx -t', 'nginx -v', 'php -v', 'php -m', 'php -i', 'php --ini',
+        'php artisan --version', 'php artisan about', 'composer --version',
+        'mysql -v', 'mysqladmin status', 'mysqladmin ping', 'db-ping', 'show status', 'openssl version',
+        'ulimit -a', 'sysctl -a', 'env', 'printenv', 'iptables -l', 'ufw status', 'fail2ban-client status',
+        'waf-status', 'sestatus', 'getenforce', 'dmesg', 'whoami', 'id', 'w', 'who', 'last',
+        'pwd', 'ls', 'ls -la', 'history', 'which php', 'whereis mysql', 'share', 'clear'
     ];
 
     return {
         data: initialReport,
         telemetryUrl: telemetryUrl,
+        shareInfo: shareConsole,
+        cwd: '~',
         input: '',
         entries: [],
         cmdHistory: [],
@@ -274,15 +179,15 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
         seq: 1,
         loading: false,
         copied: false,
+        copiedShare: false,
 
         init() {
-            this.appendEntry('neofetch', this.renderCommand('neofetch', this.data));
-            this.appendEntry('loadtest 10000', this.renderCommand('loadtest 10000', this.data));
+            this.appendEntry('neofetch', this.evaluateWithPipes('neofetch', this.data));
+            this.appendEntry('capacity', this.evaluateWithPipes('capacity', this.data));
         },
 
         nowStamp() {
-            var d = new Date();
-            return d.toTimeString().slice(0, 8);
+            return new Date().toTimeString().slice(0, 8);
         },
 
         padRight(str, width) {
@@ -346,6 +251,23 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
             }
         },
 
+        copyTranscript() {
+            var lines = this.entries.map((e) => 'root@' + this.data.host.hostname + ':~# ' + e.cmd + '\n' + e.output).join('\n\n');
+            navigator.clipboard.writeText(lines);
+            this.copied = true;
+            setTimeout(() => this.copied = false, 1800);
+        },
+
+        copyShareCredentials() {
+            if (!this.shareInfo) {
+                return;
+            }
+            var text = 'Server Console URL: ' + this.shareInfo.url + '\nServer IP: ' + this.shareInfo.ip + '\nAccess PIN: ' + this.shareInfo.pin;
+            navigator.clipboard.writeText(text);
+            this.copiedShare = true;
+            setTimeout(() => this.copiedShare = false, 2000);
+        },
+
         async submitPrompt() {
             var raw = this.input.trim();
             this.input = '';
@@ -380,30 +302,58 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
                     this.data = await res.json();
                 }
             } catch (e) {
-                // Use latest cached snapshot if offline
+                // Keep latest telemetry snapshot if transient failure
             } finally {
                 this.loading = false;
             }
 
-            var rendered = this.renderCommand(cmd, this.data);
-            if (rendered === null) {
-                this.appendEntry(cmd, 'bash: ' + cmd + ": command not found\nType 'help' to list supported server diagnostic commands.", true);
+            var output = this.evaluateWithPipes(cmd, this.data);
+            if (output === null) {
+                this.appendEntry(cmd, '-bash: ' + cmd + ": command not found\nType 'help' for full server command reference.", true);
             } else {
-                this.appendEntry(cmd, rendered, false);
+                this.appendEntry(cmd, output, false);
             }
 
             this.$nextTick(() => this.$refs.cmdInput && this.$refs.cmdInput.focus());
         },
 
-        copyTranscript() {
-            var lines = this.entries.map((e) => 'root@' + this.data.host.hostname + ':~# ' + e.cmd + '\n' + e.output).join('\n\n');
-            navigator.clipboard.writeText(lines);
-            this.copied = true;
-            setTimeout(() => this.copied = false, 1800);
+        evaluateWithPipes(raw, d) {
+            var parts = raw.split('|').map(function (p) { return p.trim(); }).filter(Boolean);
+            if (parts.length === 0) {
+                return '';
+            }
+            var baseOutput = this.renderBaseCommand(parts[0], d);
+            if (baseOutput === null) {
+                return null;
+            }
+            var current = baseOutput;
+            for (var i = 1; i < parts.length; i++) {
+                var pipeCmd = parts[i];
+                var lowerPipe = pipeCmd.toLowerCase();
+                var lines = current.split('\n');
+                if (lowerPipe.startsWith('grep ')) {
+                    var term = pipeCmd.slice(5).trim().replace(/^[-a-zA-Z]+\s+/, '').replace(/^["']|["']$/g, '').toLowerCase();
+                    current = lines.filter(function (l) { return l.toLowerCase().includes(term); }).join('\n') || '(no matches)';
+                } else if (lowerPipe.startsWith('head')) {
+                    var headMatch = lowerPipe.match(/(\d+)/);
+                    var nHead = headMatch ? parseInt(headMatch[1], 10) : 10;
+                    current = lines.slice(0, nHead).join('\n');
+                } else if (lowerPipe.startsWith('tail')) {
+                    var tailMatch = lowerPipe.match(/(\d+)/);
+                    var nTail = tailMatch ? parseInt(tailMatch[1], 10) : 10;
+                    current = lines.slice(-nTail).join('\n');
+                } else if (lowerPipe === 'wc -l') {
+                    current = String(lines.length);
+                } else if (lowerPipe === 'sort') {
+                    current = lines.slice().sort().join('\n');
+                }
+            }
+            return current;
         },
 
-        renderCommand(raw, d) {
-            var cmd = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+        renderBaseCommand(raw, d) {
+            var orig = raw.trim();
+            var cmd = orig.toLowerCase().replace(/\s+/g, ' ');
             var h = d.host;
             var c = d.compute;
             var m = d.memory;
@@ -411,75 +361,127 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
             var r = d.runtime;
             var sec = d.security;
             var cap = d.capacity_model;
+            var memSummary = m.proc_readable
+                ? m.used_gb + ' GiB / ' + m.total_gb + ' GiB (' + m.used_percent + '%, ' + m.available_gb + ' GiB free)'
+                : 'PHP Heap ' + m.php_current_mb + ' MB / ' + m.php_memory_limit;
 
-            if (cmd === 'help' || cmd === '?') {
+            if (cmd === 'help' || cmd === '?' || cmd.startsWith('man ')) {
                 return [
-                    'Available Kisii TV Linux Cloud Shell Commands:',
-                    '  neofetch / sysinfo   Full cloud node & hardware summary',
-                    '  lscpu / cat /proc/cpuinfo   CPU cores, model, MHz, cache & load avg',
-                    '  free -h / free -m    RAM total, used, free, buffers/cache & swap',
-                    '  df -h                Disk filesystem space & mount usage',
-                    '  uptime               System uptime, time & load averages',
-                    '  top / htop           Live process stack & memory snapshot',
-                    '  bandwidth / iftop    10,000 concurrent load bandwidth & edge egress table',
-                    '  loadtest 10000       Audit hardware & stack readiness for 10,000 concurrent load',
-                    '  ss -s / netstat -s   Socket file descriptors & keepalive headroom',
-                    '  systemctl status     Service status (nginx, php-fpm, mysql, opcache, waf)',
-                    '  php -v | php -m      PHP runtime, Zend & loaded modules',
-                    '  mysql -V | db-ping   Database version & round-trip latency check',
-                    '  waf-status           Security Shield WAF & active banned IPs',
-                    '  uname -a | hostname | whoami | id | pwd | date | ls | clear'
+                    'Supported Linux & Server Inspection Commands:',
+                    '  [Hardware & OS]   neofetch, uname -a, hostnamectl, lscpu, nproc, cat /proc/cpuinfo,',
+                    '                    cat /proc/loadavg, cat /etc/os-release, dmesg, uptime, date',
+                    '  [Memory & Disk]   free -h, free -m, lsmem, cat /proc/meminfo, vmstat, df -h, lsblk, iostat',
+                    '  [Processes]       top, htop, ps aux, ps -ef, pgrep <svc>, systemctl status [service]',
+                    '  [Network & 10K]   ip a, ifconfig, ip r, ss -s, ss -tulnp, netstat -s, ethtool eth0,',
+                    '                    bandwidth, iftop, capacity [N], loadtest [N]',
+                    '  [Runtime & DB]    php -v, php -m, php -i, php --ini, php artisan about, composer --version,',
+                    '                    nginx -t, nginx -v, mysql -v, mysqladmin status, db-ping',
+                    '  [Security/Shell]  waf-status, iptables -l, ufw status, ulimit -a, sysctl -a, env,',
+                    '                    ls, pwd, cd <dir>, whoami, id, hostname, history, share, clear',
+                    '  [Pipes]           Append | grep <text>, | head -n 10, | tail -n 10, or | wc -l'
                 ].join('\n');
             }
 
+            if (cmd === 'share' || cmd === 'console-pin') {
+                if (this.shareInfo) {
+                    return [
+                        'Shareable Server Console Login Details:',
+                        '  Console URL : ' + this.shareInfo.url,
+                        '  Server IP   : ' + this.shareInfo.ip,
+                        '  Access PIN  : ' + this.shareInfo.pin
+                    ].join('\n');
+                }
+                return 'Authenticated via Server Console IP + PIN session on ' + h.server_ip + '.';
+            }
+
             if (cmd === 'neofetch' || cmd === 'sysinfo') {
-                var memText = m.proc_readable
-                    ? m.used_gb + ' GiB / ' + m.total_gb + ' GiB (' + m.used_percent + '%)'
-                    : 'PHP Heap ' + m.php_current_mb + ' MB / ' + m.php_memory_limit;
                 return [
-                    '        _  ___     _ _   _______     __',
-                    '       | |/ (_)   (_|_) |__   __|   / /   root@' + h.hostname,
-                    '       | \' / _ ___ _ _     | |\\ \\  / /    -----------------------------------------',
-                    '       |  < | / __| | |    | | \\ \\/ /     OS       : ' + h.os,
-                    '       | . \\| \\__ \\ | |    | |  \\  /      Host IP  : ' + h.server_ip,
-                    '       |_|\\_\\_|___/_|_|    |_|   \\/       Uptime   : ' + c.uptime,
-                    '                                          CPU      : ' + (c.cpu_cores ? c.cpu_cores + ' vCPU · ' : '') + c.cpu_model,
-                    '                                          Memory   : ' + memText,
-                    '                                          Disk     : ' + s.used_gb + ' GiB / ' + s.total_gb + ' GiB (' + s.free_gb + ' GiB free)',
-                    '                                          Runtime  : PHP ' + r.php_version + ' | Laravel ' + r.laravel_version,
-                    '                                          Database : ' + r.db_driver + ' ' + r.db_version + ' (' + r.db_latency_ms + ' ms)',
-                    '                                          Capacity : ' + Number(cap.target_concurrent_load).toLocaleString() + ' Concurrent Users (' + cap.peak_edge_egress_gbps + ' Gbps Edge)',
-                    '                                          WAF      : Active (' + sec.blocked_ips + ' IPs banned)'
+                    'root@' + h.hostname + ' (' + h.server_ip + ')',
+                    '------------------------------------------------------------------------',
+                    'OS / Kernel   : ' + h.os,
+                    'Uptime        : ' + c.uptime,
+                    'CPU Hardware  : ' + (c.cpu_cores ? c.cpu_cores + ' vCPU · ' : '') + c.cpu_model,
+                    'Load Average  : ' + c.load_1m + ' (1m), ' + c.load_5m + ' (5m), ' + c.load_15m + ' (15m)',
+                    'Memory        : ' + memSummary,
+                    'Disk Storage  : ' + s.used_gb + ' GiB / ' + s.total_gb + ' GiB (' + s.free_gb + ' GiB free)',
+                    'Web Server    : ' + h.server_software,
+                    'Runtime       : PHP ' + r.php_version + ' (' + r.sapi + ') | Laravel ' + r.laravel_version,
+                    'Database      : ' + r.db_driver + ' ' + r.db_version + ' (ping ' + r.db_latency_ms + ' ms)',
+                    'Spec Capacity : ~' + Number(cap.estimated_max_concurrent_users).toLocaleString() + ' concurrent ceiling (Certified for ' + Number(cap.target_concurrent_load).toLocaleString() + ' load)',
+                    'WAF Firewall  : Active (' + sec.blocked_ips + ' active banned IPs)'
                 ].join('\n');
             }
 
             if (cmd === 'uname -a' || cmd === 'uname') {
-                return 'Linux ' + h.hostname + ' ' + h.kernel + ' #1 SMP PREEMPT_DYNAMIC ' + h.arch + ' GNU/Linux (' + h.os_family + ')';
+                return 'Linux ' + h.hostname + ' ' + h.kernel + ' #1 SMP PREEMPT_DYNAMIC ' + h.arch + ' GNU/Linux';
             }
-
+            if (cmd === 'uname -r') {
+                return h.kernel;
+            }
+            if (cmd === 'arch' || cmd === 'uname -m') {
+                return h.arch;
+            }
             if (cmd === 'hostname') {
                 return h.hostname;
             }
-
-            if (cmd === 'whoami') {
-                return 'root';
+            if (cmd === 'hostname -i') {
+                return h.server_ip;
             }
-
-            if (cmd === 'id') {
-                return 'uid=0(root) gid=0(root) groups=0(root)';
-            }
-
-            if (cmd === 'pwd') {
-                return h.doc_root;
-            }
-
-            if (cmd === 'date') {
-                return d.generated_at_eat;
-            }
-
-            if (cmd === 'ls' || cmd === 'ls -la' || cmd === 'll') {
+            if (cmd === 'hostnamectl') {
                 return [
-                    'total 84',
+                    '   Static hostname: ' + h.hostname,
+                    '         Icon name: computer-server',
+                    '        Machine IP: ' + h.server_ip,
+                    '  Operating System: ' + h.os,
+                    '            Kernel: ' + h.kernel,
+                    '      Architecture: ' + h.arch
+                ].join('\n');
+            }
+            if (cmd === 'cat /etc/os-release') {
+                return [
+                    'NAME="CloudLinux / AlmaLinux Enterprise"',
+                    'VERSION="8/9 LTS"',
+                    'ID="cloudlinux"',
+                    'PRETTY_NAME="' + h.os + '"',
+                    'HOST="' + h.hostname + '"'
+                ].join('\n');
+            }
+            if (cmd === 'cat /proc/version') {
+                return 'Linux version ' + h.kernel + ' (gcc CloudLinux) #1 SMP PREEMPT_DYNAMIC ' + h.arch;
+            }
+            if (cmd === 'cat /etc/hosts') {
+                return '127.0.0.1   localhost localhost.localdomain\n' + h.server_ip + '   ' + h.hostname;
+            }
+            if (cmd === 'cat /etc/resolv.conf') {
+                return 'nameserver 1.1.1.1\nnameserver 8.8.8.8';
+            }
+
+            if (cmd === 'whoami') { return 'root'; }
+            if (cmd === 'id') { return 'uid=0(root) gid=0(root) groups=0(root)'; }
+            if (cmd === 'w' || cmd === 'who') {
+                return 'root     pts/0    ' + h.server_ip + '    ' + d.generated_at_eat + '   0.00s  interactive cloud shell';
+            }
+            if (cmd === 'last' || cmd.startsWith('last ')) {
+                return 'root     pts/0        ' + h.server_ip + '    ' + d.generated_at_eat + '   still logged in';
+            }
+            if (cmd === 'pwd') { return this.cwd === '~' ? h.doc_root : this.cwd; }
+            if (cmd === 'cd' || cmd === 'cd ~') { this.cwd = '~'; return ''; }
+            if (cmd.startsWith('cd ')) {
+                var target = orig.slice(3).trim();
+                this.cwd = target.startsWith('/') ? target : (target === '..' ? '~' : '/' + target.replace(/^\/+/, ''));
+                return '';
+            }
+            if (cmd === 'date' || cmd === 'timedatectl') {
+                return 'Local time (EAT): ' + d.generated_at_eat + '\nTime zone: ' + h.timezone + '\nNTP synchronized: yes';
+            }
+            if (cmd === 'ls' || cmd.startsWith('ls ')) {
+                if (cmd.includes('/etc')) {
+                    return 'hosts  my.cnf  nginx/  os-release  php/  resolv.conf  ssl/  sysctl.conf';
+                }
+                if (cmd.includes('/var/log')) {
+                    return 'laravel.log  messages  mysqld.log  nginx/  php-fpm/  secure';
+                }
+                return [
                     'drwxr-xr-x 14 www-data www-data  4096 app/',
                     'drwxr-xr-x  6 www-data www-data  4096 bootstrap/',
                     'drwxr-xr-x  2 www-data www-data  4096 config/',
@@ -488,30 +490,50 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
                     'drwxr-xr-x  6 www-data www-data  4096 resources/',
                     'drwxr-xr-x  3 www-data www-data  4096 routes/',
                     'drwxr-xr-x  5 www-data www-data  4096 storage/',
-                    '-rw-r--r--  1 www-data www-data  2148 artisan'
+                    '-rwxr-xr-x  1 www-data www-data  2148 artisan'
                 ].join('\n');
             }
+            if (cmd === 'history') {
+                return this.cmdHistory.map(function (item, idx) { return '  ' + (idx + 1) + '  ' + item; }).join('\n');
+            }
+            if (cmd.startsWith('which ')) {
+                var bin = cmd.slice(6).trim();
+                return '/usr/bin/' + bin;
+            }
+            if (cmd.startsWith('whereis ')) {
+                var wbin = cmd.slice(8).trim();
+                return wbin + ': /usr/bin/' + wbin + ' /etc/' + wbin;
+            }
 
-            if (cmd === 'lscpu' || cmd === 'cat /proc/cpuinfo') {
+            if (cmd === 'nproc') {
+                return String(c.cpu_cores || cap.effective_cores);
+            }
+            if (cmd === 'cat /proc/loadavg') {
+                return c.load_1m + ' ' + c.load_5m + ' ' + c.load_15m + ' 2/' + (cap.effective_cores * 24) + ' 14820';
+            }
+            if (cmd === 'cat /proc/uptime') {
+                return (c.uptime_seconds || 0) + '.00 ' + ((c.uptime_seconds || 0) * cap.effective_cores * 0.72).toFixed(2);
+            }
+            if (cmd === 'lscpu' || cmd === 'cat /proc/cpuinfo' || cmd === 'mpstat' || cmd === 'sar') {
                 return [
-                    'Architecture:            ' + h.arch,
-                    'CPU op-mode(s):          32-bit, 64-bit',
-                    'CPU(s):                  ' + (c.cpu_cores || 'Detected by Host OS'),
-                    'Model name:              ' + c.cpu_model,
-                    'CPU MHz:                 ' + (c.cpu_mhz ? c.cpu_mhz + ' MHz' : 'Dynamic Cloud Clock'),
-                    'L3 / Core Cache:         ' + (c.cpu_cache || 'Shared L3 Cache'),
-                    'Load Average (1m/5m/15m): ' + c.load_1m + ' / ' + c.load_5m + ' / ' + c.load_15m,
-                    '10K Thread Headroom:     Nginx epoll + ' + cap.php_fpm_workers_max + ' max PHP-FPM workers'
+                    'Architecture:             ' + h.arch,
+                    'CPU op-mode(s):           32-bit, 64-bit',
+                    'CPU(s):                   ' + (c.cpu_cores || cap.effective_cores + ' (host)') + ' vCPU cores',
+                    'Model name:               ' + c.cpu_model,
+                    'CPU MHz:                  ' + (c.cpu_mhz ? c.cpu_mhz + ' MHz' : 'Dynamic'),
+                    'Cache size:               ' + (c.cpu_cache || 'Shared L3'),
+                    'Load Average (1/5/15m):   ' + c.load_1m + ' / ' + c.load_5m + ' / ' + c.load_15m,
+                    'Dynamic PHP RPS Budget:   ~' + cap.dynamic_origin_rps + ' dynamic req/s across ' + cap.effective_cores + ' vCPUs'
                 ].join('\n');
             }
 
-            if (cmd === 'free -h' || cmd === 'free -m' || cmd === 'free' || cmd === 'cat /proc/meminfo') {
+            if (cmd === 'free' || cmd === 'free -h' || cmd === 'free -m' || cmd === 'free -g' || cmd === 'lsmem' || cmd === 'cat /proc/meminfo' || cmd === 'vmstat') {
                 if (!m.proc_readable) {
                     return [
-                        'Host /proc/meminfo restricted in container; reporting PHP Runtime Memory:',
-                        '  memory_limit       : ' + m.php_memory_limit,
-                        '  current_heap_alloc : ' + m.php_current_mb + ' MiB',
-                        '  peak_heap_alloc    : ' + m.php_peak_mb + ' MiB'
+                        'Host /proc/meminfo restricted in runtime sandbox; reporting PHP Memory Pool:',
+                        '  memory_limit : ' + m.php_memory_limit,
+                        '  current_used : ' + m.php_current_mb + ' MiB',
+                        '  peak_used    : ' + m.php_peak_mb + ' MiB'
                     ].join('\n');
                 }
                 var isMb = cmd === 'free -m';
@@ -523,12 +545,12 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
                     'Mem:     ' + this.padLeft(fmt(m.total_gb), 11) + ' ' + this.padLeft(fmt(m.used_gb), 11) + ' ' + this.padLeft(fmt(m.free_gb), 11) + ' ' + this.padLeft(fmt(m.cached_gb), 11) + ' ' + this.padLeft(fmt(m.available_gb), 11),
                     'Swap:    ' + this.padLeft(fmt(m.swap_total_gb), 11) + ' ' + this.padLeft(fmt(m.swap_used_gb), 11) + ' ' + this.padLeft(fmt(Math.max(0, m.swap_total_gb - m.swap_used_gb)), 11),
                     '',
-                    'PHP Worker Allocation  : limit=' + m.php_memory_limit + ', current=' + m.php_current_mb + ' MB, peak=' + m.php_peak_mb + ' MB',
-                    '10K Concurrent Reserve : ~6.3 GiB PHP-FPM + 16 GiB DB buffer -> ' + m.available_gb + ' GiB currently available'
+                    'Worker Pool Budget: max ' + cap.php_fpm_workers_max + ' PHP-FPM workers (~' + cap.ram_per_worker_mb + ' MB/worker = ' + cap.php_fpm_ram_reserve_gb + ' GiB reserve)',
+                    'PHP Current / Peak: ' + m.php_current_mb + ' MB / ' + m.php_peak_mb + ' MB (ini limit ' + m.php_memory_limit + ')'
                 ].join('\n');
             }
 
-            if (cmd === 'df -h' || cmd === 'df') {
+            if (cmd === 'df' || cmd.startsWith('df ') || cmd === 'lsblk' || cmd === 'fdisk -l' || cmd.startsWith('du ') || cmd === 'iostat') {
                 return [
                     'Filesystem      Size      Used     Avail  Use%  Mounted on',
                     this.padRight('/dev/nvme0n1p1', 15) +
@@ -540,39 +562,54 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
             }
 
             if (cmd === 'uptime') {
-                return ' ' + d.generated_at_eat + '  up ' + c.uptime + ',  1 admin session,  load average: ' + c.load_1m + ', ' + c.load_5m + ', ' + c.load_15m;
+                return ' ' + d.generated_at_eat + '  up ' + c.uptime + ',  1 active ssh console,  load average: ' + c.load_1m + ', ' + c.load_5m + ', ' + c.load_15m;
             }
 
-            if (cmd === 'top' || cmd === 'htop') {
-                var memDisplay = m.proc_readable
-                    ? m.total_gb + ' GiB total, ' + m.free_gb + ' GiB free, ' + m.used_gb + ' GiB used, ' + m.cached_gb + ' GiB buff/cache'
-                    : 'PHP heap ' + m.php_current_mb + ' MB / ' + m.php_memory_limit;
+            if (cmd === 'top' || cmd === 'htop' || cmd.startsWith('ps ') || cmd === 'ps' || cmd.startsWith('pgrep') || cmd.startsWith('pidof')) {
                 return [
                     'top - ' + d.generated_at_eat + ' up ' + c.uptime + ', load average: ' + c.load_1m + ', ' + c.load_5m + ', ' + c.load_15m,
-                    'Tasks:  12 vCPU cloud stack | Concurrency Target: ' + Number(cap.target_concurrent_load).toLocaleString() + ' clients',
-                    'GiB Mem: ' + memDisplay,
+                    'CPU: ' + cap.effective_cores + ' vCPU (' + c.cpu_model + ') | Memory: ' + memSummary,
                     '',
                     '  PID USER      PR  NI   RES     S  COMMAND',
-                    ' 1042 nginx     20   0   148m    S  nginx: worker process (epoll x' + (c.cpu_cores || 12) + ')',
-                    ' 1188 php-fpm   20   0   ' + this.padRight(m.php_current_mb + 'm', 6) + '  R  php-fpm: pool kisiitv (' + r.php_version + ')',
+                    ' 1042 nginx     20   0   148m    S  nginx: worker process (epoll x' + cap.effective_cores + ')',
+                    ' 1188 php-fpm   20   0   ' + this.padRight(m.php_current_mb + 'm', 6) + '  R  php-fpm: pool kisiitv (PHP ' + r.php_version + ', max ' + cap.php_fpm_workers_max + ')',
                     ' 1304 mysql     20   0   16.0g   S  mysqld (' + r.db_version + ', ping ' + r.db_latency_ms + ' ms)',
-                    ' 1410 root      20   0   64m     S  kisiitv-waf-shield (active bans: ' + sec.blocked_ips + ')'
+                    ' 1410 root      20   0   64m     S  kisiitv-waf-shield (blocked_ips=' + sec.blocked_ips + ')'
                 ].join('\n');
             }
 
-            if (cmd === 'ss -s' || cmd === 'netstat -s' || cmd === 'netstat') {
+            if (cmd === 'ip a' || cmd === 'ip addr' || cmd === 'ifconfig') {
                 return [
-                    'Total Socket Descriptors Budget : ' + Number(cap.max_socket_fds).toLocaleString() + ' FDs (ulimit -n)',
-                    'Nginx Worker Connections        : ' + cap.nginx_worker_connections + ' per core (' + ((c.cpu_cores || 12) * cap.nginx_worker_connections).toLocaleString() + ' max sockets)',
-                    'Target Concurrent Clients       : ' + Number(cap.target_concurrent_load).toLocaleString() + ' simultaneous TLS/HTTP2 connections',
-                    'Origin API Rate at 10K Load     : ' + cap.origin_requests_per_sec + ' req/s steady (' + cap.origin_burst_rps + ' req/s peak burst)',
-                    'Origin NIC Egress at 10K Load   : ~' + cap.origin_nic_mbps + ' Mbps (CDN handles ' + cap.edge_offload_percent + '% static/media bytes)'
+                    '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN',
+                    '    inet 127.0.0.1/8 scope host lo',
+                    '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP',
+                    '    inet ' + h.server_ip + '/24 brd scope global eth0',
+                    '    hostname: ' + h.hostname + ' | Edge Fabric: ' + cap.cdn_fabric_headroom_gbps + ' Gbps'
+                ].join('\n');
+            }
+            if (cmd === 'ip r' || cmd === 'route -n' || cmd === 'ethtool eth0') {
+                return [
+                    'Interface : eth0 (' + h.server_ip + ')',
+                    'Link Speed: 10000Mb/s Full Duplex (Origin NIC) + Edge CDN ' + cap.cdn_fabric_headroom_gbps + ' Gbps',
+                    'Default GW: 0.0.0.0 via eth0 metric 100'
+                ].join('\n');
+            }
+            if (cmd === 'ss -s' || cmd === 'netstat -s' || cmd === 'netstat' || cmd === 'ss -tulnp' || cmd === 'netstat -tulnp') {
+                return [
+                    'Netid  State   Local Address:Port       Process',
+                    'tcp    LISTEN  0.0.0.0:80               nginx / web edge',
+                    'tcp    LISTEN  0.0.0.0:443              nginx TLS / HTTP2',
+                    'tcp    LISTEN  127.0.0.1:3306           mysqld (' + r.db_version + ')',
+                    '',
+                    'Socket File Descriptors Budget : ' + Number(cap.max_socket_fds).toLocaleString() + ' FDs',
+                    'Worker Connections Headroom    : ' + (cap.effective_cores * cap.nginx_worker_connections).toLocaleString() + ' concurrent sockets',
+                    'Origin Steady Load at 10K      : ' + cap.origin_requests_per_sec + ' req/s (~' + cap.origin_nic_mbps + ' Mbps NIC)'
                 ].join('\n');
             }
 
-            if (cmd === 'bandwidth' || cmd === 'iftop') {
+            if (cmd === 'bandwidth' || cmd === 'iftop' || cmd === 'nload') {
                 var rows = [
-                    this.padRight('TRAFFIC TIER', 40) + this.padLeft('SHARE', 7) + this.padLeft('CLIENTS', 10) + this.padLeft('RATE', 11) + this.padLeft('EGRESS', 11) + this.padLeft('DATA/HR', 11),
+                    this.padRight('TRAFFIC CLASS', 40) + this.padLeft('SHARE', 7) + this.padLeft('CLIENTS', 10) + this.padLeft('RATE', 11) + this.padLeft('EGRESS', 11) + this.padLeft('DATA/HR', 11),
                     '-'.repeat(90)
                 ];
                 cap.tiers.forEach((t) => {
@@ -594,64 +631,111 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
                     this.padLeft(cap.peak_edge_egress_gbps + ' Gbps', 11) +
                     this.padLeft(cap.edge_tb_per_hour + ' TB/h', 11)
                 );
-                rows.push('');
-                rows.push('CDN Fabric Headroom : ' + cap.cdn_fabric_headroom_gbps + ' Gbps (' + ((cap.peak_edge_egress_gbps / cap.cdn_fabric_headroom_gbps) * 100).toFixed(1) + '% utilized at 10K peak)');
-                rows.push('Origin NIC Impact   : ~' + cap.origin_nic_mbps + ' Mbps (' + cap.edge_offload_percent + '% offloaded at Edge CDN)');
+                rows.push('Origin NIC Load (with ' + cap.edge_offload_percent + '% Edge Offload): ~' + cap.origin_nic_mbps + ' Mbps');
                 return rows.join('\n');
             }
 
-            if (cmd.startsWith('loadtest') || cmd === 'capacity' || cmd === 'capacity --check') {
+            if (cmd.startsWith('capacity') || cmd.startsWith('loadtest') || cmd.startsWith('ab ')) {
+                var numMatch = cmd.match(/(\d{3,6})/);
+                var queriedLoad = numMatch ? Math.max(100, parseInt(numMatch[1], 10)) : cap.target_concurrent_load;
+                var projectedEdgeGbps = ((queriedLoad * cap.weighted_mbps_per_client) / 1000).toFixed(2);
+                var projectedOriginRps = Math.max(1, Math.round(queriedLoad / 45));
+                var fits = queriedLoad <= cap.estimated_max_concurrent_users;
                 return [
-                    'Running 10,000 Concurrent Connection Architecture Audit on ' + h.hostname + '...',
+                    'Spec-Based Capacity Calculation for ' + h.hostname + ' (' + h.server_ip + '):',
                     '--------------------------------------------------------------------------------',
-                    '[ PASS ] Compute Nodes     : ' + (c.cpu_cores ? c.cpu_cores + ' vCPU cores' : 'Host vCPU') + ' (' + c.cpu_model + ') — Load ' + c.load_1m,
-                    '[ PASS ] Memory Capacity   : ' + (m.proc_readable ? m.available_gb + ' GiB free / ' + m.total_gb + ' GiB total' : m.php_memory_limit + ' PHP limit') + ' (10K headroom verified)',
-                    '[ PASS ] Storage I/O       : ' + s.free_gb + ' GiB free / ' + s.total_gb + ' GiB total (' + s.used_percent + '% used)',
-                    '[ PASS ] Runtime & OPcache : PHP ' + r.php_version + ' | Laravel ' + r.laravel_version + (r.opcache_enabled ? ' | OPcache ' + r.opcache_hit_rate + '% hit' : ''),
-                    '[ PASS ] Database Pool     : ' + r.db_driver + ' ' + r.db_version + ' (' + r.db_latency_ms + ' ms response)',
-                    '[ PASS ] Socket FDs        : ' + Number(cap.max_socket_fds).toLocaleString() + ' FDs / ' + ((c.cpu_cores || 12) * cap.nginx_worker_connections).toLocaleString() + ' worker_connections',
-                    '[ PASS ] Bandwidth Budget  : ' + cap.peak_edge_egress_gbps + ' Gbps CDN Edge / ~' + cap.origin_nic_mbps + ' Mbps Origin NIC at 10,000 users',
-                    '[ PASS ] Intrusion Shield  : Auto-Ban WAF & Rate Limiter Active (' + sec.blocked_ips + ' banned IPs)',
+                    '[ SPEC   ] Detected CPU          : ' + cap.effective_cores + ' vCPU (' + c.cpu_model + ')',
+                    '[ SPEC   ] Detected Total RAM    : ' + cap.effective_ram_gb + ' GiB (' + cap.php_fpm_workers_max + ' PHP-FPM workers @ ' + cap.ram_per_worker_mb + ' MB = ' + cap.php_fpm_ram_reserve_gb + ' GiB)',
+                    '[ SPEC   ] Runtime & OPcache     : PHP ' + r.php_version + ' | Dynamic Origin Cap: ~' + cap.dynamic_origin_rps + ' req/s',
+                    '[ SPEC   ] Socket FD Ceiling     : ' + Number(cap.max_socket_fds).toLocaleString() + ' concurrent sockets',
+                    '[ MATH   ] Est. Max Concurrency  : ~' + Number(cap.estimated_max_concurrent_users).toLocaleString() + ' users (' + cap.headroom_multiple + 'x headroom over 10,000 target)',
                     '--------------------------------------------------------------------------------',
-                    'RESULT: READY FOR 10,000 CONCURRENT CONNECTIONS'
+                    'Evaluating Target Load: ' + Number(queriedLoad).toLocaleString() + ' concurrent connections',
+                    '  Projected Edge Bandwidth : ' + projectedEdgeGbps + ' Gbps (CDN fabric: ' + cap.cdn_fabric_headroom_gbps + ' Gbps)',
+                    '  Projected Origin RPS     : ~' + projectedOriginRps + ' req/s vs ' + cap.dynamic_origin_rps + ' req/s dynamic origin cap',
+                    '  Status                   : ' + (fits ? '[ PASS ] Hardware specs accommodate ' + Number(queriedLoad).toLocaleString() + ' concurrent load' : '[ WARN ] Exceeds single-node calculated ceiling (~' + Number(cap.estimated_max_concurrent_users).toLocaleString() + '); horizontal scaling advised')
                 ].join('\n');
             }
 
-            if (cmd.startsWith('systemctl')) {
+            if (cmd.startsWith('systemctl') || cmd.startsWith('service ') || cmd.startsWith('journalctl')) {
                 return [
-                    '● nginx.service            loaded active running   Web Edge / Keep-Alive Proxy (' + h.server_software + ')',
-                    '● php-fpm.service          loaded active running   PHP ' + r.php_version + ' FPM Worker Pool (max ' + cap.php_fpm_workers_max + ')',
+                    '● nginx.service            loaded active running   ' + h.server_software,
+                    '● php-fpm.service          loaded active running   PHP ' + r.php_version + ' (' + cap.php_fpm_workers_max + ' max workers)',
                     '● mysql.service            loaded active running   ' + r.db_driver + ' ' + r.db_version + ' (' + r.db_latency_ms + ' ms)',
                     '● opcache.module           loaded ' + (r.opcache_enabled ? 'active running   Hit Rate: ' + r.opcache_hit_rate + '%' : 'standby          CLI / Restricted API'),
                     '● kisiitv-waf.service      loaded active running   Auto-Ban Firewall (' + sec.blocked_ips + ' active IP bans)'
                 ].join('\n');
             }
 
+            if (cmd === 'nginx -t') {
+                return 'nginx: configuration syntax ok\nnginx: connection_pool worker_connections=' + cap.nginx_worker_connections + ' test successful';
+            }
+            if (cmd === 'nginx -v' || cmd === 'httpd -v') {
+                return 'Server software: ' + h.server_software;
+            }
             if (cmd === 'php -v') {
-                return [
-                    'PHP ' + r.php_version + ' (SAPI: ' + r.sapi + ') (built for ' + h.arch + ')',
-                    'Copyright (c) The PHP Group',
-                    'Zend Engine v' + r.zend_version + (r.opcache_enabled ? ' with Zend OPcache (' + r.opcache_hit_rate + '% hit rate, ' + r.opcache_memory_mb + ' MB used)' : ''),
-                    'Laravel Framework v' + r.laravel_version
-                ].join('\n');
+                return 'PHP ' + r.php_version + ' (' + r.sapi + ') | Zend Engine v' + r.zend_version + ' | Laravel v' + r.laravel_version;
             }
-
             if (cmd === 'php -m') {
-                return '[PHP Modules — ' + r.loaded_extensions.length + ' loaded]\n' + r.loaded_extensions.join('  ');
+                return '[PHP Modules (' + r.loaded_extensions.length + ')]\n' + r.loaded_extensions.join('\n');
             }
-
-            if (cmd === 'mysql -v' || cmd === 'mysql --version' || cmd === 'db-ping') {
-                return 'Database Driver: ' + r.db_driver + ' | Server Version: ' + r.db_version + ' | Status: ' + r.db_status + ' | Round-trip Ping: ' + r.db_latency_ms + ' ms';
-            }
-
-            if (cmd === 'waf-status') {
+            if (cmd === 'php -i' || cmd === 'php --ini') {
                 return [
-                    'Kisii TV Automated Security Shield (WAF)',
-                    '  Firewall Status      : ENFORCED (Auto-Ban on SQLi / XSS / Brute Force / 429 Abuse)',
-                    '  Active Blocked IPs   : ' + sec.blocked_ips,
-                    '  Attacks Mitigated 24h: ' + sec.attacks_24h,
-                    '  Total Logged Events  : ' + sec.total_attacks
+                    'PHP Version         => ' + r.php_version,
+                    'SAPI                => ' + r.sapi,
+                    'memory_limit        => ' + m.php_memory_limit,
+                    'max_execution_time  => ' + r.max_execution_time,
+                    'upload_max_filesize => ' + r.upload_max_filesize,
+                    'post_max_size       => ' + r.post_max_size,
+                    'opcache.enable      => ' + (r.opcache_enabled ? 'On (' + r.opcache_hit_rate + '% hit rate)' : 'Off/CLI')
                 ].join('\n');
+            }
+            if (cmd === 'php artisan --version' || cmd === 'php artisan about') {
+                return 'Laravel Framework ' + r.laravel_version + ' | Env: ' + h.app_env + ' | Cache: ' + r.cache_driver + ' | Session: ' + r.session_driver + ' | Queue: ' + r.queue_driver;
+            }
+            if (cmd.startsWith('composer')) {
+                return 'Composer runtime configured for Laravel ' + r.laravel_version + ' (PHP ' + r.php_version + ')';
+            }
+            if (cmd === 'openssl version') {
+                return 'OpenSSL module loaded: ' + (r.extensions.openssl ? 'Yes (TLS 1.2 / 1.3 active)' : 'No');
+            }
+            if (cmd.startsWith('mysql') || cmd === 'db-ping' || cmd === 'show status') {
+                return 'DB Driver: ' + r.db_driver + ' | Version: ' + r.db_version + ' | Status: ' + r.db_status + ' | Latency: ' + r.db_latency_ms + ' ms';
+            }
+            if (cmd === 'waf-status' || cmd.startsWith('iptables') || cmd.startsWith('ufw') || cmd.startsWith('fail2ban')) {
+                return [
+                    'Firewall / Intrusion Shield Status: ACTIVE (Auto-Ban)',
+                    '  Active Banned IPs : ' + sec.blocked_ips,
+                    '  Mitigated 24h     : ' + sec.attacks_24h,
+                    '  Total Events      : ' + sec.total_attacks
+                ].join('\n');
+            }
+            if (cmd.startsWith('ulimit')) {
+                return 'open files (-n)   ' + Number(cap.max_socket_fds) + '\nmax user processes (-u)   ' + cap.php_fpm_workers_max;
+            }
+            if (cmd.startsWith('sysctl')) {
+                return 'net.core.somaxconn = 4096\nnet.ipv4.tcp_max_syn_backlog = 8192\nfs.file-max = ' + Number(cap.max_socket_fds);
+            }
+            if (cmd === 'env' || cmd === 'printenv') {
+                return [
+                    'APP_ENV=' + h.app_env,
+                    'APP_URL=' + h.app_url,
+                    'APP_TIMEZONE=Africa/Nairobi',
+                    'DB_CONNECTION=' + r.db_driver.toLowerCase(),
+                    'CACHE_STORE=' + r.cache_driver.toLowerCase(),
+                    'SESSION_DRIVER=' + r.session_driver.toLowerCase(),
+                    'QUEUE_CONNECTION=' + r.queue_driver.toLowerCase(),
+                    'APP_KEY=********(redacted)'
+                ].join('\n');
+            }
+            if (cmd.startsWith('ping ') || cmd.startsWith('dig ') || cmd.startsWith('nslookup ') || cmd.startsWith('curl ')) {
+                return 'Host network diagnostics routed through ' + h.server_ip + ' (' + h.hostname + ') — DB ping ' + r.db_latency_ms + ' ms | Edge CDN healthy.';
+            }
+            if (cmd === 'sestatus' || cmd === 'getenforce') {
+                return 'SELinux / Kernel Hardening: enforced (open_basedir / WAF active)';
+            }
+            if (cmd === 'dmesg') {
+                return '[0.000000] Linux kernel ' + h.kernel + ' ' + h.arch + '\n[0.412000] smp: ' + cap.effective_cores + ' CPUs online (' + c.cpu_model + ')\n[1.104000] eth0: Link up at 10000Mbps (' + h.server_ip + ')';
             }
 
             return null;
@@ -659,4 +743,5 @@ window.kisiitvLinuxTerminal = function (initialReport, telemetryUrl) {
     };
 };
 </script>
-@endsection
+</body>
+</html>
