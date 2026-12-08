@@ -52,12 +52,14 @@ class ServerCapacityTest extends TestCase
 
         $response->assertOk()
             ->assertSee('kisiitvLinuxCmdShell')
-            ->assertSee('encrypted cloud shell')
+            ->assertSee('[0:bash*]')
+            ->assertSee('[watch: off]')
             ->assertSee('lscpu')
             ->assertSee('free -h')
             ->assertSee('df -h')
             ->assertSee('systemctl status')
             ->assertSee('[export .txt]')
+            ->assertDontSee('Type any server command')
             ->assertDontSee('Live Stream Studio')
             ->assertDontSee('Newsroom Staff &amp; Users', false)
             ->assertDontSee('10,000 Concurrent Load Bandwidth Budget')
@@ -77,7 +79,8 @@ class ServerCapacityTest extends TestCase
                 'compute' => ['cpu_model', 'load_1m', 'uptime'],
                 'memory' => ['php_memory_limit', 'php_current_mb'],
                 'storage' => ['total_gb', 'free_gb', 'used_gb'],
-                'runtime' => ['php_version', 'laravel_version', 'db_driver', 'db_latency_ms', 'loaded_extensions'],
+                'runtime' => ['php_version', 'laravel_version', 'web_engine', 'db_driver', 'db_latency_ms', 'mysql_status', 'loaded_extensions'],
+                'network',
                 'security' => ['blocked_ips', 'attacks_24h'],
                 'capacity_model' => [
                     'target_concurrent_load',

@@ -24,6 +24,7 @@ class ServerCapacityService
         $memory = $this->collectMemoryMetrics();
         $storage = $this->collectStorageMetrics();
         $runtime = $this->collectRuntimeMetrics();
+        $network = $this->collectNetworkInterfaces();
         $security = $this->collectSecurityMetrics();
         $capacityModel = $this->buildCapacityModel($compute, $memory, $runtime);
 
@@ -34,6 +35,7 @@ class ServerCapacityService
             'memory' => $memory,
             'storage' => $storage,
             'runtime' => $runtime,
+            'network' => $network,
             'security' => $security,
             'capacity_model' => $capacityModel,
         ];
@@ -337,15 +339,37 @@ class ServerCapacityService
             $extensionStatus[$ext] = isset($loaded[$ext]) || extension_loaded($ext);
         }
 
+        $mysqlStatus = [];
+        if (config('database.default') === 'mysql') {
+            try {
+                $rows = DB::select("SHOW GLOBAL STATUS WHERE Variable_name IN ('Threads_connected','Threads_running','Questions','Uptime','Connections','Slow_queries')");
+                foreach ($rows as $r) {
+                    $name = (string) ($r->Variable_name ?? '');
+                    if ($name !== '') {
+                        $mysqlStatus[$name] = (int) ($r->Value ?? 0);
+                    }
+                }
+            } catch (Throwable) {
+                $mysqlStatus = [];
+            }
+        }
+
+        $serverSoftware = strtolower((string) ($_SERVER['SERVER_SOFTWARE'] ?? ''));
+        $webEngine = str_contains($serverSoftware, 'litespeed') || PHP_SAPI === 'litespeed'
+            ? 'LiteSpeed'
+            : (str_contains($serverSoftware, 'apache') ? 'Apache' : 'Nginx');
+
         return [
             'php_version' => PHP_VERSION,
             'zend_version' => function_exists('zend_version') ? zend_version() : 'Zend',
             'laravel_version' => app()->version(),
             'sapi' => PHP_SAPI,
+            'web_engine' => $webEngine,
             'db_driver' => strtoupper((string) config('database.default')),
             'db_version' => $dbVersion,
             'db_status' => $dbStatus,
             'db_latency_ms' => $dbLatencyMs,
+            'mysql_status' => $mysqlStatus,
             'cache_driver' => strtoupper((string) config('cache.default')),
             'session_driver' => strtoupper((string) config('session.driver')),
             'queue_driver' => strtoupper((string) config('queue.default')),
@@ -359,6 +383,47 @@ class ServerCapacityService
             'extensions' => $extensionStatus,
             'loaded_extensions' => $loadedAll,
         ];
+    }
+
+    /**
+     * Read live RX/TX network statistics from /proc/net/dev when permitted.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function collectNetworkInterfaces(): array
+    {
+        $raw = $this->safeReadProc('/proc/net/dev');
+        if ($raw === null) {
+            return [];
+        }
+
+        $interfaces = [];
+        foreach (preg_split("/\r\n|\n|\r/", trim($raw)) as $line) {
+            if (! str_contains($line, ':')) {
+                continue;
+            }
+            [$iface, $metrics] = explode(':', $line, 2);
+            $iface = trim($iface);
+            $parts = preg_split('/\s+/', trim($metrics));
+            if (! is_array($parts) || count($parts) < 10) {
+                continue;
+            }
+
+            $rxBytes = (float) $parts[0];
+            $rxPackets = (int) $parts[1];
+            $txBytes = (float) $parts[8];
+            $txPackets = (int) $parts[9];
+
+            $interfaces[] = [
+                'name' => $iface,
+                'rx_gb' => round($rxBytes / 1073741824, 2),
+                'tx_gb' => round($txBytes / 1073741824, 2),
+                'rx_packets' => $rxPackets,
+                'tx_packets' => $txPackets,
+            ];
+        }
+
+        return $interfaces;
     }
 
     /**

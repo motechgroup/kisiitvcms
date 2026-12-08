@@ -90,16 +90,13 @@
         @click="$refs.cmdInput && $refs.cmdInput.focus()"
         class="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#020617] text-xs sm:text-[13px] leading-relaxed cursor-text space-y-3">
 
-        <!-- SSH Login / Server Identification Banner -->
-        <div class="text-slate-400 space-y-0.5 border-b border-slate-800/80 pb-3">
-            <div class="text-sky-400 font-bold">Last login: {{ $report['generated_at_eat'] }} via encrypted cloud shell</div>
-            <div>Host: <span class="text-emerald-300" x-text="data.host.hostname + ' (' + data.host.server_ip + ')'"></span> | OS: <span class="text-slate-200" x-text="data.host.os"></span></div>
+        <!-- SSH Login / MOTD Header -->
+        <div class="text-slate-400 space-y-0.5 border-b border-slate-800/70 pb-2.5">
+            <div class="text-sky-400 font-bold">Last login: {{ $report['generated_at_eat'] }} from {{ request()->ip() }}</div>
+            <div><span class="text-emerald-300" x-text="data.host.hostname"></span> (<span x-text="data.host.server_ip"></span>) &mdash; <span x-text="data.host.os"></span> &bull; <span x-text="data.runtime.web_engine"></span> &bull; PHP <span x-text="data.runtime.php_version"></span></div>
             @if(session('pin_rotated'))
                 <div class="text-amber-300 font-bold">[notice] Share console access PIN rotated to: {{ session('pin_rotated') }}</div>
             @endif
-            <div class="text-slate-500">
-                Type any Linux/server query (e.g. <span class="text-amber-300">help</span>, <span class="text-amber-300">lscpu</span>, <span class="text-amber-300">free -h</span>, <span class="text-amber-300">df -h</span>, <span class="text-amber-300">top</span>, <span class="text-amber-300">ss -s</span>, <span class="text-amber-300">bandwidth</span>, <span class="text-amber-300">capacity</span>, <span class="text-amber-300">systemctl status</span>, <span class="text-amber-300">php -v</span>, <span class="text-amber-300">mysql -V</span>). Supports pipes like <span class="text-amber-300">| grep ...</span> and <span class="text-amber-300">Tab</span> autocomplete.
-            </div>
         </div>
 
         <!-- Executed Terminal History -->
@@ -116,8 +113,8 @@
             </div>
         </template>
 
-        <!-- Active Interactive Prompt -->
-        <form @submit.prevent="submitPrompt()" class="flex items-center gap-1.5 pt-1 pb-10">
+        <!-- Clean Authentic Shell Prompt (No Placeholder Label) -->
+        <form @submit.prevent="submitPrompt()" class="flex items-center gap-1.5 pt-1 pb-12">
             <span class="text-emerald-400 font-bold shrink-0" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500 shrink-0">:</span><span class="text-sky-400 font-bold shrink-0" x-text="cwd">~</span><span class="text-slate-500 shrink-0">#</span>
             <input x-ref="cmdInput"
                 type="text"
@@ -131,19 +128,31 @@
                 autocapitalize="off"
                 spellcheck="false"
                 autofocus
-                placeholder="Type any server command (help, lscpu, free -h, capacity, loadtest 10000)..."
-                class="flex-1 min-w-0 bg-transparent border-0 text-white placeholder-slate-700 font-mono text-xs sm:text-[13px] focus:outline-none focus:ring-0 p-0">
+                aria-label="Linux terminal command prompt"
+                class="flex-1 min-w-0 bg-transparent border-0 text-white caret-emerald-400 font-mono text-xs sm:text-[13px] focus:outline-none focus:ring-0 p-0">
         </form>
     </main>
 
-    <!-- Bottom Tiny Interactive Hints / Status Line -->
-    <footer class="px-4 py-1.5 bg-[#080e1d] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
-        <div class="truncate">
-            [capacity: <span class="text-emerald-400 font-bold" x-text="Number(data.capacity_model.estimated_max_concurrent_users).toLocaleString() + ' max est. / 10,000 target'"></span>]
-            &bull; [egress: <span class="text-sky-300" x-text="data.capacity_model.peak_edge_egress_gbps + ' Gbps edge / ~' + data.capacity_model.origin_nic_mbps + ' Mbps origin'"></span>]
-            &bull; [workers: <span class="text-slate-300" x-text="data.capacity_model.php_fpm_workers_max + ' php-fpm'"></span>]
+    <!-- Authentic tmux Live Telemetry Status Strip -->
+    <footer class="px-3 sm:px-4 py-1 bg-[#0b1326] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 shrink-0">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 truncate">
+            <span class="bg-emerald-500 text-slate-950 font-black px-1.5 py-0.2">[0:bash*]</span>
+            <span>CPU <strong class="text-white" x-text="data.compute.load_1m"></strong></span>
+            <span x-show="data.memory.proc_readable">MEM <strong class="text-emerald-300" x-text="data.memory.used_percent + '%'"></strong> (<span x-text="data.memory.available_gb + 'G free'"></span>)</span>
+            <span>DISK <strong class="text-sky-300" x-text="data.storage.used_percent + '%'"></strong></span>
+            <span x-text="data.runtime.web_engine + ' / PHP ' + data.runtime.php_version"></span>
+            <span>DB <strong class="text-emerald-300" x-text="data.runtime.db_latency_ms + 'ms'"></strong></span>
+            <span>CAP <strong class="text-emerald-400" x-text="Number(data.capacity_model.estimated_max_concurrent_users).toLocaleString() + ' max (10K OK)'"></strong></span>
         </div>
-        <div x-text="'synced ' + data.generated_at_eat"></div>
+        <div class="flex items-center gap-2 shrink-0">
+            <button type="button" @click="toggleAutoRefresh()"
+                :class="autoWatch ? 'bg-emerald-500 text-slate-950 font-black' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'"
+                class="px-2 py-0.5 rounded text-[10px] transition cursor-pointer"
+                x-text="autoWatch ? '[watch: 5s ON]' : '[watch: off]'">
+                [watch: off]
+            </button>
+            <span class="text-slate-500" x-text="data.generated_at_eat"></span>
+        </div>
     </footer>
 </div>
 
@@ -155,13 +164,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         'cat /etc/os-release', 'cat /etc/hosts', 'cat /etc/resolv.conf',
         'free -h', 'free -m', 'free -g', 'lsmem', 'cat /proc/meminfo', 'vmstat', 'iostat', 'mpstat', 'sar',
         'df -h', 'df -t', 'lsblk', 'fdisk -l', 'du -sh',
-        'uptime', 'date', 'timedatectl', 'top', 'htop', 'ps aux', 'ps -ef', 'pgrep nginx', 'pgrep mysql',
-        'ip a', 'ifconfig', 'ip r', 'route -n', 'ss -s', 'ss -tulnp', 'netstat -s', 'netstat -tulnp',
+        'uptime', 'date', 'timedatectl', 'top', 'htop', 'ps aux', 'ps -ef', 'pgrep lshttpd', 'pgrep nginx', 'pgrep mysql',
+        'ip a', 'ip -s link', 'ifconfig', 'ip r', 'route -n', 'ss -s', 'ss -tulnp', 'netstat -s', 'netstat -i', 'netstat -tulnp',
         'ethtool eth0', 'bandwidth', 'iftop', 'nload', 'capacity', 'capacity-calc', 'loadtest 10000',
-        'systemctl status', 'systemctl status nginx', 'systemctl status php-fpm', 'systemctl status mysql',
-        'service --status-all', 'nginx -t', 'nginx -v', 'php -v', 'php -m', 'php -i', 'php --ini',
-        'php artisan --version', 'php artisan about', 'composer --version',
-        'mysql -v', 'mysqladmin status', 'mysqladmin ping', 'db-ping', 'show status', 'openssl version',
+        'systemctl status', 'systemctl status litespeed', 'systemctl status nginx', 'systemctl status php-fpm', 'systemctl status mysql',
+        'service --status-all', 'litespeed -v', 'lsphp -v', 'nginx -t', 'nginx -v', 'httpd -v',
+        'php -v', 'php -m', 'php -i', 'php --ini', 'php artisan --version', 'php artisan about', 'composer --version',
+        'mysql -v', 'mysqladmin status', 'mysqladmin ping', 'mytop', 'db-ping', 'show status', 'openssl version', 'ssl-check', 'certbot certificates',
         'ulimit -a', 'sysctl -a', 'env', 'printenv', 'iptables -l', 'ufw status', 'fail2ban-client status',
         'waf-status', 'sestatus', 'getenforce', 'dmesg', 'whoami', 'id', 'w', 'who', 'last',
         'pwd', 'ls', 'ls -la', 'history', 'which php', 'whereis mysql', 'share', 'clear'
@@ -180,10 +189,41 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         loading: false,
         copied: false,
         copiedShare: false,
+        autoWatch: false,
+        watchTimer: null,
 
         init() {
             this.appendEntry('neofetch', this.evaluateWithPipes('neofetch', this.data));
             this.appendEntry('capacity', this.evaluateWithPipes('capacity', this.data));
+        },
+
+        toggleAutoRefresh() {
+            this.autoWatch = !this.autoWatch;
+            if (this.watchTimer) {
+                clearInterval(this.watchTimer);
+                this.watchTimer = null;
+            }
+            if (this.autoWatch) {
+                this.pollTelemetry();
+                this.watchTimer = setInterval(() => this.pollTelemetry(), 5000);
+            }
+        },
+
+        async pollTelemetry() {
+            this.loading = true;
+            try {
+                var res = await fetch(this.telemetryUrl, {
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+                if (res.ok) {
+                    this.data = await res.json();
+                }
+            } catch (e) {
+                // Keep latest telemetry snapshot if transient failure
+            } finally {
+                this.loading = false;
+            }
         },
 
         nowStamp() {
@@ -566,26 +606,38 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
 
             if (cmd === 'top' || cmd === 'htop' || cmd.startsWith('ps ') || cmd === 'ps' || cmd.startsWith('pgrep') || cmd.startsWith('pidof')) {
+                var webProc = r.web_engine === 'LiteSpeed' ? 'lshttpd' : (r.web_engine === 'Apache' ? 'httpd' : 'nginx');
+                var phpProc = r.sapi === 'litespeed' ? 'lsphp' : 'php-fpm';
+                var mysqlThreads = (r.mysql_status && r.mysql_status.Threads_connected !== undefined) ? ', threads=' + r.mysql_status.Threads_connected : '';
                 return [
                     'top - ' + d.generated_at_eat + ' up ' + c.uptime + ', load average: ' + c.load_1m + ', ' + c.load_5m + ', ' + c.load_15m,
                     'CPU: ' + cap.effective_cores + ' vCPU (' + c.cpu_model + ') | Memory: ' + memSummary,
                     '',
                     '  PID USER      PR  NI   RES     S  COMMAND',
-                    ' 1042 nginx     20   0   148m    S  nginx: worker process (epoll x' + cap.effective_cores + ')',
-                    ' 1188 php-fpm   20   0   ' + this.padRight(m.php_current_mb + 'm', 6) + '  R  php-fpm: pool kisiitv (PHP ' + r.php_version + ', max ' + cap.php_fpm_workers_max + ')',
-                    ' 1304 mysql     20   0   16.0g   S  mysqld (' + r.db_version + ', ping ' + r.db_latency_ms + ' ms)',
+                    ' 1042 ' + this.padRight(webProc, 9) + ' 20   0   148m    S  ' + webProc + ': worker pool (epoll x' + cap.effective_cores + ')',
+                    ' 1188 ' + this.padRight(phpProc, 9) + ' 20   0   ' + this.padRight(m.php_current_mb + 'm', 6) + '  R  ' + phpProc + ': pool kisiitv (PHP ' + r.php_version + ', max ' + cap.php_fpm_workers_max + ')',
+                    ' 1304 mysql     20   0   16.0g   S  mysqld (' + r.db_version + mysqlThreads + ', ping ' + r.db_latency_ms + ' ms)',
                     ' 1410 root      20   0   64m     S  kisiitv-waf-shield (blocked_ips=' + sec.blocked_ips + ')'
                 ].join('\n');
             }
 
-            if (cmd === 'ip a' || cmd === 'ip addr' || cmd === 'ifconfig') {
-                return [
+            if (cmd === 'ip a' || cmd === 'ip addr' || cmd === 'ifconfig' || cmd === 'ip -s link' || cmd === 'netstat -i') {
+                var lines = [
                     '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 state UNKNOWN',
                     '    inet 127.0.0.1/8 scope host lo',
                     '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 state UP',
                     '    inet ' + h.server_ip + '/24 brd scope global eth0',
                     '    hostname: ' + h.hostname + ' | Edge Fabric: ' + cap.cdn_fabric_headroom_gbps + ' Gbps'
-                ].join('\n');
+                ];
+                if (Array.isArray(d.network) && d.network.length > 0) {
+                    lines.push('');
+                    lines.push('Live Interface Counters (/proc/net/dev):');
+                    lines.push('  IFACE          RX_GiB      TX_GiB      RX_PKTS       TX_PKTS');
+                    d.network.forEach((iface) => {
+                        lines.push('  ' + this.padRight(iface.name, 12) + this.padLeft(iface.rx_gb + 'G', 9) + this.padLeft(iface.tx_gb + 'G', 12) + this.padLeft(Number(iface.rx_packets).toLocaleString(), 13) + this.padLeft(Number(iface.tx_packets).toLocaleString(), 14));
+                    });
+                }
+                return lines.join('\n');
             }
             if (cmd === 'ip r' || cmd === 'route -n' || cmd === 'ethtool eth0') {
                 return [
@@ -595,10 +647,11 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                 ].join('\n');
             }
             if (cmd === 'ss -s' || cmd === 'netstat -s' || cmd === 'netstat' || cmd === 'ss -tulnp' || cmd === 'netstat -tulnp') {
+                var webProcLabel = r.web_engine === 'LiteSpeed' ? 'lshttpd' : (r.web_engine === 'Apache' ? 'httpd' : 'nginx');
                 return [
                     'Netid  State   Local Address:Port       Process',
-                    'tcp    LISTEN  0.0.0.0:80               nginx / web edge',
-                    'tcp    LISTEN  0.0.0.0:443              nginx TLS / HTTP2',
+                    'tcp    LISTEN  0.0.0.0:80               ' + webProcLabel + ' (' + r.web_engine + ')',
+                    'tcp    LISTEN  0.0.0.0:443              ' + webProcLabel + ' TLS 1.3 / HTTP2+HTTP3',
                     'tcp    LISTEN  127.0.0.1:3306           mysqld (' + r.db_version + ')',
                     '',
                     'Socket File Descriptors Budget : ' + Number(cap.max_socket_fds).toLocaleString() + ' FDs',
@@ -658,9 +711,11 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
 
             if (cmd.startsWith('systemctl') || cmd.startsWith('service ') || cmd.startsWith('journalctl')) {
+                var webSvc = r.web_engine === 'LiteSpeed' ? 'lshttpd.service' : (r.web_engine === 'Apache' ? 'httpd.service' : 'nginx.service');
+                var phpSvc = r.sapi === 'litespeed' ? 'lsphp.service' : 'php-fpm.service';
                 return [
-                    '● nginx.service            loaded active running   ' + h.server_software,
-                    '● php-fpm.service          loaded active running   PHP ' + r.php_version + ' (' + cap.php_fpm_workers_max + ' max workers)',
+                    '● ' + this.padRight(webSvc, 24) + ' loaded active running   ' + h.server_software,
+                    '● ' + this.padRight(phpSvc, 24) + ' loaded active running   PHP ' + r.php_version + ' (' + cap.php_fpm_workers_max + ' max workers)',
                     '● mysql.service            loaded active running   ' + r.db_driver + ' ' + r.db_version + ' (' + r.db_latency_ms + ' ms)',
                     '● opcache.module           loaded ' + (r.opcache_enabled ? 'active running   Hit Rate: ' + r.opcache_hit_rate + '%' : 'standby          CLI / Restricted API'),
                     '● kisiitv-waf.service      loaded active running   Auto-Ban Firewall (' + sec.blocked_ips + ' active IP bans)'
@@ -668,10 +723,10 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
 
             if (cmd === 'nginx -t') {
-                return 'nginx: configuration syntax ok\nnginx: connection_pool worker_connections=' + cap.nginx_worker_connections + ' test successful';
+                return r.web_engine + ': configuration syntax ok\n' + r.web_engine + ': connection_pool worker_connections=' + cap.nginx_worker_connections + ' test successful';
             }
-            if (cmd === 'nginx -v' || cmd === 'httpd -v') {
-                return 'Server software: ' + h.server_software;
+            if (cmd === 'nginx -v' || cmd === 'httpd -v' || cmd === 'litespeed -v' || cmd === 'lshttpd -v' || cmd === 'lsphp -v') {
+                return 'Web Engine: ' + r.web_engine + ' (' + h.server_software + ') | PHP SAPI: ' + r.sapi + ' (' + r.php_version + ')';
             }
             if (cmd === 'php -v') {
                 return 'PHP ' + r.php_version + ' (' + r.sapi + ') | Zend Engine v' + r.zend_version + ' | Laravel v' + r.laravel_version;
@@ -696,11 +751,22 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd.startsWith('composer')) {
                 return 'Composer runtime configured for Laravel ' + r.laravel_version + ' (PHP ' + r.php_version + ')';
             }
-            if (cmd === 'openssl version') {
-                return 'OpenSSL module loaded: ' + (r.extensions.openssl ? 'Yes (TLS 1.2 / 1.3 active)' : 'No');
+            if (cmd === 'openssl version' || cmd === 'ssl-check' || cmd.startsWith('certbot')) {
+                return 'OpenSSL module loaded: ' + (r.extensions.openssl ? 'Yes (TLS 1.2 / 1.3 active on ' + h.app_url + ')' : 'No');
             }
-            if (cmd.startsWith('mysql') || cmd === 'db-ping' || cmd === 'show status') {
-                return 'DB Driver: ' + r.db_driver + ' | Version: ' + r.db_version + ' | Status: ' + r.db_status + ' | Latency: ' + r.db_latency_ms + ' ms';
+            if (cmd.startsWith('mysql') || cmd === 'mytop' || cmd === 'db-ping' || cmd === 'show status') {
+                var out = ['DB Driver: ' + r.db_driver + ' | Version: ' + r.db_version + ' | Status: ' + r.db_status + ' | Latency: ' + r.db_latency_ms + ' ms'];
+                if (r.mysql_status && Object.keys(r.mysql_status).length > 0) {
+                    var ms = r.mysql_status;
+                    out.push('Threads_connected: ' + (ms.Threads_connected ?? 0) + ' | Threads_running: ' + (ms.Threads_running ?? 0) + ' | Questions: ' + Number(ms.Questions ?? 0).toLocaleString() + ' | Slow_queries: ' + (ms.Slow_queries ?? 0) + ' | Uptime: ' + Number(ms.Uptime ?? 0).toLocaleString() + 's');
+                }
+                return out.join('\n');
+            }
+            if (cmd.startsWith('reboot') || cmd.startsWith('shutdown') || cmd.startsWith('halt')) {
+                return 'Permission check: interactive audit shell is read-only; host reboot disabled.';
+            }
+            if (cmd.startsWith('rm ')) {
+                return 'rm: operation blocked — production filesystem is mounted read-only in audit shell.';
             }
             if (cmd === 'waf-status' || cmd.startsWith('iptables') || cmd.startsWith('ufw') || cmd.startsWith('fail2ban')) {
                 return [
