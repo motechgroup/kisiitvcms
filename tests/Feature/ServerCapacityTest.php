@@ -328,12 +328,16 @@ class ServerCapacityTest extends TestCase
             'client_label' => 'Field Ops',
         ]);
 
-        // 4. Console includes populated locked directory catalog, and commands (including denied probes & piped commands) are logged cleanly
+        // 4. Console includes populated hosted site directories, and commands (including denied probes & piped commands) are logged cleanly
         $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->get(route('node.show'))
             ->assertOk()
             ->assertSee('serverFsCatalog')
-            ->assertSee('Operation not permitted');
+            ->assertSee('kisiitv.co.ke')
+            ->assertSee('metricapolls.com')
+            ->assertSee('getembetv.co.ke')
+            ->assertSee('usap.co.ke')
+            ->assertSee('Permission not granted');
 
         $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
             ->postJson(route('node.telemetry'), [

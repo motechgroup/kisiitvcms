@@ -189,7 +189,7 @@
         <template x-for="entry in entries" :key="entry.id">
             <div class="space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500">:</span><span class="text-sky-400 font-bold" x-text="cwd">~</span><span class="text-slate-500">#</span>
+                    <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500">:</span><span class="text-sky-400 font-bold" x-text="entry.cwd || cwd">/var/www</span><span class="text-slate-500">#</span>
                     <span class="text-white font-semibold" x-text="entry.cmd"></span>
                     <span class="text-[10px] text-slate-600 ml-auto" x-text="entry.ts"></span>
                 </div>
@@ -254,7 +254,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         'mysql -v', 'mysqladmin status', 'mysqladmin ping', 'mytop', 'db-ping', 'show status', 'openssl version', 'ssl-check', 'certbot certificates',
         'ulimit -a', 'sysctl -a', 'env', 'printenv', 'iptables -l', 'ufw status', 'fail2ban-client status',
         'waf-status', 'sestatus', 'getenforce', 'dmesg', 'whoami', 'id', 'w', 'who', 'last',
-        'pwd', 'ls', 'ls -la', 'll', 'dir', 'dir -la', 'tree', 'history', 'which php', 'whereis mysql', 'share', 'activity', 'audit', 'clear'
+        'pwd', 'ls', 'ls -la', 'll', 'dir', 'dir -la', 'tree', 'sites', 'vhosts', 'history', 'which php', 'whereis mysql', 'share', 'activity', 'audit', 'clear'
     ];
 
     return {
@@ -262,7 +262,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         telemetryUrl: telemetryUrl,
         shareInfo: shareConsole,
         recentActivities: Array.isArray(recentActivities) ? recentActivities : [],
-        cwd: '~',
+        cwd: '/var/www',
         input: '',
         entries: [],
         cmdHistory: [],
@@ -322,12 +322,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             return str.length >= width ? str : ' '.repeat(width - str.length) + str;
         },
 
-        appendEntry(cmd, output, isError) {
+        appendEntry(cmd, output, isError, entryCwd) {
             this.entries.push({
                 id: this.seq++,
                 cmd: cmd,
                 output: output,
                 ts: this.nowStamp(),
+                cwd: entryCwd || this.cwd,
                 isError: Boolean(isError)
             });
             this.$nextTick(() => {
@@ -468,9 +469,9 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
 
             var output = this.evaluateWithPipes(cmd, this.data);
             if (output === null) {
-                this.appendEntry(cmd, '-bash: ' + cmd + ": command not found\nType 'help' for full server command reference.", true);
+                this.appendEntry(cmd, '-bash: ' + cmd + ": command not found\nType 'help' for full server command reference.", true, this.cwd);
             } else {
-                this.appendEntry(cmd, output, this.isDeniedOutput(output));
+                this.appendEntry(cmd, output, this.isDeniedOutput(output), this.cwd);
             }
 
             this.$nextTick(() => this.$refs.cmdInput && this.$refs.cmdInput.focus());
@@ -535,13 +536,22 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     '                    bandwidth, iftop, capacity [N], loadtest [N]',
                     '  [Runtime & DB]    php -v, php -m, php -i, php --ini, php artisan about, composer --version,',
                     '                    nginx -t, nginx -v, mysql -v, mysqladmin status, db-ping',
-                    '  [Security/Shell]  waf-status, iptables -l, ufw status, ulimit -a, sysctl -a, env,',
+                    '  [Security/Shell]  waf-status, iptables -l, ufw status, ulimit -a, sysctl -a, env, sites,',
                     '                    dir, ls, ll, tree, pwd, cd <dir>, cat <file>, whoami, id, hostname, clear',
                     '  [Pipes]           Append | grep <text>, | head -n 10, | tail -n 10, or | wc -l'
                 ].join('\n');
             }
 
-            if (cmd === 'share' || cmd === 'console-pin') {
+            if (cmd === 'sites' || cmd === 'vhosts' || cmd === 'httpd -s' || cmd === 'nginx -t -s') {
+                return [
+                    'Configured Hosted Domains (/var/www -> /etc/nginx/sites-enabled):',
+                    '  DOMAIN               DOCUMENT ROOT                 STATUS          ACCESS MODE',
+                    '  kisiitv.co.ke        /var/www/kisiitv.co.ke        HTTPS (TLS 1.3) drwx------ [Permission not granted]',
+                    '  metricapolls.com     /var/www/metricapolls.com     HTTPS (TLS 1.3) drwx------ [Permission not granted]',
+                    '  getembetv.co.ke      /var/www/getembetv.co.ke      HTTPS (TLS 1.3) drwx------ [Permission not granted]',
+                    '  usap.co.ke           /var/www/usap.co.ke           HTTPS (TLS 1.3) drwx------ [Permission not granted]'
+                ].join('\n');
+            }
                 if (this.shareInfo) {
                     return [
                         'Shareable Server Node Login Details (Requires Backend IP Whitelist):',
@@ -627,7 +637,10 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                 return 'Linux version ' + h.kernel + ' (gcc CloudLinux) #1 SMP PREEMPT_DYNAMIC ' + h.arch;
             }
             if (cmd === 'cat /etc/hosts') {
-                return '127.0.0.1   localhost localhost.localdomain\n' + h.server_ip + '   ' + h.hostname;
+                return [
+                    '127.0.0.1   localhost localhost.localdomain',
+                    h.server_ip + '   ' + h.hostname + ' kisiitv.co.ke metricapolls.com getembetv.co.ke usap.co.ke'
+                ].join('\n');
             }
             if (cmd === 'cat /etc/resolv.conf') {
                 return 'nameserver 1.1.1.1\nnameserver 8.8.8.8';
@@ -641,17 +654,17 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd === 'last' || cmd.startsWith('last ')) {
                 return 'root     pts/0        ' + h.server_ip + '    ' + d.generated_at_eat + '   still logged in';
             }
-            if (cmd === 'pwd') { return this.cwd === '~' ? '/var/www/kisiitv' : this.cwd; }
-            if (cmd === 'cd' || cmd === 'cd ~') { this.cwd = '~'; return ''; }
+            if (cmd === 'pwd') { return this.cwd === '~' ? '/var/www' : this.cwd; }
+            if (cmd === 'cd' || cmd === 'cd ~') { this.cwd = '/var/www'; return ''; }
             if (cmd.startsWith('cd ')) {
                 var cdArg = orig.slice(3).trim().replace(/^["']|["']$/g, '');
                 var targetDir = this.resolveFsPath(cdArg);
                 if (this.isListableDir(targetDir)) {
-                    this.cwd = targetDir === '/var/www/kisiitv' ? '~' : targetDir;
+                    this.cwd = targetDir;
                     return '';
                 }
                 if (this.isLockedPath(targetDir)) {
-                    return '-bash: cd: ' + cdArg + ': Operation not permitted';
+                    return '-bash: cd: ' + cdArg + ': Permission not granted';
                 }
                 return '-bash: cd: ' + cdArg + ': No such file or directory';
             }
@@ -669,7 +682,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                 var safeContent = this.readSafeVirtualFile(fullPath, d);
                 if (safeContent !== null) {
                     if (verb === 'touch' || verb === 'chmod' || verb === 'chown' || verb === 'cp' || verb === 'mv' || verb === 'mkdir' || verb === 'vi' || verb === 'vim' || verb === 'nano') {
-                        return verb + ': ' + rawTarget + ': Operation not permitted (read-only audit shell)';
+                        return verb + ': ' + rawTarget + ': Permission not granted (read-only audit shell)';
                     }
                     return safeContent;
                 }
@@ -677,7 +690,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     return verb + ': ' + rawTarget + ': Is a directory';
                 }
                 if (this.isLockedPath(fullPath)) {
-                    return verb + ': ' + rawTarget + ': Operation not permitted';
+                    return verb + ': ' + rawTarget + ': Permission not granted';
                 }
                 return verb + ': ' + rawTarget + ': No such file or directory';
             }
@@ -959,7 +972,8 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (!text) {
                 return false;
             }
-            return text.includes('Operation not permitted')
+            return text.includes('Permission not granted')
+                || text.includes('Operation not permitted')
                 || text.includes('No such file or directory')
                 || text.includes('Permission denied')
                 || text.includes('Permission check:')
@@ -987,7 +1001,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     { name: 'var', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false }
                 ],
                 '/var': [
-                    { name: 'backups', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'backups', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false },
                     { name: 'cache', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'lib', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'log', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'syslog', size: 4096, locked: false },
@@ -996,39 +1010,52 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     { name: 'www', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'www-data', size: 4096, locked: false }
                 ],
                 '/var/www': [
-                    { name: 'html', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'kisiitv', type: 'd', perms: 'drwxr-x---', owner: 'www-data', group: 'www-data', size: 4096, locked: false },
-                    { name: 'stream-ingest', type: 'd', perms: 'drwx------', owner: 'media', group: 'media', size: 4096, locked: true }
+                    { name: 'getembetv.co.ke', type: 'd', perms: 'drwx------', owner: 'embetv', group: 'www-data', size: 4096, locked: true },
+                    { name: 'kisiitv.co.ke', type: 'd', perms: 'drwx------', owner: 'kisiitv', group: 'www-data', size: 4096, locked: true },
+                    { name: 'metricapolls.com', type: 'd', perms: 'drwx------', owner: 'metrica', group: 'www-data', size: 4096, locked: true },
+                    { name: 'usap.co.ke', type: 'd', perms: 'drwx------', owner: 'usap', group: 'www-data', size: 4096, locked: true }
                 ],
-                '/var/www/kisiitv': [
-                    { name: '.env', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 1280, locked: true, hidden: true },
-                    { name: '.git', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true, hidden: true },
-                    { name: 'app', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'artisan', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 2148, locked: true },
-                    { name: 'bootstrap', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'composer.json', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 3842, locked: true },
-                    { name: 'composer.lock', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 94120, locked: true },
-                    { name: 'config', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'database', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'public', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'resources', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'routes', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'storage', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true },
-                    { name: 'vendor', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'www-data', size: 4096, locked: true }
+                '/var/backups': [
+                    { name: 'getembetv.co.ke', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'kisiitv.co.ke', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'metricapolls.com', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'usap.co.ke', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true }
                 ],
                 '/etc': [
-                    { name: 'hosts', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 224, locked: false },
+                    { name: 'hosts', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 312, locked: false },
                     { name: 'my.cnf', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 1840, locked: true },
-                    { name: 'nginx', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'nginx', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false },
                     { name: 'os-release', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 392, locked: false },
                     { name: 'php', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'resolv.conf', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 112, locked: false },
                     { name: 'shadow', type: 'f', perms: '-rw-------', owner: 'root', group: 'shadow', size: 1420, locked: true },
                     { name: 'ssh', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
-                    { name: 'ssl', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true },
+                    { name: 'ssl', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'ssl-cert', size: 4096, locked: false },
                     { name: 'sudoers', type: 'f', perms: '-r--r-----', owner: 'root', group: 'root', size: 1680, locked: true },
                     { name: 'sysctl.conf', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 2310, locked: true },
                     { name: 'waf', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true }
+                ],
+                '/etc/nginx': [
+                    { name: 'nginx.conf', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 2480, locked: true },
+                    { name: 'sites-available', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'sites-enabled', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false }
+                ],
+                '/etc/nginx/sites-enabled': [
+                    { name: 'getembetv.co.ke.conf', type: 'f', perms: 'lrwx------', owner: 'root', group: 'root', size: 1420, locked: true },
+                    { name: 'kisiitv.co.ke.conf', type: 'f', perms: 'lrwx------', owner: 'root', group: 'root', size: 1840, locked: true },
+                    { name: 'metricapolls.com.conf', type: 'f', perms: 'lrwx------', owner: 'root', group: 'root', size: 1510, locked: true },
+                    { name: 'usap.co.ke.conf', type: 'f', perms: 'lrwx------', owner: 'root', group: 'root', size: 1390, locked: true }
+                ],
+                '/etc/ssl': [
+                    { name: 'certs', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true },
+                    { name: 'live', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'ssl-cert', size: 4096, locked: false },
+                    { name: 'private', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true }
+                ],
+                '/etc/ssl/live': [
+                    { name: 'getembetv.co.ke', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true },
+                    { name: 'kisiitv.co.ke', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true },
+                    { name: 'metricapolls.com', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true },
+                    { name: 'usap.co.ke', type: 'd', perms: 'drwx------', owner: 'root', group: 'ssl-cert', size: 4096, locked: true }
                 ],
                 '/var/log': [
                     { name: 'auth.log', type: 'f', perms: '-rw-r-----', owner: 'syslog', group: 'adm', size: 48210, locked: true },
@@ -1036,14 +1063,24 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     { name: 'laravel.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'www-data', size: 128400, locked: true },
                     { name: 'messages', type: 'f', perms: '-rw-r-----', owner: 'syslog', group: 'adm', size: 64120, locked: true },
                     { name: 'mysqld.log', type: 'f', perms: '-rw-r-----', owner: 'mysql', group: 'adm', size: 32090, locked: true },
-                    { name: 'nginx', type: 'd', perms: 'drwx------', owner: 'www-data', group: 'adm', size: 4096, locked: true },
+                    { name: 'nginx', type: 'd', perms: 'drwxr-x---', owner: 'www-data', group: 'adm', size: 4096, locked: false },
                     { name: 'php-fpm', type: 'd', perms: 'drwx------', owner: 'root', group: 'adm', size: 4096, locked: true },
                     { name: 'secure', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 14220, locked: true },
                     { name: 'syslog', type: 'f', perms: '-rw-r-----', owner: 'syslog', group: 'adm', size: 84200, locked: true }
                 ],
+                '/var/log/nginx': [
+                    { name: 'access.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'adm', size: 91400, locked: true },
+                    { name: 'error.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'adm', size: 12400, locked: true },
+                    { name: 'getembetv.co.ke.access.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'adm', size: 62110, locked: true },
+                    { name: 'kisiitv.co.ke.access.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'adm', size: 148290, locked: true },
+                    { name: 'metricapolls.com.access.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'adm', size: 54320, locked: true },
+                    { name: 'usap.co.ke.access.log', type: 'f', perms: '-rw-------', owner: 'www-data', group: 'adm', size: 47980, locked: true }
+                ],
                 '/home': [
-                    { name: 'deploy', type: 'd', perms: 'drwx------', owner: 'deploy', group: 'deploy', size: 4096, locked: true },
-                    { name: 'kisiitv', type: 'd', perms: 'drwx------', owner: 'kisiitv', group: 'kisiitv', size: 4096, locked: true }
+                    { name: 'embetv', type: 'd', perms: 'drwx------', owner: 'embetv', group: 'embetv', size: 4096, locked: true },
+                    { name: 'kisiitv', type: 'd', perms: 'drwx------', owner: 'kisiitv', group: 'kisiitv', size: 4096, locked: true },
+                    { name: 'metrica', type: 'd', perms: 'drwx------', owner: 'metrica', group: 'metrica', size: 4096, locked: true },
+                    { name: 'usap', type: 'd', perms: 'drwx------', owner: 'usap', group: 'usap', size: 4096, locked: true }
                 ],
                 '/proc': [
                     { name: 'cpuinfo', type: 'f', perms: '-r--r--r--', owner: 'root', group: 'root', size: 0, locked: false },
@@ -1057,13 +1094,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         },
 
         resolveFsPath(target) {
-            var base = this.cwd === '~' ? '/var/www/kisiitv' : this.cwd;
+            var base = this.cwd === '~' ? '/var/www' : this.cwd;
             var raw = (target || '').trim();
             if (!raw || raw === '~') {
-                return '/var/www/kisiitv';
+                return '/var/www';
             }
             if (raw.startsWith('~/')) {
-                raw = '/var/www/kisiitv/' + raw.slice(2);
+                raw = '/var/www/' + raw.slice(2);
             }
             var combined = raw.startsWith('/') ? raw : (base === '/' ? '/' + raw : base + '/' + raw);
             var parts = combined.split('/');
@@ -1160,7 +1197,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             var showLong = tool === 'll' || args.some(function (a) { return a.startsWith('-') && (a.includes('l') || a === '-la' || a === '-al'); });
             var showAll = tool === 'll' || args.some(function (a) { return a.startsWith('-') && a.includes('a'); });
             var pathArg = args.find(function (a) { return !a.startsWith('-'); }) || '';
-            var targetPath = pathArg ? this.resolveFsPath(pathArg) : (this.cwd === '~' ? '/var/www/kisiitv' : this.cwd);
+            var targetPath = pathArg ? this.resolveFsPath(pathArg) : (this.cwd === '~' ? '/var/www' : this.cwd);
 
             if (this.isListableDir(targetPath)) {
                 var catalog = this.serverFsCatalog();
@@ -1172,7 +1209,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     var treeLines = [targetPath];
                     entries.forEach((e, idx) => {
                         var branch = idx === entries.length - 1 ? '└── ' : '├── ';
-                        treeLines.push(branch + e.name + (e.type === 'd' ? '/' : '') + (e.locked ? ' [restricted]' : ''));
+                        treeLines.push(branch + e.name + (e.type === 'd' ? '/' : '') + (e.locked ? ' [permission not granted]' : ''));
                     });
                     return treeLines.join('\n');
                 }
@@ -1205,7 +1242,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
 
             if (this.isLockedPath(targetPath)) {
-                return tool + ": cannot open directory '" + (pathArg || targetPath) + "': Operation not permitted";
+                return tool + ": cannot open directory '" + (pathArg || targetPath) + "': Permission not granted";
             }
 
             return tool + ": cannot access '" + (pathArg || targetPath) + "': No such file or directory";
