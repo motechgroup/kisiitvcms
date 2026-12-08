@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>root{{ '@' . $report['host']['hostname'] }}: /var/www</title>
+    <title>root{{ '@' . $report['host']['hostname'] }}: ~</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>[x-cloak] { display: none !important; }</style>
 </head>
@@ -189,7 +189,7 @@
         <template x-for="entry in entries" :key="entry.id">
             <div class="space-y-1">
                 <div class="flex flex-wrap items-center">
-                    <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500">:</span><span class="text-sky-400 font-bold" x-text="entry.cwd || cwd">/var/www</span><span class="text-slate-500 mr-1.5">#</span>
+                    <span class="text-emerald-400 font-bold" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500">:</span><span class="text-sky-400 font-bold" x-text="entry.cwd || cwd">~</span><span class="text-slate-500 mr-1.5">#</span>
                     <span class="text-white font-semibold" x-text="entry.cmd"></span>
                     <span class="text-[10px] text-slate-600 ml-auto" x-text="entry.ts"></span>
                 </div>
@@ -201,7 +201,7 @@
 
         <!-- Clean Authentic Shell Prompt (No Placeholder Label) -->
         <form @submit.prevent="submitPrompt()" class="flex items-center pt-1 pb-12">
-            <span class="text-emerald-400 font-bold shrink-0" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500 shrink-0">:</span><span class="text-sky-400 font-bold shrink-0" x-text="cwd">/var/www</span><span class="text-slate-500 shrink-0 mr-1.5">#</span>
+            <span class="text-emerald-400 font-bold shrink-0" x-text="'root@' + data.host.hostname"></span><span class="text-slate-500 shrink-0">:</span><span class="text-sky-400 font-bold shrink-0" x-text="cwd">~</span><span class="text-slate-500 shrink-0 mr-1.5">#</span>
             <input x-ref="cmdInput"
                 type="text"
                 x-model="input"
@@ -263,7 +263,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         downloadUrl: downloadUrl,
         shareInfo: shareConsole,
         recentActivities: Array.isArray(recentActivities) ? recentActivities : [],
-        cwd: '/var/www',
+        cwd: '~',
         input: '',
         entries: [],
         cmdHistory: [],
@@ -401,7 +401,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     return {
                         cmd: e.cmd,
                         output: e.output,
-                        cwd: e.cwd || '/var/www',
+                        cwd: e.cwd || '~',
                         ts: e.ts || ''
                     };
                 });
@@ -713,13 +713,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             if (cmd === 'last' || cmd.startsWith('last ')) {
                 return 'root     pts/0        ' + h.server_ip + '    ' + d.generated_at_eat + '   still logged in';
             }
-            if (cmd === 'pwd') { return this.cwd === '~' ? '/var/www' : this.cwd; }
-            if (cmd === 'cd' || cmd === 'cd ~') { this.cwd = '/var/www'; return ''; }
+            if (cmd === 'pwd') { return this.cwd === '~' ? '/root' : this.cwd; }
+            if (cmd === 'cd' || cmd === 'cd ~' || cmd === 'cd /root') { this.cwd = '~'; return ''; }
             if (cmd.startsWith('cd ')) {
                 var cdArg = orig.slice(3).trim().replace(/^["']|["']$/g, '');
                 var targetDir = this.resolveFsPath(cdArg);
                 if (this.isListableDir(targetDir)) {
-                    this.cwd = targetDir;
+                    this.cwd = targetDir === '/root' ? '~' : targetDir;
                     return '';
                 }
                 if (this.isLockedPath(targetDir)) {
@@ -785,7 +785,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
             if (cmd === 'find' || cmd.startsWith('find ')) {
                 var findTargetArg = orig.split(/\s+/)[1];
-                var findPath = findTargetArg && !findTargetArg.startsWith('-') ? this.resolveFsPath(findTargetArg) : (this.cwd === '~' ? '/var/www' : this.cwd);
+                var findPath = findTargetArg && !findTargetArg.startsWith('-') ? this.resolveFsPath(findTargetArg) : (this.cwd === '~' ? '/root' : this.cwd);
                 if (this.isLockedPath(findPath)) {
                     return "find: '" + (findTargetArg || findPath) + "': Permission not granted";
                 }
@@ -1181,7 +1181,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     { name: 'lib', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'opt', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'proc', type: 'd', perms: 'dr-xr-xr-x', owner: 'root', group: 'root', size: 0, locked: false },
-                    { name: 'root', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
+                    { name: 'root', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: false },
                     { name: 'run', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'sbin', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'srv', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true },
@@ -1189,6 +1189,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     { name: 'tmp', type: 'd', perms: 'drwxrwxrwt', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'usr', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: true },
                     { name: 'var', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false }
+                ],
+                '/root': [
+                    { name: '.bash_history', type: 'f', perms: '-rw-------', owner: 'root', group: 'root', size: 4820, locked: true, hidden: true },
+                    { name: '.bashrc', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 3106, locked: true, hidden: true },
+                    { name: '.profile', type: 'f', perms: '-rw-r--r--', owner: 'root', group: 'root', size: 161, locked: true, hidden: true },
+                    { name: '.ssh', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true, hidden: true },
+                    { name: 'snap', type: 'd', perms: 'drwx------', owner: 'root', group: 'root', size: 4096, locked: true }
                 ],
                 '/var': [
                     { name: 'backups', type: 'd', perms: 'drwxr-xr-x', owner: 'root', group: 'root', size: 4096, locked: false },
@@ -1284,13 +1291,13 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         },
 
         resolveFsPath(target) {
-            var base = this.cwd === '~' ? '/var/www' : this.cwd;
+            var base = this.cwd === '~' ? '/root' : this.cwd;
             var raw = (target || '').trim();
             if (!raw || raw === '~') {
-                return '/var/www';
+                return '/root';
             }
             if (raw.startsWith('~/')) {
-                raw = '/var/www/' + raw.slice(2);
+                raw = '/root/' + raw.slice(2);
             }
             var combined = raw.startsWith('/') ? raw : (base === '/' ? '/' + raw : base + '/' + raw);
             var parts = combined.split('/');
@@ -1387,7 +1394,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             var showLong = tool === 'll' || args.some(function (a) { return a.startsWith('-') && (a.includes('l') || a === '-la' || a === '-al'); });
             var showAll = tool === 'll' || args.some(function (a) { return a.startsWith('-') && a.includes('a'); });
             var pathArg = args.find(function (a) { return !a.startsWith('-'); }) || '';
-            var targetPath = pathArg ? this.resolveFsPath(pathArg) : (this.cwd === '~' ? '/var/www' : this.cwd);
+            var targetPath = pathArg ? this.resolveFsPath(pathArg) : (this.cwd === '~' ? '/root' : this.cwd);
 
             if (this.isListableDir(targetPath)) {
                 var catalog = this.serverFsCatalog();

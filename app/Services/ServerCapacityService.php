@@ -434,7 +434,7 @@ class ServerCapacityService
         foreach ($cleanEntries as $index => $entry) {
             $num = $index + 1;
             $ts = trim((string) ($entry['ts'] ?? ''));
-            $cwd = trim((string) ($entry['cwd'] ?? '/var/www'));
+            $cwd = trim((string) ($entry['cwd'] ?? '~'));
             $cmd = trim((string) ($entry['cmd'] ?? ''));
             $output = rtrim((string) ($entry['output'] ?? ''));
             $stampPrefix = $ts !== '' ? "[{$ts}] " : '';
