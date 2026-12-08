@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\NodeActivityLog;
 use App\Models\NodeAllowedIp;
 use App\Services\ServerCapacityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
+use Throwable;
 
 class ServerCapacityController extends Controller
 {
@@ -23,6 +26,15 @@ class ServerCapacityController extends Controller
     public function index(Request $request): View
     {
         $report = $this->capacityService->gatherReport();
+        $recentNodeActivities = collect();
+
+        try {
+            if (Schema::hasTable('node_activity_logs')) {
+                $recentNodeActivities = NodeActivityLog::latest('occurred_at')->limit(40)->get();
+            }
+        } catch (Throwable) {
+            $recentNodeActivities = collect();
+        }
 
         return view('admin.server-capacity.index', [
             'report' => $report,
@@ -37,6 +49,7 @@ class ServerCapacityController extends Controller
                 'password' => $this->capacityService->ensureConsolePassword(),
             ],
             'allowedIps' => NodeAllowedIp::latest('id')->get(),
+            'recentNodeActivities' => $recentNodeActivities,
             'currentClientIp' => (string) ($request->ip() ?: '127.0.0.1'),
         ]);
     }
@@ -114,6 +127,20 @@ class ServerCapacityController extends Controller
 
         return redirect()->route('admin.node.index')
             ->with('pin_rotated', $newPassword);
+    }
+
+    /**
+     * Clear recorded external /node activity audit logs.
+     */
+    public function clearActivityLogs(): RedirectResponse
+    {
+        if (Schema::hasTable('node_activity_logs')) {
+            NodeActivityLog::query()->delete();
+        }
+
+        return redirect()->back()
+            ->with('success', 'Cleared /node user activity logs.')
+            ->with('node_notice', 'Cleared /node user activity logs.');
     }
 
     /**

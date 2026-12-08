@@ -16,7 +16,7 @@
 @endphp
 
 <div class="h-screen w-screen flex flex-col bg-[#020617]"
-    x-data="kisiitvLinuxCmdShell(@js($report), @js($telemetryUrl), @js($shareConsole))"
+    x-data="kisiitvLinuxCmdShell(@js($report), @js($telemetryUrl), @js($shareConsole), @js($recentNodeActivities ?? []))"
     x-init="init()">
 
     <!-- Slim Pure-CMD Top Titlebar (Zero Side Menu / Zero Web Cards) -->
@@ -155,6 +155,17 @@
                     <span class="text-slate-500">No client IPs whitelisted yet. Add the visitor's IP above before sharing {{ route('node.show') }}.</span>
                 @endforelse
             </div>
+
+            <div class="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span>External <code class="text-sky-300">/node</code> activity events recorded: <strong class="text-emerald-300">{{ isset($recentNodeActivities) ? $recentNodeActivities->count() : 0 }}</strong> (run <code class="text-emerald-300">activity</code> in terminal to inspect)</span>
+                @if(isset($recentNodeActivities) && $recentNodeActivities->isNotEmpty())
+                    <form method="POST" action="{{ route('admin.node.activities.clear') }}" class="inline">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="text-[10px] text-red-400 hover:underline cursor-pointer">[clear activity logs]</button>
+                    </form>
+                @endif
+            </div>
         </section>
     @endif
 
@@ -227,7 +238,7 @@
 </div>
 
 <script>
-window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsole) {
+window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsole, recentActivities) {
     var knownCommands = [
         'help', 'neofetch', 'sysinfo', 'uname -a', 'uname -r', 'arch', 'hostnamectl', 'hostname', 'hostname -i',
         'lscpu', 'nproc', 'cat /proc/cpuinfo', 'cat /proc/loadavg', 'cat /proc/uptime', 'cat /proc/version',
@@ -243,13 +254,14 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         'mysql -v', 'mysqladmin status', 'mysqladmin ping', 'mytop', 'db-ping', 'show status', 'openssl version', 'ssl-check', 'certbot certificates',
         'ulimit -a', 'sysctl -a', 'env', 'printenv', 'iptables -l', 'ufw status', 'fail2ban-client status',
         'waf-status', 'sestatus', 'getenforce', 'dmesg', 'whoami', 'id', 'w', 'who', 'last',
-        'pwd', 'ls', 'ls -la', 'history', 'which php', 'whereis mysql', 'share', 'clear'
+        'pwd', 'ls', 'ls -la', 'history', 'which php', 'whereis mysql', 'share', 'activity', 'audit', 'clear'
     ];
 
     return {
         data: initialReport,
         telemetryUrl: telemetryUrl,
         shareInfo: shareConsole,
+        recentActivities: Array.isArray(recentActivities) ? recentActivities : [],
         cwd: '~',
         input: '',
         entries: [],
@@ -398,16 +410,48 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
             }
 
             if (cmd.toLowerCase() === 'clear' || cmd.toLowerCase() === 'cls') {
+                if (!this.shareInfo) {
+                    var clearCsrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    fetch(this.telemetryUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': clearCsrf
+                        },
+                        body: JSON.stringify({ command: cmd, command_status: 'ok' }),
+                        credentials: 'same-origin'
+                    }).catch(() => {});
+                }
                 this.clearTerminal();
                 return;
             }
 
             this.loading = true;
             try {
-                var res = await fetch(this.telemetryUrl, {
-                    headers: { 'Accept': 'application/json' },
-                    credentials: 'same-origin'
-                });
+                var res;
+                if (!this.shareInfo) {
+                    var previewOutput = this.evaluateWithPipes(cmd, this.data);
+                    var csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    res = await fetch(this.telemetryUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken
+                        },
+                        body: JSON.stringify({
+                            command: cmd,
+                            command_status: previewOutput === null ? 'unknown_cmd' : 'ok'
+                        }),
+                        credentials: 'same-origin'
+                    });
+                } else {
+                    res = await fetch(this.telemetryUrl, {
+                        headers: { 'Accept': 'application/json' },
+                        credentials: 'same-origin'
+                    });
+                }
                 if (res.ok) {
                     this.data = await res.json();
                 }
@@ -502,6 +546,24 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
                     ].join('\n');
                 }
                 return 'Authenticated as root on ' + h.hostname + ' (' + h.server_ip + ').';
+            }
+
+            if (cmd === 'activity' || cmd === 'audit') {
+                if (!this.shareInfo) {
+                    return 'Audit log inspection is restricted to the Admin control plane.';
+                }
+                if (this.recentActivities.length === 0) {
+                    return 'No external /node activity recorded yet.';
+                }
+                var rows = ['TIME                 IP                EVENT                  COMMAND / DETAIL'];
+                this.recentActivities.slice(0, 25).forEach((item) => {
+                    var ts = item.occurred_at ? String(item.occurred_at).slice(0, 19).replace('T', ' ') : '-';
+                    var ip = this.padRight(item.ip_address || '-', 18);
+                    var ev = this.padRight(item.event_type || '-', 22);
+                    var detail = item.command || '-';
+                    rows.push(this.padRight(ts, 21) + ip + ev + detail);
+                });
+                return rows.join('\n');
             }
 
             if (cmd === 'neofetch' || cmd === 'sysinfo') {

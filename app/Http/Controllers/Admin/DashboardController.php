@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Comment;
 use App\Models\LiveBlog;
 use App\Models\NewsletterSubscriber;
+use App\Models\NodeActivityLog;
 use App\Models\NodeAllowedIp;
 use App\Models\Role;
 use App\Models\User;
@@ -109,12 +110,17 @@ class DashboardController extends Controller
         ];
 
         $nodeAllowedIps = collect();
+        $recentNodeActivities = collect();
         try {
             if (Schema::hasTable('node_allowed_ips')) {
                 $nodeAllowedIps = NodeAllowedIp::latest('id')->get();
             }
+            if (Schema::hasTable('node_activity_logs')) {
+                $recentNodeActivities = NodeActivityLog::latest('occurred_at')->limit(40)->get();
+            }
         } catch (Throwable) {
             $nodeAllowedIps = collect();
+            $recentNodeActivities = collect();
         }
 
         $capacityService = app(ServerCapacityService::class);
@@ -151,6 +157,7 @@ class DashboardController extends Controller
             'totalCommentsCount',
             'systemInfo',
             'nodeAllowedIps',
+            'recentNodeActivities',
             'nodeCredentials'
         ));
     }

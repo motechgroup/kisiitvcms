@@ -103,4 +103,85 @@
             </table>
         @endif
     </div>
+
+    <!-- External /node User Activity Audit Trail -->
+    <div class="border-t border-slate-200 bg-slate-50/40">
+        <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                <span class="text-xs font-black uppercase tracking-wider text-slate-900">/node User Activity Log</span>
+                <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                    {{ isset($recentNodeActivities) ? $recentNodeActivities->count() : 0 }} recent
+                </span>
+            </div>
+
+            @if(isset($recentNodeActivities) && $recentNodeActivities->isNotEmpty())
+                <form method="POST" action="{{ route('admin.node.activities.clear') }}"
+                    onsubmit="return confirm('Clear recorded /node user activity logs?');">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit"
+                        class="px-2.5 py-1 rounded bg-white hover:bg-red-50 text-slate-600 hover:text-red-700 border border-slate-200 text-[11px] font-bold cursor-pointer">
+                        Clear Logs
+                    </button>
+                </form>
+            @endif
+        </div>
+
+        <div class="overflow-x-auto max-h-80 overflow-y-auto">
+            @if(!isset($recentNodeActivities) || $recentNodeActivities->isEmpty())
+                <div class="px-5 py-4 text-xs text-slate-500">
+                    No external <code class="font-mono font-bold">/node</code> visitor activity recorded yet. Logins, failed attempts, blocked IPs, terminal commands, and report exports will appear here automatically.
+                </div>
+            @else
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 sticky top-0">
+                            <th class="px-5 py-2">Time (EAT)</th>
+                            <th class="px-4 py-2">Client IP &amp; Label</th>
+                            <th class="px-4 py-2">Event</th>
+                            <th class="px-4 py-2">Command / Detail</th>
+                            <th class="px-5 py-2 text-right">Result</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 bg-white">
+                        @foreach($recentNodeActivities as $activity)
+                            @php
+                                $badgeClass = match ($activity->event_type) {
+                                    'login_success' => 'bg-emerald-100 text-emerald-800',
+                                    'login_failed', 'blocked_unlisted_ip' => 'bg-red-100 text-red-800',
+                                    'command' => 'bg-indigo-100 text-indigo-800',
+                                    'report_export' => 'bg-amber-100 text-amber-800',
+                                    'logout' => 'bg-slate-200 text-slate-700',
+                                    default => 'bg-sky-100 text-sky-800',
+                                };
+                            @endphp
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-5 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                    {{ $activity->occurred_at?->timezone('Africa/Nairobi')->format('M j, g:i:s A') ?? '—' }}
+                                </td>
+                                <td class="px-4 py-2 whitespace-nowrap">
+                                    <span class="font-mono font-bold text-slate-900">{{ $activity->ip_address }}</span>
+                                    @if($activity->client_label)
+                                        <span class="text-slate-500 ml-1">({{ $activity->client_label }})</span>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-2 whitespace-nowrap">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase {{ $badgeClass }}">
+                                        {{ $activity->eventLabel() }}
+                                    </span>
+                                </td>
+                                <td class="px-4 py-2 font-mono text-[11px] text-slate-800 max-w-md truncate" title="{{ $activity->command }}">
+                                    {{ $activity->command ?? '—' }}
+                                </td>
+                                <td class="px-5 py-2 text-right font-mono text-[11px] whitespace-nowrap {{ $activity->command_status === 'unknown_cmd' ? 'text-amber-600 font-bold' : 'text-slate-500' }}">
+                                    {{ $activity->command_status ?? 'ok' }}
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </div>
+    </div>
 </div>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\NodeActivityLog;
 use App\Models\NodeAllowedIp;
 use App\Models\Role;
 use App\Models\User;
@@ -263,5 +264,139 @@ class ServerCapacityTest extends TestCase
             ->assertSessionHas('pin_rotated');
 
         $this->assertNotSame($password, $service->ensureConsolePassword());
+    }
+
+    public function test_node_user_activities_are_logged_and_visible_in_admin(): void
+    {
+        $visitorIp = '41.139.181.99';
+
+        // 1. Unlisted visitor trying /node is logged once
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.show'))
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'blocked_unlisted_ip',
+        ]);
+
+        // 2. Admin whitelists visitor IP
+        $this->actingAs($this->superAdmin)
+            ->from(route('admin.dashboard'))
+            ->post(route('admin.node.ips.store'), [
+                'ip_address' => $visitorIp,
+                'label' => 'Field Ops',
+            ])
+            ->assertRedirect(route('admin.dashboard'));
+
+        auth()->logout();
+        $this->flushSession();
+
+        // 3. Whitelisted visitor opens /node gate, fails once, then logs in
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.show'))
+            ->assertOk();
+
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'login_prompt_opened',
+        ]);
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->post(route('node.authenticate'), [
+                'username' => 'root',
+                'password' => 'wrong-pass',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'login_failed',
+            'command' => 'username: root',
+        ]);
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->post(route('node.authenticate'), [
+                'username' => 'root',
+                'password' => '8b~HphG57R0]',
+            ])
+            ->assertRedirect(route('node.show'));
+
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'login_success',
+            'client_label' => 'Field Ops',
+        ]);
+
+        // 4. Commands (including piped Linux inspect command bypassed safely by WAF) & report export & logout
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->postJson(route('node.telemetry'), [
+                'command' => 'lscpu',
+                'command_status' => 'ok',
+            ])
+            ->assertOk();
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->postJson(route('node.telemetry'), [
+                'command' => 'cat /etc/hosts | whoami',
+                'command_status' => 'ok',
+            ])
+            ->assertOk();
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->get(route('node.report'))
+            ->assertOk();
+
+        $this->withServerVariables(['REMOTE_ADDR' => $visitorIp])
+            ->post(route('node.logout'))
+            ->assertRedirect(route('node.show'));
+
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'command',
+            'command' => 'lscpu',
+            'command_status' => 'ok',
+        ]);
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'command',
+            'command' => 'cat /etc/hosts | whoami',
+        ]);
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'report_export',
+        ]);
+        $this->assertDatabaseHas('node_activity_logs', [
+            'ip_address' => $visitorIp,
+            'event_type' => 'logout',
+        ]);
+
+        // 5. Admin dashboard, security center, and /admin/node display the visitor activity log & allow clearing
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])
+            ->actingAs($this->superAdmin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('/node User Activity Log')
+            ->assertSee('cat /etc/hosts | whoami')
+            ->assertSee('Field Ops');
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.security.index'))
+            ->assertOk()
+            ->assertSee('cat /etc/hosts | whoami');
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.node.index'))
+            ->assertOk()
+            ->assertSee('lscpu')
+            ->assertSee('Field Ops');
+
+        $this->actingAs($this->superAdmin)
+            ->from(route('admin.dashboard'))
+            ->delete(route('admin.node.activities.clear'))
+            ->assertRedirect(route('admin.dashboard'))
+            ->assertSessionHas('success');
+
+        $this->assertSame(0, NodeActivityLog::count());
     }
 }

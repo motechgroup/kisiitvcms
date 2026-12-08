@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\NodeActivityLog;
 use App\Models\NodeAllowedIp;
 use App\Services\SecurityShieldService;
 use App\Services\ServerCapacityService;
@@ -9,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
 
 class ServerConsoleController extends Controller
@@ -29,12 +31,20 @@ class ServerConsoleController extends Controller
         if (! NodeAllowedIp::isIpAllowed($clientIp)) {
             $request->session()->forget(['server_node_auth_hash', 'server_node_auth_ip']);
 
+            if (Cache::add('node_denied_log_'.md5($clientIp), true, now()->addSeconds(60))) {
+                NodeActivityLog::record($request, 'blocked_unlisted_ip');
+            }
+
             return response()->view('server-console.denied', [], 403);
         }
 
         NodeAllowedIp::touchSeen($clientIp);
 
         if (! $this->isAuthorized($request)) {
+            if (Cache::add('node_gate_log_'.md5($clientIp), true, now()->addMinutes(5))) {
+                NodeActivityLog::record($request, 'login_prompt_opened');
+            }
+
             return view('server-console.login');
         }
 
@@ -46,6 +56,7 @@ class ServerConsoleController extends Controller
             'isAdminView' => false,
             'shareConsole' => null,
             'allowedIps' => collect(),
+            'recentNodeActivities' => collect(),
             'currentClientIp' => $clientIp,
         ]);
     }
@@ -72,6 +83,8 @@ class ServerConsoleController extends Controller
         ]);
 
         if (! $this->capacityService->verifyConsoleCredentials($validated['username'], $validated['password'])) {
+            NodeActivityLog::record($request, 'login_failed', 'username: '.$validated['username']);
+
             app(SecurityShieldService::class)->recordBruteForceAttempt(
                 request: $request,
                 targetLabel: 'Server Node Console (/node)',
@@ -84,6 +97,7 @@ class ServerConsoleController extends Controller
         }
 
         NodeAllowedIp::touchSeen($clientIp);
+        NodeActivityLog::record($request, 'login_success', 'username: '.$validated['username']);
 
         $request->session()->put([
             'server_node_auth_hash' => $this->capacityService->expectedConsoleSessionHash(),
@@ -109,6 +123,20 @@ class ServerConsoleController extends Controller
 
         NodeAllowedIp::touchSeen($clientIp);
 
+        if ($request->isMethod('post') && filled($request->input('command'))) {
+            $validated = $request->validate([
+                'command' => ['required', 'string', 'max:255'],
+                'command_status' => ['nullable', 'in:ok,unknown_cmd,watch'],
+            ]);
+
+            NodeActivityLog::record(
+                $request,
+                'command',
+                $validated['command'],
+                $validated['command_status'] ?? 'ok'
+            );
+        }
+
         return response()->json($this->capacityService->gatherReport());
     }
 
@@ -127,6 +155,8 @@ class ServerConsoleController extends Controller
                 ->with('error', 'Authenticate with username & password first.');
         }
 
+        NodeActivityLog::record($request, 'report_export', 'kisiitv-node-report.txt');
+
         $report = $this->capacityService->gatherReport();
         $filename = 'kisiitv-node-report-'.now()->format('Ymd-His').'.txt';
 
@@ -141,6 +171,10 @@ class ServerConsoleController extends Controller
      */
     public function logout(Request $request): RedirectResponse
     {
+        if ($this->isAuthorized($request)) {
+            NodeActivityLog::record($request, 'logout');
+        }
+
         $request->session()->forget(['server_node_auth_hash', 'server_node_auth_ip']);
 
         return redirect()->route('node.show')

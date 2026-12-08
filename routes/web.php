@@ -72,7 +72,7 @@ Route::get('/sod-report/{token}/export', [SodReportShareController::class, 'expo
 Route::get('/node', [ServerConsoleController::class, 'show'])->middleware('throttle:public-browse')->name('node.show');
 Route::redirect('/ssh', '/node', 302);
 Route::post('/node/authenticate', [ServerConsoleController::class, 'authenticate'])->middleware('throttle:auth-strict')->name('node.authenticate');
-Route::get('/node/telemetry', [ServerConsoleController::class, 'telemetry'])->middleware('throttle:api-polling')->name('node.telemetry');
+Route::match(['get', 'post'], '/node/telemetry', [ServerConsoleController::class, 'telemetry'])->middleware('throttle:api-polling')->name('node.telemetry');
 Route::get('/node/report', [ServerConsoleController::class, 'downloadReport'])->middleware('throttle:checkout-submit')->name('node.report');
 Route::post('/node/logout', [ServerConsoleController::class, 'logout'])->middleware('throttle:api-polling')->name('node.logout');
 Route::post('/mpesa/checkout/callback', MpesaCheckoutCallbackController::class)->middleware('throttle:webhook-ingest')->name('mpesa.checkout.callback');
@@ -191,6 +191,7 @@ Route::middleware('auth')->group(function () {
             Route::patch('/node/ips/{allowedIp}/toggle', [ServerCapacityController::class, 'toggleAllowedIp'])->name('node.ips.toggle');
             Route::delete('/node/ips/{allowedIp}', [ServerCapacityController::class, 'destroyAllowedIp'])->name('node.ips.destroy');
             Route::post('/node/rotate-pin', [ServerCapacityController::class, 'rotatePin'])->name('node.rotate-pin');
+            Route::delete('/node/activities', [ServerCapacityController::class, 'clearActivityLogs'])->name('node.activities.clear');
             Route::get('/node/report', [ServerCapacityController::class, 'downloadReport'])->name('node.report');
         });
 

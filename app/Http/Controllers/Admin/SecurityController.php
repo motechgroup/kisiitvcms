@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BlockedIp;
+use App\Models\NodeActivityLog;
 use App\Models\NodeAllowedIp;
 use App\Models\SecurityEvent;
 use App\Services\SecurityShieldService;
@@ -77,12 +78,17 @@ class SecurityController extends Controller
             ->all();
 
         $nodeAllowedIps = collect();
+        $recentNodeActivities = collect();
         try {
             if (Schema::hasTable('node_allowed_ips')) {
                 $nodeAllowedIps = NodeAllowedIp::latest('id')->get();
             }
+            if (Schema::hasTable('node_activity_logs')) {
+                $recentNodeActivities = NodeActivityLog::latest('occurred_at')->limit(40)->get();
+            }
         } catch (Throwable) {
             $nodeAllowedIps = collect();
+            $recentNodeActivities = collect();
         }
 
         $capacityService = app(ServerCapacityService::class);
@@ -102,6 +108,7 @@ class SecurityController extends Controller
             'attackType',
             'search',
             'nodeAllowedIps',
+            'recentNodeActivities',
             'nodeCredentials'
         ));
     }

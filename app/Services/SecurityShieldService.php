@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\BlockedIp;
+use App\Models\NodeAllowedIp;
 use App\Models\SecurityEvent;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -62,6 +63,10 @@ class SecurityShieldService
 
         foreach ($valuesToScan as $field => $value) {
             if ($request->is('admin/*') && in_array($field, $adminRichFields, true)) {
+                continue;
+            }
+
+            if ($request->isMethod('post') && $request->is('node/telemetry') && $field === 'command' && NodeAllowedIp::isIpAllowed((string) $request->ip())) {
                 continue;
             }
 
