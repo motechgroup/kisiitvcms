@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\ServerCapacityService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\View\View;
 
@@ -14,7 +15,7 @@ class ServerCapacityController extends Controller
     ) {}
 
     /**
-     * Display Cloud Server Specs, 15K Concurrent Streaming Capacity, and Terminal UI Diagnostics.
+     * Display Interactive Linux Cloud Server Terminal & 10K Concurrent Load Console.
      */
     public function index(): View
     {
@@ -24,7 +25,15 @@ class ServerCapacityController extends Controller
     }
 
     /**
-     * Download a full plain-text server hardware, runtime & 15K streaming capacity diagnostic report.
+     * Live read-only JSON telemetry endpoint polled by terminal shell commands.
+     */
+    public function telemetry(): JsonResponse
+    {
+        return response()->json($this->capacityService->gatherReport());
+    }
+
+    /**
+     * Download a full plain-text server hardware, runtime & 10K capacity report.
      */
     public function downloadReport(): Response
     {

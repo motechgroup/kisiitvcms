@@ -175,8 +175,9 @@ Route::middleware('auth')->group(function () {
             Route::delete('/security/ips/{blockedIp}', [SecurityController::class, 'destroyIp'])->name('security.ips.destroy');
             Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('security.clear-logs');
 
-            // Server Cloud Specs, 15K Streaming Capacity & Terminal Diagnostics
+            // Server Cloud Specs, 10K Concurrent Load Capacity & Interactive Terminal
             Route::get('/server-capacity', [ServerCapacityController::class, 'index'])->name('server-capacity.index');
+            Route::get('/server-capacity/telemetry', [ServerCapacityController::class, 'telemetry'])->name('server-capacity.telemetry');
             Route::get('/server-capacity/report', [ServerCapacityController::class, 'downloadReport'])->name('server-capacity.report');
         });
 
