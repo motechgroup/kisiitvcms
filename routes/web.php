@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\LiveStreamController as AdminLiveStreamController
 use App\Http\Controllers\Admin\PaymentGatewayController;
 use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\Admin\SecurityController;
+use App\Http\Controllers\Admin\ServerCapacityController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\ArticleController;
@@ -173,6 +174,10 @@ Route::middleware('auth')->group(function () {
             Route::patch('/security/ips/{blockedIp}/toggle', [SecurityController::class, 'toggleIp'])->name('security.ips.toggle');
             Route::delete('/security/ips/{blockedIp}', [SecurityController::class, 'destroyIp'])->name('security.ips.destroy');
             Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('security.clear-logs');
+
+            // Server Cloud Specs, 15K Streaming Capacity & Terminal Diagnostics
+            Route::get('/server-capacity', [ServerCapacityController::class, 'index'])->name('server-capacity.index');
+            Route::get('/server-capacity/report', [ServerCapacityController::class, 'downloadReport'])->name('server-capacity.report');
         });
 
         // Live Streaming Studio Management (YouTube, Facebook, Twitch)
