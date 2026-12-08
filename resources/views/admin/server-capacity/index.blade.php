@@ -30,9 +30,6 @@
             <span class="text-slate-200 font-bold truncate" x-text="'root@' + data.host.hostname + ' (' + data.host.server_ip + ') — bash'">
                 root@{{ $host['hostname'] }} ({{ $host['server_ip'] }}) — bash
             </span>
-            <span class="hidden md:inline text-slate-500" x-text="'| ' + (data.compute.cpu_cores ? data.compute.cpu_cores + ' vCPU' : 'Host CPU') + ' | ' + (data.memory.proc_readable ? data.memory.total_gb + ' GiB RAM' : data.memory.php_memory_limit) + ' | Load ' + data.compute.load_1m">
-                | {{ $compute['cpu_cores'] ? $compute['cpu_cores'].' vCPU' : 'Host CPU' }} | {{ $memory['proc_readable'] ? $memory['total_gb'].' GiB RAM' : $memory['php_memory_limit'] }} | Load {{ $compute['load_1m'] }}
-            </span>
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
@@ -90,10 +87,9 @@
         @click="$refs.cmdInput && $refs.cmdInput.focus()"
         class="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#020617] text-xs sm:text-[13px] leading-relaxed cursor-text space-y-3">
 
-        <!-- SSH Login / MOTD Header -->
-        <div class="text-slate-400 space-y-0.5 border-b border-slate-800/70 pb-2.5">
-            <div class="text-sky-400 font-bold">Last login: {{ $report['generated_at_eat'] }} from {{ request()->ip() }}</div>
-            <div><span class="text-emerald-300" x-text="data.host.hostname"></span> (<span x-text="data.host.server_ip"></span>) &mdash; <span x-text="data.host.os"></span> &bull; <span x-text="data.runtime.web_engine"></span> &bull; PHP <span x-text="data.runtime.php_version"></span></div>
+        <!-- SSH Login Header (Clean, No Pre-Populated Specs) -->
+        <div class="text-slate-400 space-y-0.5 pb-2">
+            <div class="text-sky-400">Last login: {{ $report['generated_at_eat'] }} from {{ request()->ip() }}</div>
             @if(session('pin_rotated'))
                 <div class="text-amber-300 font-bold">[notice] Share console access PIN rotated to: {{ session('pin_rotated') }}</div>
             @endif
@@ -133,16 +129,11 @@
         </form>
     </main>
 
-    <!-- Authentic tmux Live Telemetry Status Strip -->
-    <footer class="px-3 sm:px-4 py-1 bg-[#0b1326] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 shrink-0">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 truncate">
+    <!-- Minimal tmux Shell Strip -->
+    <footer class="px-3 sm:px-4 py-1 bg-[#0b1326] border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 shrink-0">
+        <div class="flex items-center gap-2.5 truncate">
             <span class="bg-emerald-500 text-slate-950 font-black px-1.5 py-0.2">[0:bash*]</span>
-            <span>CPU <strong class="text-white" x-text="data.compute.load_1m"></strong></span>
-            <span x-show="data.memory.proc_readable">MEM <strong class="text-emerald-300" x-text="data.memory.used_percent + '%'"></strong> (<span x-text="data.memory.available_gb + 'G free'"></span>)</span>
-            <span>DISK <strong class="text-sky-300" x-text="data.storage.used_percent + '%'"></strong></span>
-            <span x-text="data.runtime.web_engine + ' / PHP ' + data.runtime.php_version"></span>
-            <span>DB <strong class="text-emerald-300" x-text="data.runtime.db_latency_ms + 'ms'"></strong></span>
-            <span>CAP <strong class="text-emerald-400" x-text="Number(data.capacity_model.estimated_max_concurrent_users).toLocaleString() + ' max (10K OK)'"></strong></span>
+            <span x-text="'ssh://' + data.host.hostname"></span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
             <button type="button" @click="toggleAutoRefresh()"
@@ -151,7 +142,7 @@
                 x-text="autoWatch ? '[watch: 5s ON]' : '[watch: off]'">
                 [watch: off]
             </button>
-            <span class="text-slate-500" x-text="data.generated_at_eat"></span>
+            <span x-text="data.generated_at_eat"></span>
         </div>
     </footer>
 </div>
@@ -193,8 +184,7 @@ window.kisiitvLinuxCmdShell = function (initialReport, telemetryUrl, shareConsol
         watchTimer: null,
 
         init() {
-            this.appendEntry('neofetch', this.evaluateWithPipes('neofetch', this.data));
-            this.appendEntry('capacity', this.evaluateWithPipes('capacity', this.data));
+            this.$nextTick(() => this.$refs.cmdInput && this.$refs.cmdInput.focus());
         },
 
         toggleAutoRefresh() {
