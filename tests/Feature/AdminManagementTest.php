@@ -47,7 +47,8 @@ class AdminManagementTest extends TestCase
         $response = $this->actingAs($this->superAdmin)->get(route('admin.settings.index'));
 
         $response->assertStatus(200);
-        $response->assertSee('Platform Branding & Configuration Engine');
+        $response->assertDontSee('Platform Branding & Configuration Engine');
+        $response->assertSee('Site Identity & Logos');
         $response->assertSee('Theme Styling & Dynamic Color Palette');
         $response->assertSee('Site Footer & Newsroom Contact Details');
     }
