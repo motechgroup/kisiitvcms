@@ -5,14 +5,22 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Advertisement;
 use App\Models\Article;
+use App\Models\BlockedIp;
 use App\Models\BreakingNews;
 use App\Models\Category;
 use App\Models\Comment;
+use App\Models\Donation;
+use App\Models\DonationCampaign;
+use App\Models\Event;
+use App\Models\EventTicketOrder;
 use App\Models\LiveBlog;
+use App\Models\LiveStream;
 use App\Models\NewsletterSubscriber;
 use App\Models\NodeActivityLog;
 use App\Models\NodeAllowedIp;
 use App\Models\Role;
+use App\Models\SecurityEvent;
+use App\Models\StreamAccessPass;
 use App\Models\User;
 use App\Services\ServerCapacityService;
 use Illuminate\Http\RedirectResponse;
@@ -99,7 +107,59 @@ class DashboardController extends Controller
         $commentsPendingCount = Comment::pending()->count();
         $totalCommentsCount = Comment::count();
 
-        // 7. System & Environment Telemetry
+        // 7. Cross-Site Operations, Revenue & Security Stats
+        $siteStats = [
+            'donations_raised' => 0.0,
+            'donations_count' => 0,
+            'active_campaigns' => 0,
+            'events_count' => 0,
+            'tickets_sold' => 0,
+            'tickets_revenue' => 0.0,
+            'active_streams' => 0,
+            'sod_streams' => 0,
+            'sod_passes_paid' => 0,
+            'sod_revenue' => 0.0,
+            'security_attacks_24h' => 0,
+            'security_blocked_ips' => 0,
+            'security_hits_stopped' => 0,
+            'total_users' => User::count(),
+        ];
+
+        try {
+            if (Schema::hasTable('donations')) {
+                $siteStats['donations_raised'] = (float) Donation::where('status', 'completed')->sum('amount');
+                $siteStats['donations_count'] = Donation::where('status', 'completed')->count();
+            }
+            if (Schema::hasTable('donation_campaigns')) {
+                $siteStats['active_campaigns'] = DonationCampaign::where('is_active', true)->count();
+            }
+            if (Schema::hasTable('events')) {
+                $siteStats['events_count'] = Event::count();
+            }
+            if (Schema::hasTable('event_ticket_orders')) {
+                $siteStats['tickets_sold'] = (int) EventTicketOrder::where('status', 'paid')->sum('quantity');
+                $siteStats['tickets_revenue'] = (float) EventTicketOrder::where('status', 'paid')->sum('total_amount');
+            }
+            if (Schema::hasTable('live_streams')) {
+                $siteStats['active_streams'] = LiveStream::where('is_active', true)->count();
+                $siteStats['sod_streams'] = LiveStream::where('is_sod', true)->count();
+            }
+            if (Schema::hasTable('stream_access_passes')) {
+                $siteStats['sod_passes_paid'] = StreamAccessPass::where('status', 'paid')->count();
+                $siteStats['sod_revenue'] = (float) StreamAccessPass::where('status', 'paid')->sum('amount');
+            }
+            if (Schema::hasTable('security_events')) {
+                $siteStats['security_attacks_24h'] = SecurityEvent::where('occurred_at', '>=', now()->subDay())->count();
+            }
+            if (Schema::hasTable('blocked_ips')) {
+                $siteStats['security_blocked_ips'] = BlockedIp::active()->count();
+                $siteStats['security_hits_stopped'] = (int) BlockedIp::sum('hits_blocked');
+            }
+        } catch (Throwable) {
+            // Preserve zeroed fallback metrics if tables are absent in partial setups.
+        }
+
+        // 8. System & Environment Telemetry
         $systemInfo = [
             'php_version' => PHP_VERSION,
             'laravel_version' => app()->version(),
@@ -155,6 +215,7 @@ class DashboardController extends Controller
             'subscribersCount',
             'commentsPendingCount',
             'totalCommentsCount',
+            'siteStats',
             'systemInfo',
             'nodeAllowedIps',
             'recentNodeActivities',
