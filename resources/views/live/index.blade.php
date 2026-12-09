@@ -498,30 +498,30 @@
                     x-transition:leave-end="opacity-0">
 
                     <div @click.outside="donateModalOpen = false"
-                        class="bg-slate-900 border-2 border-emerald-500/40 rounded-xl w-full max-w-lg shadow-2xl overflow-hidden">
+                        class="bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#fa9000] w-full max-w-lg shadow-2xl overflow-hidden">
 
                         <!-- Modal Header -->
-                        <div class="bg-[#0a1c3d] px-6 py-4 border-b border-slate-800 flex items-start justify-between gap-4">
+                        <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-start justify-between gap-4">
                             <div>
-                                <span class="inline-block bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded mb-1">
+                                <span class="text-[10px] font-bold uppercase tracking-widest text-[#b45309] block mb-0.5">
                                     Live Stream Support
                                 </span>
-                                <h2 class="text-base sm:text-lg font-black font-headline text-white leading-snug">
+                                <h2 class="text-base sm:text-lg font-extrabold font-headline text-[#141414] leading-snug">
                                     {{ $activeStream->donation_call_to_action ?: 'Support Kisii TV Live Coverage' }}
                                 </h2>
                             </div>
                             <button type="button" @click="donateModalOpen = false"
-                                class="text-slate-400 hover:text-white text-xl font-bold leading-none p-1 cursor-pointer">
+                                class="text-neutral-500 hover:text-[#141414] text-xl font-bold leading-none p-1 cursor-pointer">
                                 &times;
                             </button>
                         </div>
 
                         <!-- Modal Body -->
-                        <div class="p-6 space-y-4">
+                        <div class="p-6 space-y-4 bg-white">
                             @if($errors->any())
-                                <div class="bg-red-950/90 border-l-4 border-red-500 text-red-100 p-3 rounded text-xs space-y-1">
-                                    <div class="font-bold uppercase tracking-wider text-red-300">Please check your donation form:</div>
-                                    <ul class="list-disc list-inside text-red-200">
+                                <div class="bg-red-50 border-l-4 border-[#d9252a] text-red-900 p-3 text-xs space-y-1">
+                                    <div class="font-bold uppercase tracking-wider text-[#d9252a]">Please check your donation form:</div>
+                                    <ul class="list-disc list-inside text-red-800">
                                         @foreach($errors->all() as $err)
                                             <li>{{ $err }}</li>
                                         @endforeach
@@ -537,7 +537,7 @@
                                     cancel-action="donateModalOpen = false"
                                 />
                             @else
-                                <div class="p-4 rounded bg-slate-950 border border-slate-800 text-xs text-slate-400 text-center">
+                                <div class="p-4 bg-[#f7f7f7] border border-neutral-200 text-xs text-neutral-500 text-center">
                                     Payment gateways are currently being configured by the administrator.
                                 </div>
                             @endif

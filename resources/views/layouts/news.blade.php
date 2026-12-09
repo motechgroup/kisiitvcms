@@ -813,31 +813,27 @@
             x-transition:leave-end="opacity-0">
 
             <div @click.outside="globalDonateOpen = false"
-                class="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-md shadow-2xl shadow-black/60 overflow-hidden my-8">
+                class="bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#fa9000] w-full max-w-md shadow-2xl overflow-hidden my-8">
 
                 <!-- Modal Header -->
-                <div class="bg-slate-950/90 px-6 py-4 border-b border-slate-800/80 flex items-center justify-between gap-4">
-                    <div class="flex items-center gap-3">
-                        <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                            <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                        </div>
-                        <div>
-                            <h2 class="text-base font-black font-headline text-white leading-tight">
-                                Support Kisii TV Newsroom
-                            </h2>
-                            <p class="text-[11px] text-slate-400 mt-0.5">
-                                Fast &amp; secure contribution
-                            </p>
-                        </div>
+                <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-center justify-between gap-4">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-[#b45309] block">Independent Journalism</span>
+                        <h2 class="text-base font-extrabold font-headline text-[#141414] leading-tight mt-0.5">
+                            Support Kisii TV Newsroom
+                        </h2>
+                        <p class="text-[11px] text-neutral-500 mt-0.5">
+                            Fast &amp; secure contribution
+                        </p>
                     </div>
                     <button type="button" @click="globalDonateOpen = false"
-                        class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 text-xl font-bold leading-none transition cursor-pointer">
+                        class="w-8 h-8 flex items-center justify-center text-neutral-500 hover:text-[#141414] hover:bg-neutral-200 text-xl font-bold leading-none transition cursor-pointer">
                         &times;
                     </button>
                 </div>
 
                 <!-- Modal Body -->
-                <div class="p-6 max-h-[82vh] overflow-y-auto">
+                <div class="p-6 max-h-[82vh] overflow-y-auto bg-white">
                     <x-donation-form
                         :gateways="$globalActiveGateways"
                         amount-model="globalAmount"

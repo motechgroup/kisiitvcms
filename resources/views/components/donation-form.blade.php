@@ -31,7 +31,7 @@
 
     <!-- 1. Amount Selection -->
     <div>
-        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-neutral-500 mb-2">
             1. Select Amount ({{ $currency }})
         </label>
         <div class="grid grid-cols-4 gap-2 mb-2.5">
@@ -39,24 +39,24 @@
                 <button type="button"
                     @click="{{ $amountModel }} = '{{ $preset }}'"
                     :class="{{ $amountModel }} == '{{ $preset }}'
-                        ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md shadow-emerald-500/20'
-                        : 'bg-slate-950/80 text-slate-200 border-slate-800 hover:border-slate-600 hover:bg-slate-900'"
-                    class="py-2.5 px-2 text-xs font-extrabold rounded-xl border transition text-center cursor-pointer">
+                        ? 'bg-[#141414] text-white border-[#141414]'
+                        : 'bg-[#f7f7f7] text-[#141414] border-neutral-300 hover:border-[#141414]'"
+                    class="py-2.5 px-2 text-xs font-bold border transition text-center cursor-pointer">
                     {{ number_format($preset) }}
                 </button>
             @endforeach
         </div>
         <div class="relative">
-            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-xs font-bold">{{ $currency }}</span>
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500 font-mono text-xs font-bold">{{ $currency }}</span>
             <input type="number" name="amount" x-model="{{ $amountModel }}" min="10" step="any" required
                 placeholder="Enter custom amount..."
-                class="w-full bg-slate-950/90 border border-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/40 rounded-xl pl-12 pr-3.5 py-2.5 text-sm font-bold text-white transition focus:outline-none">
+                class="w-full bg-white border border-neutral-300 focus:border-[#141414] pl-12 pr-3.5 py-2.5 text-sm font-mono font-bold text-[#141414] placeholder-neutral-400 transition focus:outline-none">
         </div>
     </div>
 
     <!-- 2. Payment Method -->
     <div>
-        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5 {{ $gateways->count() === 1 ? 'text-center' : '' }}">
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-neutral-500 mb-2 {{ $gateways->count() === 1 ? 'text-center' : '' }}">
             2. Choose Payment Method
         </label>
         <div class="grid gap-3 {{ $gateways->count() === 1 ? 'grid-cols-1 max-w-[260px] mx-auto' : 'grid-cols-2' }}">
@@ -72,32 +72,32 @@
                 @endphp
                 <label @click="{{ $gatewayModel }} = '{{ $gw->code }}'"
                     :class="{{ $gatewayModel }} === '{{ $gw->code }}'
-                        ? 'border-emerald-400 ring-2 ring-emerald-400/40 shadow-lg shadow-emerald-950/40 bg-slate-900'
-                        : 'border-slate-800 bg-slate-950/70 opacity-85 hover:opacity-100 hover:border-slate-600'"
-                    class="relative border-2 rounded-2xl overflow-hidden cursor-pointer transition flex flex-col">
+                        ? 'border-2 border-[#141414] ring-1 ring-[#141414] bg-white'
+                        : 'border border-neutral-300 bg-white opacity-85 hover:opacity-100 hover:border-neutral-500'"
+                    class="relative overflow-hidden cursor-pointer transition flex flex-col">
                     <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="{{ $gatewayModel }}" class="sr-only">
 
-                    <div class="h-16 sm:h-20 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2.5' : 'bg-slate-950' }}">
+                    <div class="h-16 sm:h-18 w-full flex items-center justify-center overflow-hidden bg-[#f7f7f7] p-2">
                         @if($gwLogo = $gw->logoUrl())
-                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'paystack' ? 'object-contain' : 'object-cover' }}">
+                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'mpesa' ? 'object-cover' : 'object-contain' }}">
                         @else
-                            <div class="p-3 text-center">
-                                <span class="text-sm font-black uppercase tracking-wide text-white block">
+                            <div class="p-2 text-center">
+                                <span class="text-sm font-extrabold uppercase tracking-wider text-[#141414] block">
                                     {{ ucfirst($gw->code) }}
                                 </span>
                             </div>
                         @endif
                     </div>
 
-                    <div class="px-2.5 py-2 bg-slate-950/95 border-t border-slate-800/80 text-center">
-                        <span class="text-[11px] font-semibold tracking-tight text-slate-200 block truncate">
+                    <div class="px-2.5 py-2 bg-white border-t border-neutral-200 text-center">
+                        <span class="text-[11px] font-semibold tracking-tight text-neutral-700 block truncate">
                             {{ $methodTagline }}
                         </span>
                     </div>
 
-                    <!-- Selected Checkmark Badge -->
+                    <!-- Selected Indicator Badge -->
                     <span x-show="{{ $gatewayModel }} === '{{ $gw->code }}'" x-cloak
-                        class="absolute top-2 right-2 w-5 h-5 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center shadow-md">
+                        class="absolute top-1.5 right-1.5 w-5 h-5 bg-[#fa9000] text-[#141414] flex items-center justify-center">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                         </svg>
@@ -108,63 +108,63 @@
     </div>
 
     <!-- 3. Streamlined Gateway Input -->
-    <div x-show="{{ $gatewayModel }} === 'mpesa'" x-cloak class="bg-emerald-950/25 border border-emerald-500/30 rounded-xl p-3.5 space-y-2">
-        <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+    <div x-show="{{ $gatewayModel }} === 'mpesa'" x-cloak class="bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-emerald-600 p-3.5 space-y-2">
+        <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-800">
             M-Pesa Phone Number *
         </label>
         <input type="tel" name="donor_phone" value="{{ old('donor_phone') }}"
             :required="{{ $gatewayModel }} === 'mpesa'"
             placeholder="e.g. 0712345678"
-            class="w-full bg-slate-950 border border-emerald-500/50 focus:border-emerald-400 focus:ring-1 focus:ring-emerald-400/40 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-white transition focus:outline-none">
+            class="w-full bg-white border border-neutral-300 focus:border-[#141414] px-3.5 py-2.5 text-sm font-mono font-bold text-[#141414] placeholder-neutral-400 transition focus:outline-none">
     </div>
 
     <!-- Optional Details Accordion -->
     <div>
         <button type="button" @click="showOptional = !showOptional"
-            class="text-xs font-medium text-slate-400 hover:text-emerald-300 transition flex items-center gap-1.5 cursor-pointer">
+            class="text-xs font-semibold text-neutral-600 hover:text-[#141414] transition flex items-center gap-1.5 cursor-pointer">
             <span x-text="showOptional ? '− Hide optional details' : '+ Add name, email, or note (optional)'"></span>
         </button>
 
-        <div x-show="showOptional" x-cloak class="mt-3 space-y-2.5 p-3.5 rounded-xl bg-slate-950/70 border border-slate-800">
+        <div x-show="showOptional" x-cloak class="mt-3 space-y-3 p-4 bg-[#f7f7f7] border border-neutral-200">
             <div>
-                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Your Name (Optional)</label>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Your Name (Optional)</label>
                 <input type="text" name="donor_name" value="{{ old('donor_name', auth()->user()?->name) }}"
                     placeholder="e.g. Kisii TV Supporter"
-                    class="w-full bg-slate-900 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white focus:outline-none">
+                    class="w-full bg-white border border-neutral-300 focus:border-[#141414] px-3 py-2 text-xs text-[#141414] placeholder-neutral-400 focus:outline-none">
             </div>
 
             <div>
-                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Email for Receipt (Optional)</label>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Email for Receipt (Optional)</label>
                 <input type="email" name="donor_email" value="{{ old('donor_email', auth()->user()?->email) }}"
                     placeholder="you@example.com"
-                    class="w-full bg-slate-900 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white focus:outline-none">
+                    class="w-full bg-white border border-neutral-300 focus:border-[#141414] px-3 py-2 text-xs text-[#141414] placeholder-neutral-400 focus:outline-none">
             </div>
 
             <div>
-                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Message (Optional)</label>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">Message (Optional)</label>
                 <textarea name="message" rows="2" placeholder="Leave a quick note for Kisii TV..."
-                    class="w-full bg-slate-900 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white focus:outline-none">{{ old('message') }}</textarea>
+                    class="w-full bg-white border border-neutral-300 focus:border-[#141414] px-3 py-2 text-xs text-[#141414] placeholder-neutral-400 focus:outline-none">{{ old('message') }}</textarea>
             </div>
 
-            <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
+            <label class="flex items-center gap-2 text-xs text-neutral-600 cursor-pointer">
                 <input type="checkbox" name="is_anonymous" value="1" {{ old('is_anonymous') ? 'checked' : '' }}
-                    class="rounded bg-slate-900 border-slate-700 text-emerald-500 focus:ring-0">
+                    class="bg-white border-neutral-300 text-[#141414] focus:ring-0">
                 <span>Keep my contribution anonymous</span>
             </label>
         </div>
     </div>
 
     <!-- Submit Action -->
-    <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800/80">
+    <div class="flex items-center justify-end gap-2.5 pt-3.5 border-t border-neutral-200">
         @if($cancelAction)
             <button type="button" @click="{{ $cancelAction }}"
-                class="px-4 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer">
+                class="px-4 py-3 bg-[#f7f7f7] hover:bg-neutral-200 border border-neutral-300 text-neutral-700 text-xs font-bold uppercase tracking-wider transition cursor-pointer">
                 Close
             </button>
         @endif
 
         <button type="submit"
-            class="{{ $cancelAction ? 'flex-1' : 'w-full' }} py-3 px-5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-500/20 transition cursor-pointer flex items-center justify-center gap-2">
+            class="{{ $cancelAction ? 'flex-1' : 'w-full' }} py-3 px-5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2">
             <span x-show="{{ $gatewayModel }} === 'mpesa'">Pay with M-Pesa &rarr;</span>
             <span x-show="{{ $gatewayModel }} === 'paystack'" x-cloak>Continue to Paystack &rarr;</span>
             <span x-show="{{ $gatewayModel }} === 'flutterwave'" x-cloak>Continue to Flutterwave &rarr;</span>

@@ -203,22 +203,19 @@
             </div>
 
             <!-- Right Column: Direct Donation Form (5 Cols) -->
-            <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden sticky top-6">
-                <div class="bg-[#0a1c3d] px-6 py-4 border-b border-slate-800 flex items-center justify-between">
-                    <div class="flex items-center space-x-2">
-                        <svg class="w-5 h-5 text-emerald-400 fill-current" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                        <span class="font-bold text-sm uppercase tracking-wider text-white">Contribute to Campaign</span>
-                    </div>
-                    <span class="text-[10px] font-mono uppercase font-bold text-emerald-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+            <div class="lg:col-span-5 bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#fa9000] shadow-xl overflow-hidden sticky top-6">
+                <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
+                    <span class="font-bold text-sm uppercase tracking-wider text-[#141414]">Contribute to Campaign</span>
+                    <span class="text-[10px] font-mono uppercase font-bold text-[#141414] bg-white px-2.5 py-1 border border-neutral-300">
                         Goal: {{ number_format((float) $campaign->target_amount) }}
                     </span>
                 </div>
 
-                <div class="p-6 space-y-6">
+                <div class="p-6 space-y-6 bg-white">
                     @if($errors->any())
-                        <div class="bg-red-950/90 border-l-4 border-red-500 text-red-100 p-3.5 rounded text-xs space-y-1">
-                            <div class="font-bold uppercase tracking-wider text-red-300">Please review your submission:</div>
-                            <ul class="list-disc list-inside text-red-200">
+                        <div class="bg-red-50 border-l-4 border-[#d9252a] text-red-900 p-3.5 text-xs space-y-1">
+                            <div class="font-bold uppercase tracking-wider text-[#d9252a]">Please review your submission:</div>
+                            <ul class="list-disc list-inside text-red-800">
                                 @foreach($errors->all() as $err)
                                     <li>{{ $err }}</li>
                                 @endforeach
@@ -234,7 +231,7 @@
                             :presets="[500, 1000, 2500, 5000]"
                         />
                     @else
-                        <div class="p-6 rounded-xl bg-slate-950 border border-slate-800 text-center text-xs text-slate-400">
+                        <div class="p-6 bg-[#f7f7f7] border border-neutral-200 text-center text-xs text-neutral-600">
                             This campaign is currently closed to new contributions. Thank you to everyone who contributed!
                         </div>
                     @endif
