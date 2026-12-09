@@ -11,75 +11,13 @@
 }">
 
     <!-- ======================================================== -->
-    <!-- 1. EXECUTIVE HEADER & QUICK ACTIONS                      -->
-    <!-- ======================================================== -->
-    <div class="bg-white border border-neutral-200 border-t-4 border-t-[#141414] p-6">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div class="space-y-1.5">
-                <div class="flex flex-wrap items-center gap-2.5 text-[10px] font-bold uppercase tracking-[0.14em]">
-                    <span class="bg-[#141414] text-white px-2.5 py-0.5">Super Administrator</span>
-                    <span class="text-[#92400e]">Newsroom Command Center</span>
-                    <span class="text-neutral-300 hidden sm:inline">&bull;</span>
-                    <span class="text-neutral-500 font-mono font-semibold hidden sm:inline">{{ $systemInfo['server_time'] }}</span>
-                </div>
-
-                <h1 class="text-2xl sm:text-3xl font-black tracking-tight font-headline text-[#141414]">
-                    Welcome back, {{ auth()->user()->name }}
-                </h1>
-                <p class="text-xs sm:text-sm text-neutral-600 max-w-2xl leading-relaxed">
-                    {{ auth()->user()->job_title ?? 'Chief Technology & Systems Officer' }} &bull; Live telemetry across editorial desks, broadcast streams, events, donations, and security.
-                </p>
-            </div>
-
-            <!-- Quick Action Buttons -->
-            <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <button type="button" @click="showBreakingModal = true"
-                    class="px-4 py-2.5 bg-[#d9252a] hover:bg-red-700 text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer inline-flex items-center gap-1.5">
-                    <span>+ Breaking News Alert</span>
-                </button>
-
-                <button type="button" @click="showQuickStoryModal = true"
-                    class="px-4 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer inline-flex items-center gap-1.5">
-                    <span>+ Quick Story Dispatch</span>
-                </button>
-
-                <a href="{{ route('admin.categories.index') }}"
-                    class="px-3.5 py-2.5 bg-white border border-neutral-300 hover:border-[#141414] text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition inline-flex items-center gap-1.5">
-                    <span>Menu &amp; Categories</span>
-                    <span class="font-mono text-neutral-500">({{ $menuCategoriesCount }})</span>
-                </a>
-            </div>
-        </div>
-
-        <!-- System Telemetry Ribbon -->
-        <div class="mt-5 pt-4 border-t border-neutral-200 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-neutral-600">
-            <div class="flex items-center gap-2">
-                <span class="w-2 h-2 bg-emerald-600 shrink-0"></span>
-                <span>System: <strong class="text-[#141414]">Operational</strong></span>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="w-2 h-2 bg-[#141414] shrink-0"></span>
-                <span>Database: <strong class="text-[#141414]">{{ strtoupper($systemInfo['database']) }} Live</strong></span>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="w-2 h-2 bg-[#fa9000] shrink-0"></span>
-                <span>Environment: <strong class="text-[#141414]">{{ ucfirst($systemInfo['environment']) }}</strong></span>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="w-2 h-2 bg-[#d9252a] shrink-0"></span>
-                <span>Live Breaking: <strong class="text-[#141414]">{{ $activeBreakingCount }} Broadcasting</strong></span>
-            </div>
-        </div>
-    </div>
-
-    <!-- ======================================================== -->
-    <!-- 2. EDITORIAL & NEWSROOM KPI CARDS                        -->
+    <!-- 1. EDITORIAL & NEWSROOM KPI CARDS                        -->
     <!-- ======================================================== -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
         <a href="{{ route('admin.articles.index') }}" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-emerald-600 hover:border-[#141414] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Published Stories</span>
-            <div class="mt-2 flex items-baseline justify-between">
-                <span class="text-2xl font-black text-[#141414] font-mono">{{ number_format($publishedCount) }}</span>
+            <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
+                <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($publishedCount) }}</span>
                 @if($todayPublishedCount > 0)
                     <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5">+{{ $todayPublishedCount }} today</span>
                 @endif
@@ -89,8 +27,8 @@
 
         <div class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#d9252a]">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Total Readership</span>
-            <div class="mt-2 flex items-baseline justify-between">
-                <span class="text-2xl font-black text-[#d9252a] font-mono">{{ number_format($totalViews) }}</span>
+            <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
+                <span class="text-xl xl:text-2xl font-black text-[#d9252a] font-mono">{{ number_format($totalViews) }}</span>
                 <span class="text-[10px] uppercase tracking-wider text-neutral-400">views</span>
             </div>
             <span class="text-[11px] text-neutral-500 mt-1 block">{{ number_format($leadStoriesCount) }} featured lead stories</span>
@@ -98,8 +36,8 @@
 
         <a href="#review-queue" @click="activeTab = 'review'" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#fa9000] hover:border-[#141414] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Review Queue</span>
-            <div class="mt-2 flex items-baseline justify-between">
-                <span class="text-2xl font-black text-[#141414] font-mono">{{ number_format($inReviewCount) }}</span>
+            <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
+                <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($inReviewCount) }}</span>
                 @if($inReviewCount > 0)
                     <span class="text-[10px] font-bold text-[#92400e] bg-amber-50 border border-amber-200 px-1.5 py-0.5 uppercase">Pending</span>
                 @else
@@ -111,8 +49,8 @@
 
         <a href="#review-queue" @click="activeTab = 'drafts'" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#141414] hover:border-[#fa9000] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Drafts Desk</span>
-            <div class="mt-2 flex items-baseline justify-between">
-                <span class="text-2xl font-black text-[#141414] font-mono">{{ number_format($draftCount) }}</span>
+            <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
+                <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($draftCount) }}</span>
                 <span class="text-[10px] text-neutral-400 uppercase">{{ $scheduledCount }} sched.</span>
             </div>
             <span class="text-[11px] text-neutral-500 mt-1 block">Reporters preparing stories</span>
@@ -120,8 +58,8 @@
 
         <a href="{{ route('admin.categories.index') }}" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#141414] hover:border-[#fa9000] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Menu Categories</span>
-            <div class="mt-2 flex items-baseline justify-between">
-                <span class="text-2xl font-black text-[#141414] font-mono">{{ number_format($menuCategoriesCount) }}</span>
+            <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
+                <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($menuCategoriesCount) }}</span>
                 <span class="text-[10px] text-neutral-500 font-mono">/ {{ $totalCategories }} total</span>
             </div>
             <span class="text-[11px] text-neutral-500 mt-1 block">Live on top navigation bar</span>
@@ -129,8 +67,8 @@
 
         <a href="{{ route('admin.users.index') }}" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-emerald-600 hover:border-[#141414] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Newsroom Staff</span>
-            <div class="mt-2 flex items-baseline justify-between">
-                <span class="text-2xl font-black text-[#141414] font-mono">{{ number_format($totalStaffCount) }}</span>
+            <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
+                <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($totalStaffCount) }}</span>
                 <span class="text-[10px] text-emerald-700 font-bold uppercase">Active</span>
             </div>
             <span class="text-[11px] text-neutral-500 mt-1 block">{{ number_format($siteStats['total_users'] ?? $totalStaffCount) }} total user accounts</span>
@@ -138,14 +76,14 @@
     </div>
 
     <!-- ======================================================== -->
-    <!-- 2B. SITE STATS & OPERATIONS INFO CARDS                   -->
+    <!-- 2. SITE STATS & OPERATIONS INFO CARDS                    -->
     <!-- ======================================================== -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- Donations & Campaigns -->
         <a href="{{ route('admin.donations.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-emerald-600 p-5 hover:border-[#141414] transition block">
-            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500">
-                <span>Donations &amp; Campaigns</span>
-                <span class="text-[#141414]">Open &rarr;</span>
+            <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">
+                <span class="truncate">Donations &amp; Campaigns</span>
+                <span class="text-[#141414] whitespace-nowrap shrink-0">Open &rarr;</span>
             </div>
             <div class="mt-2 text-xl font-black font-mono text-emerald-700">
                 KES {{ number_format($siteStats['donations_raised'] ?? 0, 2) }}
@@ -158,9 +96,9 @@
 
         <!-- Events & Ticketing -->
         <a href="{{ route('admin.events.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-[#fa9000] p-5 hover:border-[#141414] transition block">
-            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500">
-                <span>Events &amp; Ticket Sales</span>
-                <span class="text-[#141414]">Manage &rarr;</span>
+            <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">
+                <span class="truncate">Events &amp; Tickets</span>
+                <span class="text-[#141414] whitespace-nowrap shrink-0">Manage &rarr;</span>
             </div>
             <div class="mt-2 text-xl font-black font-mono text-[#141414]">
                 KES {{ number_format($siteStats['tickets_revenue'] ?? 0, 2) }}
@@ -173,9 +111,9 @@
 
         <!-- Live Stream & SOD Studio -->
         <a href="{{ route('admin.streams.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-[#141414] p-5 hover:border-[#fa9000] transition block">
-            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500">
-                <span>Live Broadcast &amp; SOD</span>
-                <span class="text-[#141414]">Studio &rarr;</span>
+            <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">
+                <span class="truncate">Live Broadcast &amp; SOD</span>
+                <span class="text-[#141414] whitespace-nowrap shrink-0">Studio &rarr;</span>
             </div>
             <div class="mt-2 text-xl font-black font-mono text-[#141414]">
                 {{ number_format($siteStats['active_streams'] ?? 0) }} Active Channel{{ ($siteStats['active_streams'] ?? 0) === 1 ? '' : 's' }}
@@ -188,9 +126,9 @@
 
         <!-- WAF Firewall & Security -->
         <a href="{{ route('admin.security.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-[#d9252a] p-5 hover:border-[#141414] transition block">
-            <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500">
-                <span>WAF Firewall &amp; Security</span>
-                <span class="text-[#141414]">Inspect &rarr;</span>
+            <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">
+                <span class="truncate">WAF Firewall</span>
+                <span class="text-[#141414] whitespace-nowrap shrink-0">Inspect &rarr;</span>
             </div>
             <div class="mt-2 text-xl font-black font-mono text-[#d9252a]">
                 {{ number_format($siteStats['security_blocked_ips'] ?? 0) }} Blocked IP{{ ($siteStats['security_blocked_ips'] ?? 0) === 1 ? '' : 's' }}
@@ -199,6 +137,25 @@
                 <span>{{ number_format($siteStats['security_attacks_24h'] ?? 0) }} threats (24h)</span>
                 <span class="font-semibold text-[#141414]">{{ number_format($siteStats['security_hits_stopped'] ?? 0) }} stopped</span>
             </div>
+        </a>
+    </div>
+
+    <!-- Required Action Buttons -->
+    <div class="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" @click="showBreakingModal = true"
+            class="px-4 py-2.5 bg-[#d9252a] hover:bg-red-700 text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer inline-flex items-center gap-1.5">
+            <span>+ Breaking News Alert</span>
+        </button>
+
+        <button type="button" @click="showQuickStoryModal = true"
+            class="px-4 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer inline-flex items-center gap-1.5">
+            <span>+ Quick Story Dispatch</span>
+        </button>
+
+        <a href="{{ route('admin.categories.index') }}"
+            class="px-3.5 py-2.5 bg-white border border-neutral-300 hover:border-[#141414] text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition inline-flex items-center gap-1.5">
+            <span>Menu &amp; Categories</span>
+            <span class="font-mono text-neutral-500">({{ $menuCategoriesCount }})</span>
         </a>
     </div>
 

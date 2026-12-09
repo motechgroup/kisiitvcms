@@ -53,8 +53,11 @@ class AdminDashboardTest extends TestCase
         $response = $this->actingAs($this->superAdmin)->get(route('admin.dashboard'));
 
         $response->assertStatus(200);
-        $response->assertSee('Super Administrator');
-        $response->assertSee('Welcome back, Lead Architect');
+        $response->assertDontSee('Welcome back, Lead Architect');
+        $response->assertSee('Published Stories');
+        $response->assertSee('Donations &amp; Campaigns', false);
+        $response->assertSee('+ Breaking News Alert');
+        $response->assertSee('+ Quick Story Dispatch');
         $response->assertSee('Breaking News Live Broadcast Ticker Controller');
         $response->assertSee('Editorial Publishing Station');
         $response->assertSee('Broadcast Channel & News Category Coverage');
