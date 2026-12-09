@@ -199,7 +199,7 @@
 
             <!-- Lead Summary Callout -->
             @if($article->summary)
-                <div class="p-4 sm:p-5 bg-[#f7f7f7] border-l-4 border-[#fa9000] text-[#141414] text-sm sm:text-base font-medium leading-relaxed">
+                <div class="p-4 sm:p-5 bg-[#f7f7f7] border-l-4 border-[#0151d6] text-[#141414] text-sm sm:text-base font-medium leading-relaxed">
                     {{ $article->summary }}
                 </div>
             @endif
@@ -285,12 +285,12 @@
                         <img src="{{ $sidebarAd->image_path }}" alt="{{ $sidebarAd->title }}" class="w-full h-auto object-cover group-hover:opacity-95 transition">
                     </a>
                 @else
-                    <div class="w-full h-56 bg-[#141414] text-white p-5 flex flex-col justify-between text-left border-t-2 border-[#fa9000]">
+                    <div class="w-full h-56 bg-[#141414] text-white p-5 flex flex-col justify-between text-left border-t-2 border-[#0151d6]">
                         <div>
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-[#fa9000]">Kisii TV Commercial</span>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-[#4d94ff]">Kisii TV Commercial</span>
                             <h4 class="text-sm font-bold mt-1.5 font-headline">Reach 500,000+ Regional Decision Makers</h4>
                         </div>
-                        <a href="{{ route('login') }}" class="py-2 px-3 bg-white hover:bg-[#fa9000] text-[#141414] text-center text-xs font-bold uppercase tracking-wider transition">
+                        <a href="{{ route('login') }}" class="py-2 px-3 bg-white hover:bg-[#0151d6] text-[#141414] hover:text-white text-center text-xs font-bold uppercase tracking-wider transition">
                             Reserve Slot
                         </a>
                     </div>
@@ -299,7 +299,7 @@
 
             <!-- Trending / Most Read -->
             <div>
-                <div class="flex items-center justify-between pt-2 pb-2.5 mb-4 border-t-2 border-[#fa9000] border-b border-neutral-200">
+                <div class="flex items-center justify-between pt-2 pb-2.5 mb-4 border-t-2 border-[#0151d6] border-b border-neutral-200">
                     <h3 class="text-sm font-extrabold uppercase tracking-wider text-[#141414] font-headline">
                         Trending News
                     </h3>
@@ -309,7 +309,7 @@
                 <div class="divide-y divide-neutral-200">
                     @foreach($mostRead as $index => $item)
                         <div class="flex items-start gap-3 py-3 first:pt-0 last:pb-0 group">
-                            <span class="text-2xl font-extrabold text-neutral-300 group-hover:text-[#fa9000] transition shrink-0 font-headline leading-none pt-0.5">
+                            <span class="text-2xl font-extrabold text-neutral-300 group-hover:text-[#0151d6] transition shrink-0 font-headline leading-none pt-0.5">
                                 {{ sprintf('%02d', $index + 1) }}
                             </span>
                             <div class="grow min-w-0">
@@ -317,7 +317,7 @@
                                     {{ $item->category->name }}
                                 </a>
                                 <h4 class="text-xs sm:text-sm font-bold text-[#141414] leading-snug font-headline line-clamp-2 mt-0.5">
-                                    <a href="{{ route('articles.show', $item->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                    <a href="{{ route('articles.show', $item->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                         {{ $item->title }}
                                     </a>
                                 </h4>
@@ -346,7 +346,7 @@
                                 {{ $wire->published_at?->diffForHumans() }}
                             </span>
                             <h4 class="text-xs sm:text-sm font-bold text-[#141414] leading-snug font-headline">
-                                <a href="{{ route('articles.show', $wire->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                <a href="{{ route('articles.show', $wire->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                     {{ $wire->title }}
                                 </a>
                             </h4>

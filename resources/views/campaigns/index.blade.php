@@ -26,7 +26,7 @@
                                 <div class="relative aspect-[16/9] overflow-hidden bg-neutral-900">
                                     <img src="{{ $camp->cover_image }}" alt="{{ $camp->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-500">
                                     @if($camp->is_featured)
-                                        <span class="absolute top-2.5 left-2.5 bg-[#fa9000] text-[#141414] text-[10px] font-bold uppercase px-2 py-0.5 tracking-wider">
+                                        <span class="absolute top-2.5 left-2.5 bg-[#0151d6] text-white text-[10px] font-bold uppercase px-2 py-0.5 tracking-wider">
                                             Featured
                                         </span>
                                     @endif
@@ -35,7 +35,7 @@
 
                             <div class="p-5 space-y-3">
                                 <h3 class="text-base sm:text-lg font-bold font-headline text-[#141414] leading-snug line-clamp-2">
-                                    <a href="{{ route('campaigns.show', $camp->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                    <a href="{{ route('campaigns.show', $camp->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                         {{ $camp->title }}
                                     </a>
                                 </h3>
@@ -67,7 +67,7 @@
 
                         <div class="p-5 pt-0">
                             <a href="{{ route('campaigns.show', $camp->slug) }}"
-                                class="w-full py-2.5 px-4 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider text-center flex items-center justify-center gap-2 transition">
+                                class="w-full py-2.5 px-4 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider text-center flex items-center justify-center gap-2 transition">
                                 <span>Support This Campaign</span>
                                 <span>&rarr;</span>
                             </a>
@@ -87,7 +87,7 @@
                     You can still support our ongoing independent newsroom reporting via our general donation fund.
                 </p>
                 <div class="pt-2">
-                    <a href="{{ route('donations.index') }}" class="inline-block px-5 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-xs font-bold uppercase tracking-wider transition">
+                    <a href="{{ route('donations.index') }}" class="inline-block px-5 py-2.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-wider transition">
                         Visit General Donation Fund
                     </a>
                 </div>

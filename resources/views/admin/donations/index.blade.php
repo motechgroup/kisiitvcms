@@ -7,7 +7,7 @@
 <div class="space-y-6">
 
     <!-- Header Bar -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 border border-neutral-200 border-t-2 border-t-[#fa9000]">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 border border-neutral-200 border-t-2 border-t-[#0151d6]">
         <div>
             <h2 class="text-base font-black text-[#141414] font-headline">Donations &amp; Live Stream Support Ledger</h2>
             <p class="text-xs text-neutral-600 mt-0.5">
@@ -18,7 +18,7 @@
             <a href="{{ route('admin.streams.index') }}" class="px-3.5 py-2 bg-white border border-neutral-300 hover:border-[#141414] text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition">
                 Live Stream Studio
             </a>
-            <a href="{{ route('admin.payment-gateways.index') }}" class="px-4 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition">
+            <a href="{{ route('admin.payment-gateways.index') }}" class="px-4 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition">
                 Manage Payment Gateways
             </a>
         </div>
@@ -34,7 +34,7 @@
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Verified Contributions</span>
             <span class="text-2xl font-black text-[#141414] mt-1.5 block font-mono">{{ number_format($completedCount) }}</span>
         </div>
-        <div class="bg-white p-5 border border-neutral-200 border-t-2 border-t-[#fa9000]">
+        <div class="bg-white p-5 border border-neutral-200 border-t-2 border-t-[#0151d6]">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Pending Checkout Confirmation</span>
             <span class="text-2xl font-black text-amber-700 mt-1.5 block font-mono">{{ number_format($pendingCount) }}</span>
         </div>
@@ -72,7 +72,7 @@
             </select>
         </div>
 
-        <button type="submit" class="px-4 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+        <button type="submit" class="px-4 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
             Filter
         </button>
         @if(request()->hasAny(['gateway', 'status', 'live_stream_id']))
@@ -120,7 +120,7 @@
                             </td>
                             <td class="py-3.5 px-4">
                                 @if($donation->liveStream)
-                                    <a href="{{ route('live.show', $donation->liveStream->slug) }}" target="_blank" class="font-semibold text-[#141414] hover:text-[#92400e] underline decoration-neutral-300 line-clamp-1">
+                                    <a href="{{ route('live.show', $donation->liveStream->slug) }}" target="_blank" class="font-semibold text-[#141414] hover:text-[#0151d6] underline decoration-neutral-300 line-clamp-1">
                                         {{ $donation->liveStream->title }}
                                     </a>
                                 @else

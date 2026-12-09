@@ -13,7 +13,7 @@
             <div class="lg:col-span-8 flex flex-col justify-between space-y-6">
 
                 @if(! empty($heroSpotlight))
-                    <article class="group bg-[#141414] text-white border-t-4 border-[#fa9000] overflow-hidden">
+                    <article class="group bg-[#141414] text-white border-t-4 border-[#0151d6] overflow-hidden">
                         <div class="grid grid-cols-1 md:grid-cols-12 items-stretch">
                             <a href="{{ $heroSpotlight['url'] }}" class="md:col-span-5 min-w-0 relative block w-full aspect-[16/10] md:aspect-auto md:min-h-[340px] overflow-hidden bg-black">
                                 @php $spotImg = $heroSpotlight['type'] === 'event' ? $heroSpotlight['image_url'] : $heroSpotlight['poster_url']; @endphp
@@ -21,7 +21,7 @@
                                     <img src="{{ $spotImg }}" alt="{{ $heroSpotlight['title'] }}" class="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.03] transition duration-500">
                                 @else
                                     <div class="absolute inset-0 flex items-center justify-center bg-[#1c1c1c]">
-                                        <svg class="w-16 h-16 text-[#fa9000]/40 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                        <svg class="w-16 h-16 text-[#4d94ff]/40 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                     </div>
                                 @endif
                                 <span class="absolute top-3 left-3 z-10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 {{ $heroSpotlight['type'] === 'event' ? 'bg-emerald-500 text-[#141414]' : 'bg-[#d9252a] text-white' }}">
@@ -44,7 +44,7 @@
                                         <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-2">
                                             {{ $heroSpotlight['date_label'] }}
                                         </div>
-                                        <h1 class="text-2xl lg:text-3xl font-extrabold font-headline text-white leading-tight tracking-tight group-hover:text-[#fa9000] transition">
+                                        <h1 class="text-2xl lg:text-3xl font-extrabold font-headline text-white leading-tight tracking-tight group-hover:text-[#4d94ff] transition">
                                             <a href="{{ $heroSpotlight['url'] }}">{{ $heroSpotlight['title'] }}</a>
                                         </h1>
                                         <p class="text-xs sm:text-sm text-neutral-300 mt-2.5 line-clamp-2 leading-relaxed">
@@ -55,11 +55,11 @@
                                         </p>
                                     @else
                                         @if($heroSpotlight['scheduled_label'])
-                                            <div class="text-[11px] font-bold uppercase tracking-wider text-[#fa9000] mb-2">
+                                            <div class="text-[11px] font-bold uppercase tracking-wider text-[#4d94ff] mb-2">
                                                 {{ $heroSpotlight['scheduled_label'] }}
                                             </div>
                                         @endif
-                                        <h1 class="text-2xl lg:text-3xl font-extrabold font-headline text-white leading-tight tracking-tight group-hover:text-[#fa9000] transition">
+                                        <h1 class="text-2xl lg:text-3xl font-extrabold font-headline text-white leading-tight tracking-tight group-hover:text-[#4d94ff] transition">
                                             <a href="{{ $heroSpotlight['url'] }}">{{ $heroSpotlight['title'] }}</a>
                                         </h1>
                                         @if($heroSpotlight['description'])
@@ -86,7 +86,7 @@
                                                         setInterval(tick, 1000);
                                                     }
                                                 }">
-                                                <div class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#fa9000] mb-2">Event Starts In</div>
+                                                <div class="text-[10px] font-bold uppercase tracking-[0.18em] text-[#4d94ff] mb-2">Event Starts In</div>
                                                 <div class="grid grid-cols-4 gap-2 max-w-xs">
                                                     <div class="bg-neutral-900 border border-neutral-700 py-2 text-center">
                                                         <span class="block text-lg font-extrabold font-mono tabular-nums leading-none" x-text="d">00</span>
@@ -117,7 +117,7 @@
                                                 {{ (float) $heroSpotlight['starting_price'] > 0 ? 'From '.$heroSpotlight['currency'].' '.number_format((float) $heroSpotlight['starting_price'], 0) : 'Free Entry' }}
                                             </span>
                                         @elseif($heroSpotlight['type'] === 'stream' && $heroSpotlight['is_sod'])
-                                            <span class="text-[#fa9000]">
+                                            <span class="text-[#4d94ff]">
                                                 {{ $heroSpotlight['price'] > 0 ? $heroSpotlight['currency'].' '.number_format($heroSpotlight['price'], 0).' Stream Pass' : 'Free Stream Pass' }}
                                             </span>
                                         @else
@@ -125,7 +125,7 @@
                                         @endif
                                     </div>
                                     <a href="{{ $heroSpotlight['url'] }}"
-                                        class="inline-flex items-center gap-2 px-5 py-2.5 font-bold uppercase tracking-wider text-xs transition {{ $heroSpotlight['type'] === 'event' ? 'bg-emerald-500 hover:bg-emerald-400 text-[#141414]' : 'bg-[#fa9000] hover:bg-amber-400 text-[#141414]' }}">
+                                        class="inline-flex items-center gap-2 px-5 py-2.5 font-bold uppercase tracking-wider text-xs transition {{ $heroSpotlight['type'] === 'event' ? 'bg-emerald-500 hover:bg-emerald-400 text-[#141414]' : 'bg-[#0151d6] hover:bg-[#0040ad] text-white' }}">
                                         @if($heroSpotlight['type'] === 'event')
                                             <span>Get Tickets &rarr;</span>
                                         @elseif($heroSpotlight['is_sod'] && $heroSpotlight['has_countdown'])
@@ -150,7 +150,7 @@
                                     </span>
                                 @endif
                                 @if($leadStory->article_type === 'video' || $leadStory->video_url)
-                                    <div class="absolute bottom-3 right-3 z-10 bg-[#141414]/90 text-[#fa9000] p-2.5 flex items-center justify-center">
+                                    <div class="absolute bottom-3 right-3 z-10 bg-[#0151d6]/95 text-white p-2.5 flex items-center justify-center">
                                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                     </div>
                                 @endif
@@ -165,7 +165,7 @@
                                     </div>
 
                                     <h1 class="text-2xl lg:text-[28px] font-extrabold tracking-tight text-[#141414] leading-[1.15] font-headline">
-                                        <a href="{{ route('articles.show', $leadStory->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                        <a href="{{ route('articles.show', $leadStory->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                             {{ $leadStory->title }}
                                         </a>
                                     </h1>
@@ -202,7 +202,7 @@
                                     {{ $article->category->name ?? 'News' }}
                                 </div>
                                 <h3 class="text-sm sm:text-base font-bold text-[#141414] leading-snug font-headline line-clamp-3 sm:line-clamp-2">
-                                    <a href="{{ route('articles.show', $article->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                    <a href="{{ route('articles.show', $article->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                         {{ $article->title }}
                                     </a>
                                 </h3>
@@ -236,7 +236,7 @@
                     <article class="group pb-4 border-b border-neutral-200">
                         <a href="{{ route('articles.show', $thirdFeature->slug) }}" class="relative block w-full aspect-[16/9] overflow-hidden bg-neutral-900 mb-2.5">
                             <img src="{{ $thirdFeature->featured_image }}" alt="{{ $thirdFeature->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300">
-                            <span class="absolute top-2 left-2 bg-[#141414]/90 text-[#fa9000] text-[9px] font-bold uppercase tracking-wider px-2 py-0.5">
+                            <span class="absolute top-2 left-2 bg-[#0151d6]/95 text-white text-[9px] font-bold uppercase tracking-wider px-2 py-0.5">
                                 Editorial Pick
                             </span>
                         </a>
@@ -244,7 +244,7 @@
                             {{ $thirdFeature->category->name ?? 'Special' }}
                         </span>
                         <h4 class="text-sm font-bold text-[#141414] leading-snug font-headline line-clamp-2 mt-0.5">
-                            <a href="{{ route('articles.show', $thirdFeature->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                            <a href="{{ route('articles.show', $thirdFeature->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                 {{ $thirdFeature->title }}
                             </a>
                         </h4>
@@ -262,7 +262,7 @@
                                     {{ $wireItem->category->name ?? 'Wire' }}
                                 </span>
                                 <h5 class="text-xs font-bold text-[#141414] leading-snug font-headline line-clamp-2 mt-0.5">
-                                    <a href="{{ route('articles.show', $wireItem->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                    <a href="{{ route('articles.show', $wireItem->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                         {{ $wireItem->title }}
                                     </a>
                                 </h5>
@@ -275,10 +275,10 @@
                 </div>
 
                 <!-- Minimal Newsroom Alert Strip -->
-                <div class="bg-[#141414] text-white p-3.5 border-l-4 border-[#fa9000] text-xs">
+                <div class="bg-[#141414] text-white p-3.5 border-l-4 border-[#0151d6] text-xs">
                     <div class="flex items-center gap-2">
                         <span class="bg-[#d9252a] text-white text-[9px] font-bold uppercase px-1.5 py-0.5 tracking-wider">Flash</span>
-                        <span class="font-bold text-[10px] uppercase tracking-wider text-[#fa9000]">County Desk</span>
+                        <span class="font-bold text-[10px] uppercase tracking-wider text-[#4d94ff]">County Desk</span>
                     </div>
                     <div class="font-medium text-neutral-200 mt-1.5 text-xs leading-relaxed">
                         Devolution Commission announces technical disbursement schedule for 47 counties.
@@ -322,7 +322,7 @@
                 </div>
 
                 <a href="{{ route('donations.index') }}" @click.prevent="$dispatch('open-donate-modal')"
-                    class="px-5 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
+                    class="px-5 py-2.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap">
                     <span>Donate to Kisii TV</span>
                 </a>
             </div>
@@ -353,7 +353,7 @@
 
             <!-- Col 2: Most Read Stories (4 Cols) -->
             <div class="md:col-span-4 border-neutral-200 md:border-l md:border-r px-0 md:px-6">
-                <div class="flex items-center justify-between pt-2 pb-2.5 mb-4 border-t-2 border-[#fa9000] border-b border-neutral-200">
+                <div class="flex items-center justify-between pt-2 pb-2.5 mb-4 border-t-2 border-[#0151d6] border-b border-neutral-200">
                     <h2 class="text-sm font-extrabold uppercase tracking-wider text-[#141414] font-headline">
                         Trending / Most Read
                     </h2>
@@ -363,7 +363,7 @@
                 <div class="divide-y divide-neutral-200">
                     @foreach($mostRead as $index => $article)
                         <div class="flex items-start gap-3.5 py-3 first:pt-0 last:pb-0 group">
-                            <span class="text-2xl font-extrabold text-neutral-300 group-hover:text-[#fa9000] transition shrink-0 font-headline leading-none pt-0.5">
+                            <span class="text-2xl font-extrabold text-neutral-300 group-hover:text-[#0151d6] transition shrink-0 font-headline leading-none pt-0.5">
                                 {{ sprintf('%02d', $index + 1) }}
                             </span>
                             <div class="grow min-w-0">
@@ -371,7 +371,7 @@
                                     {{ $article->category->name ?? 'News' }}
                                 </span>
                                 <h3 class="text-xs sm:text-sm font-bold text-[#141414] leading-snug font-headline mt-0.5">
-                                    <a href="{{ route('articles.show', $article->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                    <a href="{{ route('articles.show', $article->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                         {{ $article->title }}
                                     </a>
                                 </h3>
@@ -397,12 +397,12 @@
                             <img src="{{ $sidebarAd->image_path }}" alt="{{ $sidebarAd->title }}" class="w-full h-auto object-cover group-hover:opacity-95 transition">
                         </a>
                     @else
-                        <div class="w-full h-56 bg-[#141414] text-white p-5 flex flex-col justify-between text-left border-t-2 border-[#fa9000]">
+                        <div class="w-full h-56 bg-[#141414] text-white p-5 flex flex-col justify-between text-left border-t-2 border-[#0151d6]">
                             <div>
-                                <span class="text-[10px] font-bold uppercase tracking-wider text-[#fa9000]">Kisii TV Commercial</span>
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-[#4d94ff]">Kisii TV Commercial</span>
                                 <h4 class="text-sm font-bold mt-1.5 leading-snug">Target 500,000+ Regional Decision Makers</h4>
                             </div>
-                            <a href="{{ route('login') }}" class="py-2 px-3 bg-white hover:bg-[#fa9000] text-[#141414] text-center text-xs font-bold uppercase tracking-wider transition">
+                            <a href="{{ route('login') }}" class="py-2 px-3 bg-white hover:bg-[#0151d6] text-[#141414] hover:text-white text-center text-xs font-bold uppercase tracking-wider transition">
                                 Reserve Slot
                             </a>
                         </div>
@@ -424,8 +424,8 @@
                 </div>
 
                 <!-- Patron Support Card -->
-                <div class="bg-[#141414] border-t-2 border-[#fa9000] p-5 text-white space-y-3">
-                    <span class="text-[10px] font-bold uppercase tracking-widest text-[#fa9000] block">Support Our Desk</span>
+                <div class="bg-[#141414] border-t-2 border-[#0151d6] p-5 text-white space-y-3">
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-[#4d94ff] block">Support Our Desk</span>
                     <div>
                         <h4 class="text-sm font-bold font-headline text-white">Stand With Independent Journalism</h4>
                         <p class="text-xs text-neutral-400 mt-1 leading-relaxed">
@@ -433,7 +433,7 @@
                         </p>
                     </div>
                     <a href="{{ route('donations.index') }}" @click.prevent="$dispatch('open-donate-modal')"
-                        class="w-full py-2.5 px-3 bg-[#fa9000] hover:bg-amber-400 text-[#141414] font-bold text-xs uppercase tracking-wider text-center block transition cursor-pointer">
+                        class="w-full py-2.5 px-3 bg-[#0151d6] hover:bg-[#0040ad] text-white font-bold text-xs uppercase tracking-wider text-center block transition cursor-pointer">
                         Support Kisii TV Now
                     </a>
                 </div>
@@ -485,7 +485,7 @@
                 </div>
 
                 <div class="lg:col-span-7 space-y-4">
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#fa9000] mb-2">Live Timeline Entries</div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-[#4d94ff] mb-2">Live Timeline Entries</div>
                     <div class="space-y-4 max-h-96 overflow-y-auto pr-2 divide-y divide-neutral-800">
                         @foreach($liveBlog->updates as $update)
                             <div class="pt-3 first:pt-0">
@@ -494,7 +494,7 @@
                                         {{ $update->published_at->timezone('Africa/Nairobi')->format('H:i') }} EAT
                                     </span>
                                     @if($update->is_pinned)
-                                        <span class="bg-[#fa9000] text-[#141414] font-bold uppercase text-[9px] px-1.5 py-0.5">PINNED KEY EVENT</span>
+                                        <span class="bg-[#0151d6] text-white font-bold uppercase text-[9px] px-1.5 py-0.5">PINNED KEY EVENT</span>
                                     @endif
                                     <span>By {{ $update->author->name ?? 'Newsroom Desk' }}</span>
                                 </div>
@@ -561,13 +561,13 @@
                     <img src="{{ $contentAd->image_path }}" alt="{{ $contentAd->title }}" loading="lazy" class="w-full h-auto max-h-56 object-cover mx-auto">
                 </a>
             @else
-                <div class="w-full bg-[#141414] text-white p-5 sm:p-6 border-t-2 border-[#fa9000] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-left">
+                <div class="w-full bg-[#141414] text-white p-5 sm:p-6 border-t-2 border-[#0151d6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-left">
                     <div>
-                        <span class="text-[10px] font-bold uppercase tracking-widest text-[#fa9000]">Media Partnership Opportunities</span>
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-[#4d94ff]">Media Partnership Opportunities</span>
                         <h3 class="text-base sm:text-xl font-bold font-headline mt-1">Connect Your Brand with Kisii TV's Expanding Audience</h3>
                         <p class="text-xs text-neutral-400 mt-1 hidden sm:block">Leaderboard campaigns, native stories, and prime television broadcast sponsorships.</p>
                     </div>
-                    <a href="{{ route('login') }}" class="px-5 py-2.5 bg-white hover:bg-[#fa9000] text-[#141414] text-xs font-bold uppercase tracking-wider transition shrink-0">
+                    <a href="{{ route('login') }}" class="px-5 py-2.5 bg-white hover:bg-[#0151d6] text-[#141414] hover:text-white text-xs font-bold uppercase tracking-wider transition shrink-0">
                         Inquire Rates
                     </a>
                 </div>
@@ -664,17 +664,17 @@
     <!-- SECTION 16: FEATURED VIDEO BROADCAST SHOWCASE            -->
     <!-- ======================================================== -->
     @if(isset($categoryArticles['video']) && $categoryArticles['video']['articles']->isNotEmpty())
-        <section id="featured-videos" class="my-10 bg-[#141414] text-white p-5 sm:p-8 border-t-4 border-[#fa9000]">
+        <section id="featured-videos" class="my-10 bg-[#141414] text-white p-5 sm:p-8 border-t-4 border-[#0151d6]">
             <div class="flex items-center justify-between gap-2 pb-3 mb-6 border-b border-neutral-800">
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <span class="bg-[#fa9000] text-[#141414] p-1.5 shrink-0">
+                    <span class="bg-[#0151d6] text-white p-1.5 shrink-0">
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                     </span>
                     <h2 class="text-base sm:text-2xl font-extrabold tracking-tight text-white font-headline truncate">
                         Video Broadcasts
                     </h2>
                 </div>
-                <a href="{{ route('categories.show', 'video') }}" class="text-xs font-bold uppercase tracking-wider text-[#fa9000] hover:text-white transition shrink-0">
+                <a href="{{ route('categories.show', 'video') }}" class="text-xs font-bold uppercase tracking-wider text-[#4d94ff] hover:text-white transition shrink-0">
                     All Videos &rarr;
                 </a>
             </div>
@@ -707,7 +707,7 @@
                         <div>
                             <span class="text-[10px] font-bold uppercase tracking-widest text-[#b45309] block mb-2">Columnist</span>
                             <h3 class="text-xs sm:text-base font-bold text-[#141414] font-headline leading-snug line-clamp-3">
-                                <a href="{{ route('articles.show', $article->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                                <a href="{{ route('articles.show', $article->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                                     {{ $article->title }}
                                 </a>
                             </h3>

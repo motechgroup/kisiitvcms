@@ -167,7 +167,7 @@
 
                 <!-- Attribution Strip -->
                 @if($donation->campaign)
-                    <div class="text-xs text-neutral-700 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-[#fa9000] p-3.5 flex items-center justify-between">
+                    <div class="text-xs text-neutral-700 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-[#0151d6] p-3.5 flex items-center justify-between">
                         <div>
                             <span class="text-[10px] uppercase font-bold text-[#b45309] block">Campaign:</span>
                             <span class="font-bold text-[#141414]">{{ $donation->campaign->title }}</span>
@@ -206,7 +206,7 @@
                             <input type="tel" x-model="phone" placeholder="07XXXXXXXX"
                                 class="w-40 bg-white border border-neutral-300 focus:border-[#141414] px-3 py-2 text-xs font-mono font-bold text-[#141414] text-center focus:outline-none">
                             <button type="button" @click="triggerStkPush()" :disabled="stkLoading"
-                                class="py-2 px-4 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider transition cursor-pointer disabled:opacity-50">
+                                class="py-2 px-4 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer disabled:opacity-50">
                                 <span x-text="stkLoading ? 'Sending...' : 'Resend Prompt'"></span>
                             </button>
                         </div>
@@ -232,7 +232,7 @@
                                 Complete your payment in the Paystack window. If it did not open, click below:
                             </p>
                             <button type="button" @click="payWithPaystack()"
-                                class="py-2.5 px-5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider transition cursor-pointer">
+                                class="py-2.5 px-5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer">
                                 Re-open Paystack Window &rarr;
                             </button>
                         @else
@@ -244,14 +244,14 @@
                     </div>
 
                 @elseif($donation->gateway_code === 'flutterwave')
-                    <div class="bg-[#f7f7f7] border border-neutral-200 border-t-2 border-t-[#fa9000] p-5 space-y-3 text-center">
+                    <div class="bg-[#f7f7f7] border border-neutral-200 border-t-2 border-t-[#0151d6] p-5 space-y-3 text-center">
                         @if(!empty($donation->paymentGateway?->public_key))
                             <h2 class="text-base font-extrabold text-[#141414]">Launching Flutterwave Secure Checkout...</h2>
                             <p class="text-xs text-neutral-600">
                                 Complete your payment in the Flutterwave window. If it did not open, click below:
                             </p>
                             <button type="button" @click="payWithFlutterwave()"
-                                class="py-2.5 px-5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider transition cursor-pointer">
+                                class="py-2.5 px-5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer">
                                 Re-open Flutterwave Window &rarr;
                             </button>
                         @else
@@ -293,7 +293,7 @@
                             Cancel
                         </a>
                         <button type="submit"
-                            class="w-full sm:w-auto px-6 py-3 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider transition cursor-pointer">
+                            class="w-full sm:w-auto px-6 py-3 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer">
                             {{ $donation->gateway_code === 'mpesa' ? "I've Paid — Confirm Now" : 'Confirm & Complete Payment' }}
                         </button>
                     </div>

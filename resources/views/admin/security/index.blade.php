@@ -26,7 +26,7 @@
             <div class="text-[11px] text-neutral-500 mt-1">Blocked before app controllers</div>
         </div>
 
-        <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] p-5">
+        <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] p-5">
             <div class="text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500">Unique Targets Attacked</div>
             <div class="text-2xl font-mono font-black text-[#141414] mt-1.5">{{ number_format($stats['unique_targets']) }}</div>
             <div class="text-[11px] text-neutral-500 mt-1">Distinct endpoints probed</div>
@@ -45,7 +45,7 @@
             </form>
         @endif
         <a href="{{ route('admin.security.export') }}"
-            class="px-4 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition">
+            class="px-4 py-2.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition">
             Export CSV &darr;
         </a>
         <form method="POST" action="{{ route('admin.security.clear-logs') }}"
@@ -86,7 +86,7 @@
                                 <tr class="hover:bg-[#f7f7f7]/70">
                                     <td class="px-4 py-3 font-mono text-[11px]">
                                         <a href="{{ route('admin.security.index', ['q' => $target->target_url]) }}"
-                                            class="font-bold text-[#141414] hover:text-[#92400e] underline decoration-neutral-300 underline-offset-2 break-all">
+                                            class="font-bold text-[#141414] hover:text-[#0151d6] underline decoration-neutral-300 underline-offset-2 break-all">
                                             {{ $target->target_url }}
                                         </a>
                                     </td>
@@ -136,7 +136,7 @@
                 </div>
 
                 <button type="submit"
-                    class="w-full py-3 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold uppercase tracking-[0.14em] text-[11px] transition cursor-pointer">
+                    class="w-full py-3 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold uppercase tracking-[0.14em] text-[11px] transition cursor-pointer">
                     Ban IP Immediately &rarr;
                 </button>
             </form>
@@ -144,7 +144,7 @@
     </div>
 
     <!-- Attack Instances Telemetry Table -->
-    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] overflow-hidden">
+    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] overflow-hidden">
         <div class="px-5 py-4 bg-[#f7f7f7] border-b border-neutral-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-1.5">
                 @php
@@ -173,7 +173,7 @@
                 @endif
                 <input type="text" name="q" value="{{ $search }}" placeholder="Filter IP, target URL, payload..."
                     class="border border-neutral-300 px-3 py-1.5 text-xs w-56 bg-white text-[#141414] placeholder-neutral-400 focus:outline-none focus:border-[#141414]">
-                <button type="submit" class="px-4 py-1.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+                <button type="submit" class="px-4 py-1.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
                     Filter
                 </button>
             </form>

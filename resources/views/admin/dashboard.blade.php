@@ -34,12 +34,12 @@
             <span class="text-[11px] text-neutral-500 mt-1 block">{{ number_format($leadStoriesCount) }} featured lead stories</span>
         </div>
 
-        <a href="#review-queue" @click="activeTab = 'review'" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#fa9000] hover:border-[#141414] transition block">
+        <a href="#review-queue" @click="activeTab = 'review'" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#0151d6] hover:border-[#141414] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Review Queue</span>
             <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
                 <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($inReviewCount) }}</span>
                 @if($inReviewCount > 0)
-                    <span class="text-[10px] font-bold text-[#92400e] bg-amber-50 border border-amber-200 px-1.5 py-0.5 uppercase">Pending</span>
+                    <span class="text-[10px] font-bold text-[#0151d6] bg-amber-50 border border-amber-200 px-1.5 py-0.5 uppercase">Pending</span>
                 @else
                     <span class="text-[10px] text-neutral-400 uppercase">Clear</span>
                 @endif
@@ -47,7 +47,7 @@
             <span class="text-[11px] text-neutral-500 mt-1 block">Stories awaiting publication</span>
         </a>
 
-        <a href="#review-queue" @click="activeTab = 'drafts'" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#141414] hover:border-[#fa9000] transition block">
+        <a href="#review-queue" @click="activeTab = 'drafts'" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#141414] hover:border-[#0151d6] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Drafts Desk</span>
             <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
                 <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($draftCount) }}</span>
@@ -56,7 +56,7 @@
             <span class="text-[11px] text-neutral-500 mt-1 block">Reporters preparing stories</span>
         </a>
 
-        <a href="{{ route('admin.categories.index') }}" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#141414] hover:border-[#fa9000] transition block">
+        <a href="{{ route('admin.categories.index') }}" class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#141414] hover:border-[#0151d6] transition block">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Menu Categories</span>
             <div class="mt-2 flex flex-wrap items-baseline justify-between gap-1.5">
                 <span class="text-xl xl:text-2xl font-black text-[#141414] font-mono">{{ number_format($menuCategoriesCount) }}</span>
@@ -95,7 +95,7 @@
         </a>
 
         <!-- Events & Ticketing -->
-        <a href="{{ route('admin.events.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-[#fa9000] p-5 hover:border-[#141414] transition block">
+        <a href="{{ route('admin.events.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-[#0151d6] p-5 hover:border-[#141414] transition block">
             <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">
                 <span class="truncate">Events &amp; Tickets</span>
                 <span class="text-[#141414] whitespace-nowrap shrink-0">Manage &rarr;</span>
@@ -110,7 +110,7 @@
         </a>
 
         <!-- Live Stream & SOD Studio -->
-        <a href="{{ route('admin.streams.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-[#141414] p-5 hover:border-[#fa9000] transition block">
+        <a href="{{ route('admin.streams.index') }}" class="bg-white border border-neutral-200 border-l-4 border-l-[#141414] p-5 hover:border-[#0151d6] transition block">
             <div class="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">
                 <span class="truncate">Live Broadcast &amp; SOD</span>
                 <span class="text-[#141414] whitespace-nowrap shrink-0">Studio &rarr;</span>
@@ -148,7 +148,7 @@
         </button>
 
         <button type="button" @click="showQuickStoryModal = true"
-            class="px-4 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer inline-flex items-center gap-1.5">
+            class="px-4 py-2.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer inline-flex items-center gap-1.5">
             <span>+ Quick Story Dispatch</span>
         </button>
 
@@ -209,10 +209,10 @@
                                         <span>Dispatched: {{ $item->created_at->diffForHumans() }}</span>
                                         @if($item->url)
                                             <span>&bull;</span>
-                                            <a href="{{ $item->url }}" target="_blank" class="text-[#92400e] hover:underline truncate max-w-xs">{{ $item->url }}</a>
+                                            <a href="{{ $item->url }}" target="_blank" class="text-[#0151d6] hover:underline truncate max-w-xs">{{ $item->url }}</a>
                                         @elseif($item->article)
                                             <span>&bull;</span>
-                                            <a href="{{ route('articles.show', $item->article->slug) }}" target="_blank" class="text-[#92400e] hover:underline truncate">Story: {{ $item->article->title }}</a>
+                                            <a href="{{ route('articles.show', $item->article->slug) }}" target="_blank" class="text-[#0151d6] hover:underline truncate">Story: {{ $item->article->title }}</a>
                                         @endif
                                     </div>
                                 </div>
@@ -300,7 +300,7 @@
                             </div>
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider mb-1">
-                                    <span class="text-[#92400e]">{{ $article->category->name ?? 'News' }}</span>
+                                    <span class="text-[#0151d6]">{{ $article->category->name ?? 'News' }}</span>
                                     <span class="text-neutral-300">&bull;</span>
                                     <span class="text-amber-800 bg-amber-50 border border-amber-200 px-1.5 py-0.5">Needs Approval</span>
                                 </div>
@@ -316,7 +316,7 @@
                             <form method="POST" action="{{ route('admin.articles.publish', $article) }}">
                                 @csrf
                                 @method('PATCH')
-                                <button type="submit" class="px-3.5 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-wider transition cursor-pointer">
+                                <button type="submit" class="px-3.5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-wider transition cursor-pointer">
                                     Approve &amp; Publish Live
                                 </button>
                             </form>
@@ -336,7 +336,7 @@
                         </div>
                         <div class="min-w-0">
                             <div class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider mb-1">
-                                <span class="text-[#92400e]">{{ $article->category->name ?? 'News' }}</span>
+                                <span class="text-[#0151d6]">{{ $article->category->name ?? 'News' }}</span>
                                 <span class="text-neutral-300">&bull;</span>
                                 <span class="text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5">Live Broadcast</span>
                                 @if($article->is_featured)
@@ -344,7 +344,7 @@
                                 @endif
                             </div>
                             <h4 class="text-sm font-bold text-[#141414] truncate">
-                                <a href="{{ route('articles.show', $article->slug) }}" target="_blank" class="hover:text-[#92400e]">
+                                <a href="{{ route('articles.show', $article->slug) }}" target="_blank" class="hover:text-[#0151d6]">
                                     {{ $article->title }}
                                 </a>
                             </h4>
@@ -358,7 +358,7 @@
                         <span class="text-xs font-mono font-bold text-[#141414] bg-[#f7f7f7] border border-neutral-200 px-2.5 py-1">
                             {{ number_format($article->view_count) }} views
                         </span>
-                        <a href="{{ route('articles.show', $article->slug) }}" target="_blank" class="text-xs text-[#141414] hover:text-[#92400e] font-bold underline decoration-neutral-300">
+                        <a href="{{ route('articles.show', $article->slug) }}" target="_blank" class="text-xs text-[#141414] hover:text-[#0151d6] font-bold underline decoration-neutral-300">
                             View Story &rarr;
                         </a>
                     </div>
@@ -386,7 +386,7 @@
                         <form method="POST" action="{{ route('admin.articles.publish', $article) }}">
                             @csrf
                             @method('PATCH')
-                            <button type="submit" class="px-3.5 py-1.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-xs font-bold uppercase tracking-wider transition cursor-pointer">
+                            <button type="submit" class="px-3.5 py-1.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer">
                                 Publish Direct
                             </button>
                         </form>
@@ -404,11 +404,11 @@
                             {{ sprintf('%02d', $index + 1) }}
                         </span>
                         <div class="min-w-0">
-                            <span class="text-[10px] font-bold uppercase text-[#92400e] block">
+                            <span class="text-[10px] font-bold uppercase text-[#0151d6] block">
                                 {{ $article->category->name ?? 'News' }}
                             </span>
                             <h4 class="text-sm font-bold text-[#141414] truncate">
-                                <a href="{{ route('articles.show', $article->slug) }}" target="_blank" class="hover:text-[#92400e]">
+                                <a href="{{ route('articles.show', $article->slug) }}" target="_blank" class="hover:text-[#0151d6]">
                                     {{ $article->title }}
                                 </a>
                             </h4>
@@ -429,7 +429,7 @@
     <!-- ======================================================== -->
     <!-- 5. CHANNEL / CATEGORY PERFORMANCE TELEMETRY MATRIX       -->
     <!-- ======================================================== -->
-    <div id="channel-matrix" class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] overflow-hidden">
+    <div id="channel-matrix" class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] overflow-hidden">
         <div class="px-5 py-4 bg-[#f7f7f7] border-b border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
                 <h3 class="text-sm font-black uppercase tracking-tight text-[#141414] font-headline">
@@ -437,7 +437,7 @@
                 </h3>
                 <p class="text-xs text-neutral-600 mt-0.5">Distribution of news stories, pageview telemetry, and public navigation menu status.</p>
             </div>
-            <a href="{{ route('admin.categories.index') }}" class="px-3.5 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition shrink-0">
+            <a href="{{ route('admin.categories.index') }}" class="px-3.5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition shrink-0">
                 Configure Menu Ordering &rarr;
             </a>
         </div>
@@ -480,7 +480,7 @@
                                 @endif
                             </td>
                             <td class="py-3 px-4 text-right">
-                                <a href="{{ route('categories.show', $cat->slug) }}" target="_blank" class="text-[#141414] hover:text-[#92400e] font-bold underline decoration-neutral-300">
+                                <a href="{{ route('categories.show', $cat->slug) }}" target="_blank" class="text-[#141414] hover:text-[#0151d6] font-bold underline decoration-neutral-300">
                                     View Live Wire &rarr;
                                 </a>
                             </td>
@@ -505,7 +505,7 @@
                     </h3>
                     <p class="text-xs text-neutral-600 mt-0.5">{{ $totalStaffCount }} active journalists &amp; editors registered.</p>
                 </div>
-                <a href="{{ route('admin.users.index') }}" class="text-[11px] font-bold uppercase tracking-wider text-[#141414] hover:text-[#92400e]">
+                <a href="{{ route('admin.users.index') }}" class="text-[11px] font-bold uppercase tracking-wider text-[#141414] hover:text-[#0151d6]">
                     Manage Staff &rarr;
                 </a>
             </div>
@@ -540,12 +540,12 @@
         <div class="lg:col-span-5 space-y-6">
 
             <!-- Commercial Operations Card -->
-            <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] p-5">
+            <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] p-5">
                 <div class="flex items-center justify-between pb-3 border-b border-neutral-200">
                     <h3 class="text-xs font-black uppercase tracking-[0.12em] text-[#141414] font-headline">
                         Monetization &amp; Audience Desks
                     </h3>
-                    <a href="{{ route('admin.settings.index', ['tab' => 'monetization']) }}" class="text-[10px] font-bold uppercase tracking-wider text-[#92400e] hover:underline">
+                    <a href="{{ route('admin.settings.index', ['tab' => 'monetization']) }}" class="text-[10px] font-bold uppercase tracking-wider text-[#0151d6] hover:underline">
                         AdSense &amp; Ads &rarr;
                     </a>
                 </div>
@@ -671,7 +671,7 @@
     <!-- MODAL 2: QUICK EDITORIAL STORY DISPATCH                  -->
     <!-- ======================================================== -->
     <div x-show="showQuickStoryModal" style="display: none;" class="fixed inset-0 z-50 overflow-y-auto bg-black/60 flex items-center justify-center p-4" x-transition>
-        <div class="bg-white max-w-xl w-full border border-neutral-200 border-t-4 border-t-[#fa9000] overflow-hidden" @click.away="showQuickStoryModal = false">
+        <div class="bg-white max-w-xl w-full border border-neutral-200 border-t-4 border-t-[#0151d6] overflow-hidden" @click.away="showQuickStoryModal = false">
             <div class="px-5 py-4 bg-[#f7f7f7] border-b border-neutral-200 flex items-center justify-between">
                 <h3 class="text-sm font-black uppercase tracking-tight text-[#141414] font-headline">
                     Quick Story Dispatch
@@ -740,7 +740,7 @@
                     <button type="button" @click="showQuickStoryModal = false" class="px-4 py-2 border border-neutral-300 text-xs font-bold uppercase text-neutral-700 hover:border-[#141414] cursor-pointer">
                         Cancel
                     </button>
-                    <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-xs font-bold uppercase tracking-wider transition cursor-pointer">
+                    <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer">
                         Dispatch Article
                     </button>
                 </div>

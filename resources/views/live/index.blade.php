@@ -498,7 +498,7 @@
                     x-transition:leave-end="opacity-0">
 
                     <div @click.outside="donateModalOpen = false"
-                        class="bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#fa9000] w-full max-w-lg shadow-2xl overflow-hidden">
+                        class="bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#0151d6] w-full max-w-lg shadow-2xl overflow-hidden">
 
                         <!-- Modal Header -->
                         <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-start justify-between gap-4">

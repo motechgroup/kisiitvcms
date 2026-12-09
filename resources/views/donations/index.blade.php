@@ -47,7 +47,7 @@
             }">
 
             <!-- Left Form Column (7 Cols) -->
-            <div class="lg:col-span-7 bg-white border border-neutral-200 border-t-4 border-t-[#fa9000] overflow-hidden shadow-xs">
+            <div class="lg:col-span-7 bg-white border border-neutral-200 border-t-4 border-t-[#0151d6] overflow-hidden shadow-xs">
                 <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
                     <span class="font-bold text-sm tracking-wide text-[#141414]">Make Your Contribution</span>
                     <span class="text-[11px] font-bold text-[#b45309] uppercase tracking-wider">
@@ -122,7 +122,7 @@
                     $officeEmail = \App\Models\SiteSetting::get('contact_email', 'kisiitelevision@gmail.com');
                     $whatsappHref = \App\Models\SiteSetting::get('social_whatsapp', 'https://wa.me/254726547363');
                 @endphp
-                <div class="p-5 bg-white border border-neutral-200 border-l-2 border-l-[#fa9000] text-xs text-neutral-600 space-y-1.5">
+                <div class="p-5 bg-white border border-neutral-200 border-l-2 border-l-[#0151d6] text-xs text-neutral-600 space-y-1.5">
                     <div class="font-bold text-[#141414] uppercase tracking-wider text-[10px]">Newsroom Administration Desk</div>
                     <div>{{ $officeAddress }}</div>
                     <div>Desk Email: <a href="mailto:{{ $officeEmail }}" class="text-[#141414] hover:text-[#b45309] underline font-semibold">{{ $officeEmail }}</a></div>

@@ -6,7 +6,7 @@
 @section('content')
 <div class="max-w-4xl mx-auto space-y-6">
 
-    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
             <h1 class="text-lg sm:text-xl font-black font-headline text-[#141414] tracking-tight truncate">
                 Edit Campaign: {{ $campaign->title }}
@@ -146,7 +146,7 @@
                 Cancel
             </a>
             <button type="submit"
-                class="px-6 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-[0.12em] transition cursor-pointer">
+                class="px-6 py-2.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-[0.12em] transition cursor-pointer">
                 Save Campaign Changes &rarr;
             </button>
         </div>

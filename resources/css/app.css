@@ -15,8 +15,8 @@
     --color-aj-muted: #6e6e6e;
     --color-aj-paper: #f7f7f7;
     --color-aj-line: #e5e5e5;
-    --color-aj-amber: #fa9000;
-    --color-aj-amber-ink: #92400e;
+    --color-aj-amber: #0151d6;
+    --color-aj-amber-ink: #0151d6;
     --color-aj-live: #d9252a;
 
     --color-brand-blue: #141414;
@@ -55,7 +55,7 @@
 }
 
 .editorial-body blockquote {
-    border-left: 3px solid #fa9000;
+    border-left: 3px solid #0151d6;
     padding: 0.5rem 0 0.5rem 1.25rem;
     margin: 1.5rem 0;
     color: #141414;
@@ -66,7 +66,7 @@
 .editorial-body a {
     color: #141414;
     text-decoration: underline;
-    text-decoration-color: #fa9000;
+    text-decoration-color: #0151d6;
     text-underline-offset: 3px;
 }
 

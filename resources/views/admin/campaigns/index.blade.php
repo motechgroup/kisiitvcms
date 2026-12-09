@@ -7,7 +7,7 @@
 <div class="space-y-6" x-data="{ copiedId: null }">
 
     <!-- Header & Action Bar -->
-    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h1 class="text-lg sm:text-xl font-black font-headline text-[#141414] tracking-tight">
                 Donation Campaigns &amp; Special Funds
@@ -23,7 +23,7 @@
                 <span>View Public Portal</span>
             </a>
             <a href="{{ route('admin.campaigns.create') }}"
-                class="px-4 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition inline-flex items-center gap-1.5 cursor-pointer">
+                class="px-4 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition inline-flex items-center gap-1.5 cursor-pointer">
                 <span>+ Create Campaign</span>
             </a>
         </div>
@@ -59,12 +59,12 @@
                                     @endif
                                     <div class="min-w-0 max-w-[230px] xl:max-w-xs">
                                         <a href="{{ route('admin.campaigns.show', $camp) }}"
-                                            class="font-bold text-[#141414] hover:text-[#92400e] text-sm block truncate">
+                                            class="font-bold text-[#141414] hover:text-[#0151d6] text-sm block truncate">
                                             {{ $camp->title }}
                                         </a>
                                         <div class="text-[11px] text-neutral-500 font-mono truncate">/campaigns/{{ $camp->slug }}</div>
                                         @if($camp->is_featured)
-                                            <span class="inline-block mt-1 bg-amber-50 border border-amber-200 text-[#92400e] text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5">
+                                            <span class="inline-block mt-1 bg-amber-50 border border-amber-200 text-[#0151d6] text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5">
                                                 Featured
                                             </span>
                                         @endif
@@ -80,7 +80,7 @@
                                         <span class="text-neutral-600 font-mono">{{ $camp->progressPercentage() }}%</span>
                                     </div>
                                     <div class="w-full bg-neutral-200 h-1.5 overflow-hidden">
-                                        <div class="bg-[#fa9000] h-1.5"
+                                        <div class="bg-[#0151d6] h-1.5"
                                             style="width: {{ $camp->progressPercentage() }}%"></div>
                                     </div>
                                     <div class="text-[10px] text-neutral-500 font-mono">
@@ -120,7 +120,7 @@
                                             setTimeout(() => { copiedId = null; }, 2000);
                                         "
                                         title="Copy link to clipboard"
-                                        class="px-2.5 py-1.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-[10px] uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-1 shrink-0">
+                                        class="px-2.5 py-1.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-[10px] uppercase tracking-wider transition cursor-pointer inline-flex items-center gap-1 shrink-0">
                                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
                                         <span x-text="copiedId === {{ $camp->id }} ? 'Copied' : 'Copy'"></span>
                                     </button>
@@ -135,7 +135,7 @@
                                         Donors
                                     </a>
                                     <a href="{{ route('admin.campaigns.edit', $camp) }}"
-                                        class="px-2 py-1 border border-neutral-300 bg-white hover:border-[#fa9000] text-[#92400e] text-[11px] font-bold transition" title="Edit Campaign">
+                                        class="px-2 py-1 border border-neutral-300 bg-white hover:border-[#0151d6] text-[#0151d6] text-[11px] font-bold transition" title="Edit Campaign">
                                         Edit
                                     </a>
                                     <form method="POST" action="{{ route('admin.campaigns.destroy', $camp) }}" class="inline-block"

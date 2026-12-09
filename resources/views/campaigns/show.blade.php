@@ -203,7 +203,7 @@
             </div>
 
             <!-- Right Column: Direct Donation Form (5 Cols) -->
-            <div class="lg:col-span-5 bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#fa9000] shadow-xl overflow-hidden sticky top-6">
+            <div class="lg:col-span-5 bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#0151d6] shadow-xl overflow-hidden sticky top-6">
                 <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-center justify-between">
                     <span class="font-bold text-sm uppercase tracking-wider text-[#141414]">Contribute to Campaign</span>
                     <span class="text-[10px] font-mono uppercase font-bold text-[#141414] bg-white px-2.5 py-1 border border-neutral-300">

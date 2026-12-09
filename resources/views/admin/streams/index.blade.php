@@ -56,7 +56,7 @@
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Public Stream On Air</span>
             <span class="text-2xl font-black text-[#d9252a] mt-1.5 block font-mono">{{ $liveCount }} ACTIVE</span>
         </div>
-        <div class="bg-white p-5 border border-neutral-200 border-t-2 border-t-[#fa9000]">
+        <div class="bg-white p-5 border border-neutral-200 border-t-2 border-t-[#0151d6]">
             <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">SOD Pay-Per-View Revenue</span>
             <span class="text-2xl font-black text-[#141414] mt-1.5 block font-mono">KES {{ number_format($totalSodRevenue, 0) }}</span>
         </div>
@@ -101,7 +101,7 @@
             <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-[#141414] font-headline">
                 Configured Live Streams
             </h3>
-            <a href="{{ route('live.index') }}" target="_blank" class="text-[11px] font-bold uppercase tracking-wider text-[#141414] hover:text-[#92400e] underline decoration-neutral-300 shrink-0">
+            <a href="{{ route('live.index') }}" target="_blank" class="text-[11px] font-bold uppercase tracking-wider text-[#141414] hover:text-[#0151d6] underline decoration-neutral-300 shrink-0">
                 Open Public Live Studio &rarr;
             </a>
         </div>
@@ -129,7 +129,7 @@
                             <td class="py-3.5 px-4">
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     @if($stream->is_sod)
-                                        <span class="bg-[#fa9000] text-[#141414] text-[9px] font-bold uppercase tracking-wider px-2 py-0.5">
+                                        <span class="bg-[#0151d6] text-white text-[9px] font-bold uppercase tracking-wider px-2 py-0.5">
                                             SOD · {{ $stream->sod_currency }} {{ number_format((float) $stream->sod_price, 0) }}
                                         </span>
                                         <span class="bg-[#141414] text-white text-[9px] font-bold uppercase px-1.5 py-0.5">
@@ -153,7 +153,7 @@
                                         <code class="text-[10px] text-[#141414] bg-[#f7f7f7] border border-neutral-200 px-2 py-0.5 font-mono truncate max-w-xs">{{ $stream->sodUrl() }}</code>
                                         <button type="button"
                                             onclick="navigator.clipboard.writeText('{{ $adminSodShareUrl }}'); this.innerText='Copied!'; setTimeout(() => this.innerText='Copy Link', 1800);"
-                                            class="px-2 py-0.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[10px] font-bold uppercase cursor-pointer transition">
+                                            class="px-2 py-0.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[10px] font-bold uppercase cursor-pointer transition">
                                             Copy Link
                                         </button>
                                         <a href="https://api.whatsapp.com/send?text={{ urlencode($adminSodShareText.' - '.$adminSodShareUrl) }}"
@@ -244,7 +244,7 @@
                                             @csrf
                                             @method('PATCH')
                                             <button type="submit" title="Make this the primary default stream served on /live"
-                                                class="inline-flex items-center px-3 py-1.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[10px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap">
+                                                class="inline-flex items-center px-3 py-1.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[10px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap">
                                                 <span>Set as Default /live</span>
                                             </button>
                                         </form>
@@ -271,7 +271,7 @@
                                             @csrf
                                             @method('PATCH')
                                             <button type="submit"
-                                                class="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap {{ $isStreamInHero ? 'bg-[#141414] text-[#fa9000]' : 'bg-[#f7f7f7] border border-neutral-300 text-neutral-600 hover:border-[#141414] hover:text-[#141414]' }}">
+                                                class="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap {{ $isStreamInHero ? 'bg-[#0151d6] text-white' : 'bg-[#f7f7f7] border border-neutral-300 text-neutral-600 hover:border-[#141414] hover:text-[#141414]' }}">
                                                 {{ $isStreamInHero ? '★ In Home Hero' : 'Show in Hero' }}
                                             </button>
                                         </form>
@@ -297,7 +297,7 @@
                                             @csrf
                                             @method('PATCH')
                                             <button type="submit"
-                                                class="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap {{ $isStreamInHero ? 'bg-[#141414] text-[#fa9000]' : 'bg-[#f7f7f7] border border-neutral-300 text-neutral-600 hover:border-[#141414] hover:text-[#141414]' }}">
+                                                class="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider transition cursor-pointer whitespace-nowrap {{ $isStreamInHero ? 'bg-[#0151d6] text-white' : 'bg-[#f7f7f7] border border-neutral-300 text-neutral-600 hover:border-[#141414] hover:text-[#141414]' }}">
                                                 {{ $isStreamInHero ? '★ In Home Hero' : 'Show in Hero' }}
                                             </button>
                                         </form>
@@ -329,7 +329,7 @@
                                     </a>
                                     <button type="button"
                                         @click="openEditStream({{ Js::from($stream) }}, {{ Js::from($stream->scheduled_at?->timezone('Africa/Nairobi')->format('Y-m-d H:i')) }})"
-                                        class="px-2 py-1 border border-neutral-300 bg-white hover:border-[#fa9000] text-[#92400e] text-[11px] font-bold cursor-pointer transition">
+                                        class="px-2 py-1 border border-neutral-300 bg-white hover:border-[#0151d6] text-[#0151d6] text-[11px] font-bold cursor-pointer transition">
                                         Edit
                                     </button>
                                     <form method="POST" action="{{ route('admin.streams.destroy', $stream) }}" class="inline" onsubmit="return confirm('Delete this live stream?')">
@@ -513,7 +513,7 @@
 
                 <div class="flex items-center justify-end gap-2 pt-4 border-t border-neutral-200">
                     <button type="button" @click="createModalOpen = false" class="px-4 py-2 border border-neutral-300 bg-white text-[#141414] text-xs font-bold uppercase cursor-pointer hover:border-[#141414]">Cancel</button>
-                    <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-xs font-bold uppercase tracking-wider cursor-pointer transition">
+                    <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition">
                         Save &amp; Launch Stream
                     </button>
                 </div>
@@ -525,7 +525,7 @@
     <div x-show="editModalOpen" x-cloak style="display: none;"
         class="fixed inset-0 z-50 overflow-y-auto bg-black/60 flex items-center justify-center p-4"
         x-transition>
-        <div @click.outside="editModalOpen = false" class="bg-white w-full max-w-xl border border-neutral-200 border-t-4 border-t-[#fa9000] overflow-hidden">
+        <div @click.outside="editModalOpen = false" class="bg-white w-full max-w-xl border border-neutral-200 border-t-4 border-t-[#0151d6] overflow-hidden">
             <div class="bg-[#f7f7f7] text-[#141414] border-b border-neutral-200 px-6 py-4 flex items-center justify-between">
                 <h3 class="text-sm font-black uppercase tracking-tight font-headline">Edit Live Stream Broadcast</h3>
                 <button type="button" @click="editModalOpen = false" class="text-neutral-500 hover:text-[#141414] text-xl font-bold cursor-pointer">&times;</button>
@@ -677,7 +677,7 @@
 
                     <div class="flex items-center justify-end gap-2 pt-4 border-t border-neutral-200">
                         <button type="button" @click="editModalOpen = false" class="px-4 py-2 border border-neutral-300 bg-white text-[#141414] text-xs font-bold uppercase cursor-pointer hover:border-[#141414]">Cancel</button>
-                        <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-xs font-bold uppercase tracking-wider cursor-pointer transition">
+                        <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition">
                             Save Changes
                         </button>
                     </div>

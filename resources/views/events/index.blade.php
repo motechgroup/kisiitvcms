@@ -34,7 +34,7 @@
                             class="absolute right-14 text-neutral-400 hover:text-[#141414] text-sm font-bold px-1">&times;</a>
                     @endif
                     <button type="submit"
-                        class="absolute right-1.5 px-3.5 py-1.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-[11px] uppercase tracking-wider transition cursor-pointer">
+                        class="absolute right-1.5 px-3.5 py-1.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-[11px] uppercase tracking-wider transition cursor-pointer">
                         Find
                     </button>
                 </div>
@@ -47,7 +47,7 @@
                 <a href="{{ route('events.index', array_filter(['tab' => 'upcoming', 'q' => $search])) }}"
                     class="px-4 py-2 text-xs font-bold uppercase tracking-wider transition inline-flex items-center gap-2 {{ $tab === 'upcoming' ? 'bg-[#141414] text-white border border-[#141414]' : 'bg-white text-neutral-700 border border-neutral-300 hover:border-[#141414]' }}">
                     <span>Upcoming</span>
-                    <span class="text-[10px] font-mono {{ $tab === 'upcoming' ? 'text-[#fa9000]' : 'text-neutral-400' }}">
+                    <span class="text-[10px] font-mono {{ $tab === 'upcoming' ? 'text-[#0151d6]' : 'text-neutral-400' }}">
                         {{ $upcomingCount }}
                     </span>
                 </a>
@@ -55,7 +55,7 @@
                 <a href="{{ route('events.index', array_filter(['tab' => 'past', 'q' => $search])) }}"
                     class="px-4 py-2 text-xs font-bold uppercase tracking-wider transition inline-flex items-center gap-2 {{ $tab === 'past' ? 'bg-[#141414] text-white border border-[#141414]' : 'bg-white text-neutral-700 border border-neutral-300 hover:border-[#141414]' }}">
                     <span>Past events</span>
-                    <span class="text-[10px] font-mono {{ $tab === 'past' ? 'text-[#fa9000]' : 'text-neutral-400' }}">
+                    <span class="text-[10px] font-mono {{ $tab === 'past' ? 'text-[#0151d6]' : 'text-neutral-400' }}">
                         {{ $pastCount }}
                     </span>
                 </a>
@@ -119,7 +119,7 @@
                                     Past Event
                                 </span>
                             @elseif($event->is_featured)
-                                <span class="absolute top-3 left-3 px-2.5 py-1 bg-[#fa9000] text-[#141414] text-[10px] font-bold uppercase tracking-wider">
+                                <span class="absolute top-3 left-3 px-2.5 py-1 bg-[#0151d6] text-white text-[10px] font-bold uppercase tracking-wider">
                                     Featured
                                 </span>
                             @endif
@@ -135,7 +135,7 @@
                             <div class="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
                                 {{ $event->starts_at->timezone('Africa/Nairobi')->format('D j M, g:i A') }}
                             </div>
-                            <h3 class="text-[15px] font-extrabold tracking-tight text-[#141414] group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000] leading-snug line-clamp-2">
+                            <h3 class="text-[15px] font-extrabold tracking-tight text-[#141414] group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6] leading-snug line-clamp-2">
                                 {{ $event->title }}
                             </h3>
                             <p class="text-xs text-neutral-500 truncate">

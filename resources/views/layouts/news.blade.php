@@ -151,7 +151,7 @@
     <style>
         :root {
             --brand-primary: {{ \App\Models\SiteSetting::get('primary_color', '#141414') }};
-            --brand-accent: {{ \App\Models\SiteSetting::get('accent_color', '#fa9000') }};
+            --brand-accent: {{ \App\Models\SiteSetting::get('accent_color', '#0151d6') }};
             --brand-header-bg: {{ \App\Models\SiteSetting::get('header_bg_color', '#141414') }};
             --brand-ticker-bg: {{ \App\Models\SiteSetting::get('ticker_bg_color', '#141414') }};
         }
@@ -187,7 +187,7 @@
     $headerPromotedSod = \App\Models\LiveStream::cachedHeaderSodStream();
     $showEventsInMenu = (bool) \App\Models\SiteSetting::get('show_events_in_menu', true);
 @endphp
-<body class="min-h-full font-sans-body antialiased text-[#141414] bg-white flex flex-col justify-between selection:bg-[#fa9000] selection:text-[#141414]" x-data="{ mobileMenuOpen: false, searchOpen: false, globalDonateOpen: false, globalAmount: '500', globalGateway: '{{ $globalDefaultGateway }}' }" @open-donate-modal.window="globalDonateOpen = true; if ($event.detail && $event.detail.amount) globalAmount = $event.detail.amount; if ($event.detail && $event.detail.gateway) globalGateway = $event.detail.gateway;">
+<body class="min-h-full font-sans-body antialiased text-[#141414] bg-white flex flex-col justify-between selection:bg-[#0151d6] selection:text-white" x-data="{ mobileMenuOpen: false, searchOpen: false, globalDonateOpen: false, globalAmount: '500', globalGateway: '{{ $globalDefaultGateway }}' }" @open-donate-modal.window="globalDonateOpen = true; if ($event.detail && $event.detail.amount) globalAmount = $event.detail.amount; if ($event.detail && $event.detail.gateway) globalGateway = $event.detail.gateway;">
 
     <!-- 1. MINIMAL CORPORATE TOP UTILITY BAR (Desktop Only) -->
     <div class="hidden md:block bg-[#141414] text-neutral-300 text-[11px] border-b border-neutral-800">
@@ -209,7 +209,7 @@
             </div>
 
             <div class="flex items-center gap-3.5">
-                <a href="{{ route('donations.index') }}" @click.prevent="$dispatch('open-donate-modal')" class="text-neutral-200 hover:text-[#fa9000] transition font-semibold uppercase tracking-wider text-[10px] cursor-pointer">
+                <a href="{{ route('donations.index') }}" @click.prevent="$dispatch('open-donate-modal')" class="text-neutral-200 hover:text-[#4d94ff] transition font-semibold uppercase tracking-wider text-[10px] cursor-pointer">
                     Support Kisii TV
                 </a>
 
@@ -221,7 +221,7 @@
                             class="flex items-center gap-1.5 py-0.5 px-2 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 hover:text-white transition focus:outline-none border border-neutral-700 cursor-pointer">
                             <img src="{{ auth()->user()->avatar_url }}" alt="{{ auth()->user()->username }}"
                                 class="w-4 h-4 rounded-full object-cover shrink-0">
-                            <span class="text-[11px] font-mono text-[#fa9000]">{{ '@' . auth()->user()->username }}</span>
+                            <span class="text-[11px] font-mono text-[#4d94ff]">{{ '@' . auth()->user()->username }}</span>
                             <svg class="w-3 h-3 text-neutral-400 transition-transform duration-150" :class="{ 'rotate-180': userMenuOpen }" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                         </button>
 
@@ -308,7 +308,7 @@
                         class="h-8 sm:h-10 w-auto object-contain shrink-0">
                     <div class="flex flex-col leading-none">
                         <span class="text-lg sm:text-xl font-black font-headline tracking-tight text-[#141414] flex items-center gap-0.5">
-                            <span>KISII</span><span class="text-[#fa9000]">TV</span>
+                            <span>KISII</span><span class="text-[#0151d6]">TV</span>
                         </span>
                         <span class="hidden sm:block text-[9px] font-semibold uppercase tracking-[0.14em] text-neutral-500 mt-0.5 truncate max-w-[160px]">
                             {{ \App\Models\SiteSetting::get('site_tagline', "Amandegere Y'Omogusii") }}
@@ -319,14 +319,14 @@
                 <!-- Center: Clean Desktop Section Links -->
                 <nav class="hidden md:flex items-center gap-0.5 lg:gap-1 h-full overflow-visible">
                     <a href="{{ route('home') }}"
-                        class="h-full inline-flex items-center px-2.5 text-[13px] font-semibold tracking-tight whitespace-nowrap border-b-2 transition {{ request()->is('/') ? 'border-[#fa9000] text-[#141414] font-bold' : 'border-transparent text-neutral-700 hover:text-[#141414] hover:border-neutral-300' }}">
+                        class="h-full inline-flex items-center px-2.5 text-[13px] font-semibold tracking-tight whitespace-nowrap border-b-2 transition {{ request()->is('/') ? 'border-[#0151d6] text-[#141414] font-bold' : 'border-transparent text-neutral-700 hover:text-[#141414] hover:border-neutral-300' }}">
                         Home
                     </a>
 
                     @foreach($primaryNavCategories as $cat)
                         <div class="relative h-full flex items-center group" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
                             <a href="{{ route('categories.show', $cat->slug) }}"
-                                class="h-full inline-flex items-center gap-1 px-2 lg:px-2.5 text-[13px] font-semibold tracking-tight whitespace-nowrap border-b-2 transition {{ request()->is('category/'.$cat->slug) ? 'border-[#fa9000] text-[#141414] font-bold' : 'border-transparent text-neutral-700 hover:text-[#141414] hover:border-neutral-300' }}">
+                                class="h-full inline-flex items-center gap-1 px-2 lg:px-2.5 text-[13px] font-semibold tracking-tight whitespace-nowrap border-b-2 transition {{ request()->is('category/'.$cat->slug) ? 'border-[#0151d6] text-[#141414] font-bold' : 'border-transparent text-neutral-700 hover:text-[#141414] hover:border-neutral-300' }}">
                                 <span>{{ $cat->name }}</span>
                                 @if($cat->children->isNotEmpty())
                                     <svg class="w-3 h-3 text-neutral-400 group-hover:text-neutral-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -345,7 +345,7 @@
                                     x-transition:leave="transition ease-in duration-75"
                                     x-transition:leave-start="opacity-100 translate-y-0"
                                     x-transition:leave-end="opacity-0 translate-y-1"
-                                    class="absolute left-0 top-full w-52 bg-white text-neutral-900 shadow-lg border border-neutral-200 border-t-2 border-t-[#fa9000] py-1.5 z-50">
+                                    class="absolute left-0 top-full w-52 bg-white text-neutral-900 shadow-lg border border-neutral-200 border-t-2 border-t-[#0151d6] py-1.5 z-50">
                                     @foreach($cat->children as $sub)
                                         <a href="{{ route('categories.show', $sub->slug) }}" class="block px-4 py-2 text-xs font-medium text-neutral-700 hover:bg-neutral-50 hover:text-[#141414] transition">
                                             {{ $sub->name }}
@@ -375,7 +375,7 @@
                                 x-transition:leave="transition ease-in duration-75"
                                 x-transition:leave-start="opacity-100 translate-y-0"
                                 x-transition:leave-end="opacity-0 translate-y-1"
-                                class="absolute right-0 top-full w-64 bg-white text-neutral-900 shadow-xl border border-neutral-200 border-t-2 border-t-[#fa9000] p-3 z-50 divide-y divide-neutral-100">
+                                class="absolute right-0 top-full w-64 bg-white text-neutral-900 shadow-xl border border-neutral-200 border-t-2 border-t-[#0151d6] p-3 z-50 divide-y divide-neutral-100">
                                 <div class="text-[10px] font-bold uppercase tracking-widest text-neutral-500 pb-2 px-2">
                                     More News Sections
                                 </div>
@@ -395,7 +395,7 @@
 
                     @if($showEventsInMenu)
                         <a href="{{ route('events.index') }}"
-                            class="h-full inline-flex items-center gap-1.5 px-2.5 text-[13px] font-semibold tracking-tight whitespace-nowrap border-b-2 transition {{ request()->is('events*') ? 'border-[#fa9000] text-[#141414] font-bold' : 'border-transparent text-neutral-700 hover:text-[#141414] hover:border-neutral-300' }}">
+                            class="h-full inline-flex items-center gap-1.5 px-2.5 text-[13px] font-semibold tracking-tight whitespace-nowrap border-b-2 transition {{ request()->is('events*') ? 'border-[#0151d6] text-[#141414] font-bold' : 'border-transparent text-neutral-700 hover:text-[#141414] hover:border-neutral-300' }}">
                             @if($headerActiveEvent)
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                             @endif
@@ -414,7 +414,7 @@
                     </a>
 
                     <a href="{{ route('donations.index') }}" @click.prevent="$dispatch('open-donate-modal')"
-                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-wider transition cursor-pointer">
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-wider transition cursor-pointer">
                         <span>Donate</span>
                     </a>
 
@@ -438,18 +438,18 @@
             <!-- Mobile Clean Horizontal Scrollable Section Strip -->
             <div class="flex md:hidden items-center gap-4 overflow-x-auto no-scrollbar border-t border-neutral-100 py-2">
                 <a href="{{ route('home') }}"
-                    class="text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0 pb-0.5 {{ request()->is('/') ? 'text-[#141414] border-b-2 border-[#fa9000]' : 'text-neutral-600' }}">
+                    class="text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0 pb-0.5 {{ request()->is('/') ? 'text-[#141414] border-b-2 border-[#0151d6]' : 'text-neutral-600' }}">
                     Home
                 </a>
                 @foreach($navCategories as $cat)
                     <a href="{{ route('categories.show', $cat->slug) }}"
-                        class="text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0 pb-0.5 {{ request()->is('category/'.$cat->slug) ? 'text-[#141414] border-b-2 border-[#fa9000]' : 'text-neutral-600' }}">
+                        class="text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0 pb-0.5 {{ request()->is('category/'.$cat->slug) ? 'text-[#141414] border-b-2 border-[#0151d6]' : 'text-neutral-600' }}">
                         {{ $cat->name }}
                     </a>
                 @endforeach
                 @if($showEventsInMenu)
                     <a href="{{ route('events.index') }}"
-                        class="text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0 pb-0.5 {{ request()->is('events*') ? 'text-[#141414] border-b-2 border-[#fa9000]' : 'text-neutral-600' }}">
+                        class="text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0 pb-0.5 {{ request()->is('events*') ? 'text-[#141414] border-b-2 border-[#0151d6]' : 'text-neutral-600' }}">
                         Events
                     </a>
                 @endif
@@ -462,7 +462,7 @@
                 <form action="#" method="GET" class="relative flex items-center">
                     <input type="text" name="q" placeholder="Search breaking news, politics, business, county developments..."
                         class="w-full bg-white text-[#141414] placeholder-neutral-400 px-4 py-2.5 text-sm border border-neutral-300 focus:outline-none focus:border-[#141414]">
-                    <button type="submit" class="bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] px-5 py-2.5 font-bold text-xs uppercase tracking-wider transition shrink-0 cursor-pointer">
+                    <button type="submit" class="bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white px-5 py-2.5 font-bold text-xs uppercase tracking-wider transition shrink-0 cursor-pointer">
                         Search
                     </button>
                 </form>
@@ -472,7 +472,7 @@
         <!-- Mobile Drawer -->
         <div x-show="mobileMenuOpen" x-cloak style="display: none;" x-transition class="md:hidden bg-[#141414] text-white border-t border-neutral-800 px-4 py-4 space-y-2.5">
             <div class="grid grid-cols-2 gap-2 pb-3 border-b border-neutral-800">
-                <a href="{{ route('donations.index') }}" @click="mobileMenuOpen = false; $dispatch('open-donate-modal')" class="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider text-neutral-950 bg-[#fa9000] flex items-center justify-center transition cursor-pointer">
+                <a href="{{ route('donations.index') }}" @click="mobileMenuOpen = false; $dispatch('open-donate-modal')" class="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider text-white bg-[#0151d6] hover:bg-[#0040ad] flex items-center justify-center transition cursor-pointer">
                     <span>Support Kisii TV</span>
                 </a>
                 <a href="{{ route('live.index') }}" class="px-3 py-2 text-center text-xs font-bold uppercase tracking-wider text-white bg-[#d9252a] flex items-center justify-center gap-1.5 transition">
@@ -551,7 +551,7 @@
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-x-2 text-[10px] font-bold uppercase tracking-wider">
                             @if($headerPromotedSod['is_scheduled'])
-                                <span class="text-[#fa9000]">Upcoming SOD Live Stream</span>
+                                <span class="text-[#4d94ff]">Upcoming SOD Live Stream</span>
                                 @if($headerPromotedSod['scheduled_short'])
                                     <span class="text-neutral-500">&middot;</span>
                                     <span class="text-neutral-300">{{ $headerPromotedSod['scheduled_short'] }}</span>
@@ -567,13 +567,13 @@
                                 {{ $headerPromotedSod['sod_price'] > 0 ? $headerPromotedSod['sod_currency'].' '.number_format($headerPromotedSod['sod_price'], 0) : 'Free Pass' }}
                             </span>
                         </div>
-                        <div class="text-xs sm:text-sm font-bold text-white group-hover:text-[#fa9000] transition truncate">
+                        <div class="text-xs sm:text-sm font-bold text-white group-hover:text-[#4d94ff] transition truncate">
                             {{ $headerPromotedSod['title'] }}
                         </div>
                     </div>
                 </a>
                 <a href="{{ route('sod.show', $headerPromotedSod['slug']) }}"
-                    class="px-3.5 py-1.5 bg-[#fa9000] hover:bg-amber-400 text-[#141414] font-bold text-[11px] uppercase tracking-wider transition whitespace-nowrap shrink-0">
+                    class="px-3.5 py-1.5 bg-[#0151d6] hover:bg-[#0040ad] text-white font-bold text-[11px] uppercase tracking-wider transition whitespace-nowrap shrink-0">
                     {{ $headerPromotedSod['is_scheduled'] ? 'Reserve Pass →' : 'Watch Live →' }}
                 </a>
             </div>
@@ -595,18 +595,18 @@
                             <span class="text-neutral-300">{{ $headerActiveEvent['date_short'] }}</span>
                             @if($headerActiveEvent['starting_price'] !== null)
                                 <span class="text-neutral-500">&middot;</span>
-                                <span class="text-[#fa9000]">
+                                <span class="text-[#4d94ff]">
                                     {{ (float) $headerActiveEvent['starting_price'] > 0 ? 'From '.$headerActiveEvent['currency'].' '.number_format((float) $headerActiveEvent['starting_price'], 0) : 'Free Entry' }}
                                 </span>
                             @endif
                         </div>
-                        <div class="text-xs sm:text-sm font-bold text-white group-hover:text-[#fa9000] transition truncate">
+                        <div class="text-xs sm:text-sm font-bold text-white group-hover:text-[#4d94ff] transition truncate">
                             {{ $headerActiveEvent['title'] }}
                         </div>
                     </div>
                 </a>
                 <a href="{{ route('events.show', $headerActiveEvent['slug']) }}"
-                    class="px-3.5 py-1.5 bg-white hover:bg-[#fa9000] text-[#141414] font-bold text-[11px] uppercase tracking-wider transition whitespace-nowrap shrink-0">
+                    class="px-3.5 py-1.5 bg-white hover:bg-[#0151d6] text-[#141414] hover:text-white font-bold text-[11px] uppercase tracking-wider transition whitespace-nowrap shrink-0">
                     Get Tickets &rarr;
                 </a>
             </div>
@@ -647,7 +647,7 @@
                             x-transition:leave-start="opacity-100 translate-y-0"
                             x-transition:leave-end="opacity-0 -translate-y-2"
                             class="absolute inset-0 flex items-center">
-                            <a :href="links[index]" class="text-neutral-100 hover:text-[#fa9000] font-medium text-xs sm:text-[13px] truncate block transition" x-text="text"></a>
+                            <a :href="links[index]" class="text-neutral-100 hover:text-[#4d94ff] font-medium text-xs sm:text-[13px] truncate block transition" x-text="text"></a>
                         </div>
                     </template>
                 </div>
@@ -671,7 +671,7 @@
     </main>
 
     <!-- 5. ARCHITECTURAL CORPORATE EDITORIAL FOOTER -->
-    <footer class="bg-[#141414] text-neutral-300 border-t-4 border-[#fa9000] mt-16 pt-12 pb-8">
+    <footer class="bg-[#141414] text-neutral-300 border-t-4 border-[#0151d6] mt-16 pt-12 pb-8">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-10 border-b border-neutral-800">
                 <div class="lg:col-span-6 space-y-4">
@@ -681,7 +681,7 @@
                             <div class="text-xl font-black font-headline tracking-tight text-white">
                                 {{ \App\Models\SiteSetting::get('site_name', 'Kisii TV') }}
                             </div>
-                            <div class="text-[11px] font-medium uppercase tracking-widest text-[#fa9000]">
+                            <div class="text-[11px] font-medium uppercase tracking-widest text-[#4d94ff]">
                                 {{ \App\Models\SiteSetting::get('site_tagline', "Amandegere Y'Omogusii") }}
                             </div>
                         </div>
@@ -692,9 +692,9 @@
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-400">
                         <span>{{ \App\Models\SiteSetting::get('newsroom_address', 'Sansora Complex, Kisii Town & Nairobi Media Center, Kenya') }}</span>
                         <span>&middot;</span>
-                        <span>Desk: <a href="mailto:{{ \App\Models\SiteSetting::get('contact_email', 'kisiitelevision@gmail.com') }}" class="text-white hover:text-[#fa9000]">{{ \App\Models\SiteSetting::get('contact_email', 'kisiitelevision@gmail.com') }}</a></span>
+                        <span>Desk: <a href="mailto:{{ \App\Models\SiteSetting::get('contact_email', 'kisiitelevision@gmail.com') }}" class="text-white hover:text-[#4d94ff]">{{ \App\Models\SiteSetting::get('contact_email', 'kisiitelevision@gmail.com') }}</a></span>
                         <span>&middot;</span>
-                        <span>Hotline: <a href="tel:{{ str_replace(' ', '', \App\Models\SiteSetting::get('contact_phone', '+254726547363')) }}" class="text-white hover:text-[#fa9000]">{{ \App\Models\SiteSetting::get('contact_phone', '+254 726 547 363') }}</a></span>
+                        <span>Hotline: <a href="tel:{{ str_replace(' ', '', \App\Models\SiteSetting::get('contact_phone', '+254726547363')) }}" class="text-white hover:text-[#4d94ff]">{{ \App\Models\SiteSetting::get('contact_phone', '+254 726 547 363') }}</a></span>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-neutral-400">
@@ -709,7 +709,7 @@
                 <!-- Minimal Newsletter -->
                 <div class="lg:col-span-6 bg-neutral-900/70 p-6 border border-neutral-800 flex flex-col justify-between">
                     <div>
-                        <div class="text-[10px] font-bold uppercase tracking-widest text-[#fa9000] mb-1">Morning Briefing</div>
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-[#4d94ff] mb-1">Morning Briefing</div>
                         <h3 class="text-base font-bold text-white tracking-tight">Subscribe to the Daily Wire</h3>
                         <p class="text-xs text-neutral-400 mt-1.5 leading-relaxed">
                             Receive curations of the top investigative stories, market analysis, and breaking Kenya headlines delivered straight to your inbox every morning at 06:00 EAT.
@@ -718,8 +718,8 @@
                     <form action="#" method="POST" class="flex flex-col sm:flex-row gap-2 mt-4">
                         @csrf
                         <input type="email" placeholder="Enter your email address..." required
-                            class="bg-[#141414] text-white placeholder-neutral-500 text-xs px-4 py-2.5 grow border border-neutral-700 focus:outline-none focus:border-[#fa9000]">
-                        <button type="submit" class="bg-[#fa9000] hover:bg-amber-400 text-[#141414] text-xs font-bold uppercase tracking-wider px-5 py-2.5 transition shrink-0 cursor-pointer">
+                            class="bg-[#141414] text-white placeholder-neutral-500 text-xs px-4 py-2.5 grow border border-neutral-700 focus:outline-none focus:border-[#0151d6]">
+                        <button type="submit" class="bg-[#0151d6] hover:bg-[#0040ad] text-white text-xs font-bold uppercase tracking-wider px-5 py-2.5 transition shrink-0 cursor-pointer">
                             Subscribe Now
                         </button>
                     </form>
@@ -731,52 +731,52 @@
                 <div>
                     <h4 class="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">News</h4>
                     <ul class="space-y-1.5 text-neutral-400">
-                        <li><a href="{{ route('categories.show', 'kenya') }}" class="hover:text-[#fa9000] transition">Kenya Headlines</a></li>
-                        <li><a href="{{ route('categories.show', 'politics') }}" class="hover:text-[#fa9000] transition">Politics &amp; Law</a></li>
-                        <li><a href="{{ route('categories.show', 'counties') }}" class="hover:text-[#fa9000] transition">Counties &amp; Devolution</a></li>
-                        <li><a href="{{ route('categories.show', 'crime') }}" class="hover:text-[#fa9000] transition">Crime &amp; Courts</a></li>
+                        <li><a href="{{ route('categories.show', 'kenya') }}" class="hover:text-[#4d94ff] transition">Kenya Headlines</a></li>
+                        <li><a href="{{ route('categories.show', 'politics') }}" class="hover:text-[#4d94ff] transition">Politics &amp; Law</a></li>
+                        <li><a href="{{ route('categories.show', 'counties') }}" class="hover:text-[#4d94ff] transition">Counties &amp; Devolution</a></li>
+                        <li><a href="{{ route('categories.show', 'crime') }}" class="hover:text-[#4d94ff] transition">Crime &amp; Courts</a></li>
                     </ul>
                 </div>
                 <div>
                     <h4 class="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">Markets &amp; Economy</h4>
                     <ul class="space-y-1.5 text-neutral-400">
-                        <li><a href="{{ route('categories.show', 'business') }}" class="hover:text-[#fa9000] transition">Financial Markets</a></li>
-                        <li><a href="{{ route('categories.show', 'business') }}" class="hover:text-[#fa9000] transition">Banking &amp; Fintech</a></li>
-                        <li><a href="{{ route('categories.show', 'business') }}" class="hover:text-[#fa9000] transition">Agribusiness</a></li>
-                        <li><a href="{{ route('categories.show', 'technology') }}" class="hover:text-[#fa9000] transition">Silicon Savannah</a></li>
+                        <li><a href="{{ route('categories.show', 'business') }}" class="hover:text-[#4d94ff] transition">Financial Markets</a></li>
+                        <li><a href="{{ route('categories.show', 'business') }}" class="hover:text-[#4d94ff] transition">Banking &amp; Fintech</a></li>
+                        <li><a href="{{ route('categories.show', 'business') }}" class="hover:text-[#4d94ff] transition">Agribusiness</a></li>
+                        <li><a href="{{ route('categories.show', 'technology') }}" class="hover:text-[#4d94ff] transition">Silicon Savannah</a></li>
                     </ul>
                 </div>
                 <div>
                     <h4 class="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">World</h4>
                     <ul class="space-y-1.5 text-neutral-400">
-                        <li><a href="{{ route('categories.show', 'world') }}" class="hover:text-[#fa9000] transition">East Africa Community</a></li>
-                        <li><a href="{{ route('categories.show', 'world') }}" class="hover:text-[#fa9000] transition">Pan-African Affairs</a></li>
-                        <li><a href="{{ route('categories.show', 'world') }}" class="hover:text-[#fa9000] transition">Global Geopolitics</a></li>
+                        <li><a href="{{ route('categories.show', 'world') }}" class="hover:text-[#4d94ff] transition">East Africa Community</a></li>
+                        <li><a href="{{ route('categories.show', 'world') }}" class="hover:text-[#4d94ff] transition">Pan-African Affairs</a></li>
+                        <li><a href="{{ route('categories.show', 'world') }}" class="hover:text-[#4d94ff] transition">Global Geopolitics</a></li>
                     </ul>
                 </div>
                 <div>
                     <h4 class="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">Culture &amp; Sports</h4>
                     <ul class="space-y-1.5 text-neutral-400">
-                        <li><a href="{{ route('categories.show', 'sports') }}" class="hover:text-[#fa9000] transition">Athletics &amp; Marathons</a></li>
-                        <li><a href="{{ route('categories.show', 'sports') }}" class="hover:text-[#fa9000] transition">Football &amp; Rugby</a></li>
-                        <li><a href="{{ route('categories.show', 'entertainment') }}" class="hover:text-[#fa9000] transition">Music &amp; Arts</a></li>
+                        <li><a href="{{ route('categories.show', 'sports') }}" class="hover:text-[#4d94ff] transition">Athletics &amp; Marathons</a></li>
+                        <li><a href="{{ route('categories.show', 'sports') }}" class="hover:text-[#4d94ff] transition">Football &amp; Rugby</a></li>
+                        <li><a href="{{ route('categories.show', 'entertainment') }}" class="hover:text-[#4d94ff] transition">Music &amp; Arts</a></li>
                     </ul>
                 </div>
                 <div>
                     <h4 class="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">Opinion</h4>
                     <ul class="space-y-1.5 text-neutral-400">
-                        <li><a href="{{ route('categories.show', 'opinion') }}" class="hover:text-[#fa9000] transition">Editorials</a></li>
-                        <li><a href="{{ route('categories.show', 'opinion') }}" class="hover:text-[#fa9000] transition">Guest Columnists</a></li>
-                        <li><a href="{{ route('categories.show', 'opinion') }}" class="hover:text-[#fa9000] transition">Letters to Editor</a></li>
+                        <li><a href="{{ route('categories.show', 'opinion') }}" class="hover:text-[#4d94ff] transition">Editorials</a></li>
+                        <li><a href="{{ route('categories.show', 'opinion') }}" class="hover:text-[#4d94ff] transition">Guest Columnists</a></li>
+                        <li><a href="{{ route('categories.show', 'opinion') }}" class="hover:text-[#4d94ff] transition">Letters to Editor</a></li>
                     </ul>
                 </div>
                 <div>
                     <h4 class="font-bold text-white uppercase tracking-wider mb-3 text-[11px]">Newsroom &amp; Legal</h4>
                     <ul class="space-y-1.5 text-neutral-400">
-                        <li><a href="{{ route('login') }}" class="hover:text-[#fa9000] transition">Editorial Desk Portal</a></li>
-                        <li><a href="#" class="hover:text-[#fa9000] transition">Editorial Policy</a></li>
-                        <li><a href="#" class="hover:text-[#fa9000] transition">Corrections Policy</a></li>
-                        <li><a href="#" class="hover:text-[#fa9000] transition">Privacy &amp; Terms</a></li>
+                        <li><a href="{{ route('login') }}" class="hover:text-[#4d94ff] transition">Editorial Desk Portal</a></li>
+                        <li><a href="#" class="hover:text-[#4d94ff] transition">Editorial Policy</a></li>
+                        <li><a href="#" class="hover:text-[#4d94ff] transition">Corrections Policy</a></li>
+                        <li><a href="#" class="hover:text-[#4d94ff] transition">Privacy &amp; Terms</a></li>
                     </ul>
                 </div>
             </div>
@@ -785,7 +785,7 @@
             <div class="pt-6 flex flex-col md:flex-row items-center justify-between text-xs text-neutral-500 gap-4">
                 <p>&copy; {{ date('Y') }} {{ \App\Models\SiteSetting::get('footer_copyright', 'Kisii TV Media Network (Amandegere Y’Omogusii). All rights reserved.') }}</p>
                 <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-                    <a href="{{ route('donations.index') }}" @click.prevent="$dispatch('open-donate-modal')" class="text-[#fa9000] hover:text-white font-semibold transition cursor-pointer">
+                    <a href="{{ route('donations.index') }}" @click.prevent="$dispatch('open-donate-modal')" class="text-[#4d94ff] hover:text-white font-semibold transition cursor-pointer">
                         Support Kisii TV
                     </a>
                     <a href="{{ route('seo.sitemap') }}" class="hover:text-white transition">Sitemap (XML)</a>
@@ -813,7 +813,7 @@
             x-transition:leave-end="opacity-0">
 
             <div @click.outside="globalDonateOpen = false"
-                class="bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#fa9000] w-full max-w-md shadow-2xl overflow-hidden my-8">
+                class="bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#0151d6] w-full max-w-md shadow-2xl overflow-hidden my-8">
 
                 <!-- Modal Header -->
                 <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-center justify-between gap-4">

@@ -14,10 +14,10 @@
 
         <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
             <span class="px-2.5 py-1.5 bg-white border border-neutral-300 font-mono text-[11px] text-neutral-600">
-                User: <strong class="text-[#141414]">{{ $nodeCredentials['username'] }}</strong> &bull; Pass: <strong class="text-[#92400e]">{{ $nodeCredentials['password'] }}</strong>
+                User: <strong class="text-[#141414]">{{ $nodeCredentials['username'] }}</strong> &bull; Pass: <strong class="text-[#0151d6]">{{ $nodeCredentials['password'] }}</strong>
             </span>
             <a href="{{ route('admin.node.index') }}"
-                class="px-3.5 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold uppercase tracking-[0.12em] text-[10px] transition">
+                class="px-3.5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold uppercase tracking-[0.12em] text-[10px] transition">
                 Open Node Terminal &rarr;
             </a>
         </div>
@@ -31,7 +31,7 @@
             <input type="text" name="label" maxlength="100" placeholder="Label / User name (optional)"
                 class="w-44 sm:w-52 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#141414] px-3 py-2 text-xs text-[#141414] focus:outline-none">
             <button type="submit"
-                class="px-4 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+                class="px-4 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
                 + Whitelist IP
             </button>
         </form>
@@ -108,7 +108,7 @@
     <div class="border-t border-neutral-200 bg-white">
         <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-[#f7f7f7]">
             <div class="flex items-center gap-2">
-                <span class="w-2 h-2 bg-[#fa9000]"></span>
+                <span class="w-2 h-2 bg-[#0151d6]"></span>
                 <span class="text-xs font-bold uppercase tracking-[0.12em] text-[#141414]">/node User Activity Log</span>
                 <span class="px-2 py-0.5 bg-white border border-neutral-300 text-neutral-600 text-[10px] font-bold">
                     {{ isset($recentNodeActivities) ? $recentNodeActivities->count() : 0 }} recent

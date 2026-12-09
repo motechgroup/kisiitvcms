@@ -24,11 +24,11 @@
             <div class="flex items-center justify-center gap-2.5">
                 <img src="{{ asset('images/kisii-tv-logo.png') }}" alt="Kisii TV" class="h-9 w-auto object-contain">
                 <span class="text-lg font-black font-headline tracking-tight text-[#141414]">
-                    KISII<span class="text-[#fa9000]">TV</span>
+                    KISII<span class="text-[#0151d6]">TV</span>
                 </span>
             </div>
             <div class="border-t border-neutral-200 pt-5 space-y-2">
-                <span class="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#92400e]">
+                <span class="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#0151d6]">
                     Partner Portal Unavailable
                 </span>
                 <h1 class="text-xl font-black text-[#141414] tracking-tight">Report Link Disabled</h1>
@@ -40,17 +40,17 @@
     </div>
 @elseif(! $isAuthenticated)
     <div class="min-h-screen flex items-center justify-center p-4 sm:p-6 bg-[#f7f7f7] text-[#141414]">
-        <div class="max-w-md w-full bg-white border border-neutral-200 border-t-4 border-t-[#fa9000] p-6 sm:p-8 space-y-6">
+        <div class="max-w-md w-full bg-white border border-neutral-200 border-t-4 border-t-[#0151d6] p-6 sm:p-8 space-y-6">
             <div class="text-center space-y-3">
                 <div class="flex items-center justify-center gap-2.5">
                     <img src="{{ asset('images/kisii-tv-logo.png') }}" alt="Kisii TV" class="h-9 w-auto object-contain">
                     <span class="text-lg font-black font-headline tracking-tight text-[#141414]">
-                        KISII<span class="text-[#fa9000]">TV</span>
+                        KISII<span class="text-[#0151d6]">TV</span>
                     </span>
                 </div>
 
                 <div class="border-t border-neutral-200 pt-4 space-y-2">
-                    <span class="inline-block px-2.5 py-1 bg-[#f7f7f7] border border-neutral-200 text-[#92400e] text-[10px] font-bold uppercase tracking-[0.16em]">
+                    <span class="inline-block px-2.5 py-1 bg-[#f7f7f7] border border-neutral-200 text-[#0151d6] text-[10px] font-bold uppercase tracking-[0.16em]">
                         Partner Sales &amp; Finance Report
                     </span>
                     <h1 class="text-xl font-black text-[#141414] tracking-tight leading-snug">{{ $liveStream->title }}</h1>
@@ -99,7 +99,7 @@
                 </div>
 
                 <button type="submit"
-                    class="w-full py-3.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold uppercase tracking-[0.14em] text-xs transition cursor-pointer">
+                    class="w-full py-3.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold uppercase tracking-[0.14em] text-xs transition cursor-pointer">
                     Unlock Sales &amp; Finance Report &rarr;
                 </button>
             </form>
@@ -113,18 +113,18 @@
     <!-- Authenticated Partner Read-Only Sales, Purchases & Finance Dashboard -->
     <div class="min-h-screen flex flex-col bg-[#f7f7f7]">
         <!-- Top Corporate Header -->
-        <header class="bg-white text-[#141414] border-t-2 border-t-[#fa9000] border-b border-neutral-200">
+        <header class="bg-white text-[#141414] border-t-2 border-t-[#0151d6] border-b border-neutral-200">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div class="flex items-center gap-4 min-w-0">
                     <div class="flex items-center gap-2 shrink-0 pr-4 border-r border-neutral-200">
                         <img src="{{ asset('images/kisii-tv-logo.png') }}" alt="Kisii TV" class="h-8 sm:h-9 w-auto object-contain shrink-0">
                         <span class="hidden sm:inline text-base font-black font-headline tracking-tight text-[#141414]">
-                            KISII<span class="text-[#fa9000]">TV</span>
+                            KISII<span class="text-[#0151d6]">TV</span>
                         </span>
                     </div>
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-500">
-                            <span class="text-[#92400e]">Partner Sales &amp; Finance Report</span>
+                            <span class="text-[#0151d6]">Partner Sales &amp; Finance Report</span>
                             <span>&bull;</span>
                             <span>{{ strtoupper($liveStream->platformLabel()) }} &bull; {{ strtoupper($liveStream->status) }}</span>
                         </div>
@@ -134,7 +134,7 @@
 
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
                     <a href="{{ route('sod-report.export', $liveStream->report_share_token) }}"
-                        class="px-4 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition">
+                        class="px-4 py-2.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition">
                         Export Full CSV &darr;
                     </a>
                     <form method="POST" action="{{ route('sod-report.lock', $liveStream->report_share_token) }}">
@@ -195,7 +195,7 @@
                     <span class="text-[11px] text-neutral-500 mt-1 block">Per paid pass</span>
                 </div>
 
-                <div class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#fa9000]">
+                <div class="bg-white p-4 border border-neutral-200 border-t-2 border-t-[#0151d6]">
                     <span class="text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500 block">Active Subscribers</span>
                     <span class="text-xl font-black text-[#141414] mt-1.5 block font-mono">{{ $activeSubscribersCount }}</span>
                     <span class="text-[11px] text-neutral-500 mt-1 block">{{ $deviceBoundCount }} bound &bull; {{ $watchedCount }} watched</span>
@@ -296,7 +296,7 @@
             </div>
 
             <!-- Detailed Purchases & Sales Ledger -->
-            <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] overflow-hidden">
+            <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] overflow-hidden">
                 <div class="px-5 py-4 bg-[#f7f7f7] border-b border-neutral-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-1.5">
                         @foreach(['all' => 'All', 'paid' => 'Paid', 'pending' => 'Pending', 'revoked' => 'Revoked', 'expired' => 'Expired'] as $key => $label)
@@ -311,7 +311,7 @@
                         <input type="hidden" name="status" value="{{ $statusFilter }}">
                         <input type="text" name="search" value="{{ $search }}" placeholder="Search buyer, phone, receipt..."
                             class="border border-neutral-300 px-3 py-1.5 text-xs w-56 bg-white text-[#141414] placeholder-neutral-400 focus:outline-none focus:border-[#141414]">
-                        <button type="submit" class="px-4 py-1.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+                        <button type="submit" class="px-4 py-1.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
                             Search
                         </button>
                     </form>
@@ -369,7 +369,7 @@
                                         <td class="px-4 py-3.5 font-mono text-[11px] text-neutral-600 whitespace-nowrap space-y-0.5">
                                             <div>Paid: {{ $pass->paid_at ? $pass->paid_at->timezone('Africa/Nairobi')->format('M j, g:i A') : '—' }}</div>
                                             @if($pass->last_watched_at)
-                                                <div class="text-[10px] text-[#92400e] font-semibold">Watched: {{ $pass->last_watched_at->timezone('Africa/Nairobi')->format('M j, g:i A') }}</div>
+                                                <div class="text-[10px] text-[#0151d6] font-semibold">Watched: {{ $pass->last_watched_at->timezone('Africa/Nairobi')->format('M j, g:i A') }}</div>
                                             @endif
                                         </td>
                                     </tr>

@@ -7,10 +7,10 @@
 <div class="space-y-6" x-data="{ copied: false }">
 
     <!-- Top Navigation & Action -->
-    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="min-w-0">
             <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider">
-                <span class="text-[#92400e]">Campaign Details &amp; Ledger</span>
+                <span class="text-[#0151d6]">Campaign Details &amp; Ledger</span>
                 <span class="text-neutral-300">&bull;</span>
                 <span class="font-mono text-neutral-500 truncate">/campaigns/{{ $campaign->slug }}</span>
             </div>
@@ -20,7 +20,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
             <a href="{{ route('campaigns.show', $campaign->slug) }}" target="_blank"
-                class="px-3.5 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-[11px] font-bold uppercase tracking-[0.12em] transition inline-flex items-center gap-1.5">
+                class="px-3.5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-[11px] font-bold uppercase tracking-[0.12em] transition inline-flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                 <span>View Public Page</span>
             </a>
@@ -47,13 +47,13 @@
             </span>
         </div>
 
-        <div class="bg-white border border-neutral-200 border-t-2 border-t-[#fa9000] p-4">
+        <div class="bg-white border border-neutral-200 border-t-2 border-t-[#0151d6] p-4">
             <span class="text-[10px] uppercase font-bold tracking-[0.12em] text-neutral-500 block">Goal Progress</span>
             <span class="text-2xl font-black text-[#141414] font-mono mt-1 block">
                 {{ $campaign->progressPercentage() }}%
             </span>
             <div class="w-full bg-neutral-200 h-1.5 overflow-hidden mt-2">
-                <div class="bg-[#fa9000] h-1.5"
+                <div class="bg-[#0151d6] h-1.5"
                     style="width: {{ $campaign->progressPercentage() }}%"></div>
             </div>
         </div>
@@ -78,9 +78,9 @@
     </div>
 
     <!-- Shareable Link Card -->
-    <div class="bg-white border border-neutral-200 border-l-4 border-l-[#fa9000] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="bg-white border border-neutral-200 border-l-4 border-l-[#0151d6] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">
-            <span class="text-[10px] uppercase font-bold tracking-[0.14em] text-[#92400e] block">Shareable Campaign Donation URL</span>
+            <span class="text-[10px] uppercase font-bold tracking-[0.14em] text-[#0151d6] block">Shareable Campaign Donation URL</span>
             <p class="text-xs text-neutral-600">Share this direct link across WhatsApp, broadcast lower-thirds, social media, and newsletters:</p>
         </div>
         <div class="flex items-center gap-2 w-full sm:w-auto">
@@ -92,7 +92,7 @@
                     copied = true;
                     setTimeout(() => { copied = false; }, 2000);
                 "
-                class="px-4 py-2 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-[0.12em] transition cursor-pointer shrink-0">
+                class="px-4 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-[0.12em] transition cursor-pointer shrink-0">
                 <span x-text="copied ? 'Copied!' : 'Copy Link'"></span>
             </button>
         </div>

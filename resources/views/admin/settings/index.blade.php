@@ -13,7 +13,7 @@
 }">
 
     <!-- Navigation Tabs -->
-    <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-2 border border-neutral-200 border-t-2 border-t-[#fa9000] text-xs font-bold">
+    <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-2 border border-neutral-200 border-t-2 border-t-[#0151d6] text-xs font-bold">
         <div class="flex flex-wrap items-center gap-1">
             <button type="button" @click="activeTab = 'branding'"
                 :class="activeTab === 'branding' ? 'bg-[#141414] text-white' : 'text-neutral-600 hover:text-[#141414] hover:bg-[#f7f7f7]'"
@@ -111,7 +111,7 @@
                     <div class="space-y-3 flex-grow w-full">
                         <div>
                             <label class="block text-[11px] font-bold uppercase text-neutral-600 mb-1">Upload New Logo Image</label>
-                            <input type="file" name="site_logo_file" accept="image/*" class="w-full text-xs text-neutral-600 file:mr-4 file:py-2 file:px-4 file:border-0 file:text-xs file:font-bold file:bg-[#141414] file:text-white hover:file:bg-[#fa9000] hover:file:text-[#141414] file:cursor-pointer">
+                            <input type="file" name="site_logo_file" accept="image/*" class="w-full text-xs text-neutral-600 file:mr-4 file:py-2 file:px-4 file:border-0 file:text-xs file:font-bold file:bg-[#141414] file:text-white hover:file:bg-[#0151d6] hover:file:text-white file:cursor-pointer">
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold uppercase text-neutral-600 mb-1">Or Direct Logo Image URL</label>
@@ -130,7 +130,7 @@
                         <img src="{{ $settings['site_favicon'] ?: asset('images/kisii-tv-logo.png') }}" alt="Favicon" class="w-8 h-8 object-contain">
                     </div>
                     <div class="space-y-2 flex-grow">
-                        <input type="file" name="site_favicon_file" accept="image/*" class="w-full text-xs text-neutral-600 file:mr-4 file:py-1.5 file:px-3 file:border-0 file:text-xs file:font-bold file:bg-[#141414] file:text-white hover:file:bg-[#fa9000] hover:file:text-[#141414] file:cursor-pointer">
+                        <input type="file" name="site_favicon_file" accept="image/*" class="w-full text-xs text-neutral-600 file:mr-4 file:py-1.5 file:px-3 file:border-0 file:text-xs file:font-bold file:bg-[#141414] file:text-white hover:file:bg-[#0151d6] hover:file:text-white file:cursor-pointer">
                         <input type="url" name="site_favicon_url" value="{{ old('site_favicon_url', $settings['site_favicon']) }}" placeholder="Or Favicon URL..." class="w-full text-xs p-2 bg-white border border-neutral-300 focus:border-[#141414] focus:outline-none">
                     </div>
                 </div>
@@ -365,7 +365,7 @@
                     <h3 class="text-sm font-black uppercase tracking-[0.12em] text-[#141414] font-headline">Google AdSense &amp; Google Analytics Configuration</h3>
                     <p class="text-xs text-neutral-500 mt-0.5">Configure Google AdSense publisher monetization, ad slot units, <code>ads.txt</code>, and Google Analytics (GA4) visitor telemetry.</p>
                 </div>
-                <a href="{{ route('seo.ads-txt') }}" target="_blank" class="text-xs font-bold text-[#141414] hover:text-[#92400e] underline decoration-neutral-300 shrink-0">
+                <a href="{{ route('seo.ads-txt') }}" target="_blank" class="text-xs font-bold text-[#141414] hover:text-[#0151d6] underline decoration-neutral-300 shrink-0">
                     Preview /ads.txt &rarr;
                 </a>
             </div>
@@ -374,7 +374,7 @@
             <div class="p-5 bg-[#f7f7f7] border border-neutral-200 border-t-2 border-t-[#141414] space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-200">
                     <div>
-                        <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#92400e] block">Audience &amp; Traffic Telemetry</span>
+                        <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#0151d6] block">Audience &amp; Traffic Telemetry</span>
                         <h4 class="text-sm font-extrabold text-[#141414] font-headline">Google Analytics 4 (GA4) &amp; Search Console</h4>
                     </div>
                     <label class="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-neutral-300 cursor-pointer">
@@ -417,16 +417,16 @@
             </div>
 
             <!-- 2. GOOGLE ADSENSE MONETIZATION -->
-            <div class="p-5 bg-[#f7f7f7] border border-neutral-200 border-t-2 border-t-[#fa9000] space-y-5">
+            <div class="p-5 bg-[#f7f7f7] border border-neutral-200 border-t-2 border-t-[#0151d6] space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-200">
                     <div>
-                        <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#92400e] block">Ad Network Monetization</span>
+                        <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#0151d6] block">Ad Network Monetization</span>
                         <h4 class="text-sm font-extrabold text-[#141414] font-headline">Google AdSense Auto Ads &amp; Display Ad Units</h4>
                     </div>
                     <div class="flex flex-wrap items-center gap-3">
                         <label class="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-neutral-300 cursor-pointer">
                             <input type="checkbox" name="adsense_auto_ads" value="1" {{ $settings['adsense_auto_ads'] ? 'checked' : '' }}
-                                class="border-neutral-300 text-[#fa9000] focus:ring-0">
+                                class="border-neutral-300 text-[#0151d6] focus:ring-0">
                             <span class="text-xs font-bold text-[#141414]">Enable Auto Ads Script</span>
                         </label>
                         <label class="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-emerald-400 cursor-pointer">
@@ -616,7 +616,7 @@
         <!-- Submit Bar -->
         <div class="pt-6 border-t border-neutral-200 flex items-center justify-between">
             <span class="text-xs text-neutral-500">Settings take effect immediately upon saving.</span>
-            <button type="submit" class="px-6 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-xs font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+            <button type="submit" class="px-6 py-2.5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-[0.12em] transition cursor-pointer">
                 Save All Site Settings &rarr;
             </button>
         </div>
@@ -628,7 +628,7 @@
         class="bg-white text-[#141414] border border-neutral-200 border-t-2 border-t-[#141414] p-6 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-200 pb-3">
             <div>
-                <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#92400e]">Live Diagnostic Tool</span>
+                <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#0151d6]">Live Diagnostic Tool</span>
                 <h3 class="text-sm font-black uppercase tracking-tight font-headline mt-0.5 text-[#141414]">Test SMS Gateway Delivery</h3>
                 <p class="text-xs text-neutral-500 mt-0.5">Send a real test SMS right now to verify your TextSMS credentials. Save any changes above before testing.</p>
             </div>
@@ -650,7 +650,7 @@
             </div>
             <div class="md:col-span-3">
                 <button type="submit"
-                    class="w-full py-2.5 px-4 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+                    class="w-full py-2.5 px-4 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold uppercase tracking-[0.12em] transition cursor-pointer">
                     Send Test SMS &rarr;
                 </button>
             </div>
@@ -659,7 +659,7 @@
         <!-- Test SMTP Email -->
         <div class="pt-5 border-t border-neutral-200 space-y-3">
             <div>
-                <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#92400e]">Live Email Diagnostic</span>
+                <span class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#0151d6]">Live Email Diagnostic</span>
                 <h4 class="text-sm font-black uppercase tracking-tight font-headline mt-0.5 text-[#141414]">Test SMTP Email Delivery</h4>
                 <p class="text-xs text-neutral-500 mt-0.5">
                     Current Mailer: <code class="text-[#141414] font-mono">{{ config('mail.default') }}</code> &bull;
@@ -676,7 +676,7 @@
                 </div>
                 <div class="md:col-span-3">
                     <button type="submit"
-                        class="w-full py-2.5 px-4 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+                        class="w-full py-2.5 px-4 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold uppercase tracking-[0.12em] transition cursor-pointer">
                         Send Test Email &rarr;
                     </button>
                 </div>

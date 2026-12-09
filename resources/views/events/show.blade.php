@@ -109,7 +109,7 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 lg:gap-10">
                 <!-- Left: Eyebrow, Giant Uppercase Title, Inline Date & Venue -->
                 <div class="flex-1 space-y-3 min-w-0">
-                    <span class="inline-block text-[11px] font-bold uppercase tracking-[0.18em] text-amber-300/95">
+                    <span class="inline-block text-[11px] font-bold uppercase tracking-[0.18em] text-[#4d94ff]">
                         {{ $event->is_featured ? 'Featured Event' : 'Kisii TV Event' }}
                     </span>
 
@@ -246,7 +246,7 @@
                                 @php $soldOut = $tier->isSoldOut(); @endphp
                                 <div @if(! $soldOut) @click="selectedTierId = {{ $tier->id }}" @endif
                                     :class="selectedTierId == {{ $tier->id }}
-                                        ? 'bg-amber-50/75 border-amber-300 shadow-sm'
+                                        ? 'bg-blue-50/80 border-[#0151d6]/40 shadow-sm'
                                         : 'border-transparent {{ $soldOut ? '' : 'hover:bg-slate-50 hover:border-slate-200 hover:shadow-sm' }}'"
                                     class="group px-3.5 py-3.5 rounded-2xl border transition-all duration-200 flex items-center justify-between gap-4 {{ $soldOut ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer' }}">
                                     <div class="min-w-0 space-y-0.5">
@@ -299,7 +299,7 @@
                             </div>
 
                             <button type="button" @click="openTicketModal()"
-                                class="w-full py-3.5 px-5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider shadow-md shadow-amber-400/25 transition cursor-pointer flex items-center justify-center gap-2">
+                                class="w-full py-3.5 px-5 rounded-full bg-[#0151d6] hover:bg-[#0040ad] text-white font-black text-xs sm:text-sm uppercase tracking-wider shadow-md shadow-amber-400/25 transition cursor-pointer flex items-center justify-center gap-2">
                                 <span>Continue to Checkout</span>
                                 <span>&rarr;</span>
                             </button>
@@ -342,7 +342,7 @@
 
             <div class="shrink-0 px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
                 <div>
-                    <span class="text-[10px] font-bold uppercase tracking-widest text-amber-600">Event Details</span>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-[#0151d6]">Event Details</span>
                     <h2 class="text-lg sm:text-xl font-black text-slate-900 leading-snug mt-0.5">{{ $event->title }}</h2>
                 </div>
                 <button type="button" @click="detailsModalOpen = false"
@@ -395,7 +395,7 @@
                         </button>
                         @if(! $isPastEvent && $event->activeTicketTypes->isNotEmpty())
                             <button type="button" @click="detailsModalOpen = false; openTicketModal()"
-                                class="px-5 py-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black uppercase tracking-wider transition cursor-pointer">
+                                class="px-5 py-2 rounded-full bg-[#0151d6] hover:bg-[#0040ad] text-white text-xs font-black uppercase tracking-wider transition cursor-pointer">
                                 Get Tickets &rarr;
                             </button>
                         @endif
@@ -492,7 +492,7 @@
                                 @foreach($event->activeTicketTypes as $tier)
                                     @php $soldOut = $tier->isSoldOut(); @endphp
                                     <label @if(! $soldOut) @click="selectedTierId = {{ $tier->id }}" @endif
-                                        :class="selectedTierId == {{ $tier->id }} ? 'border-slate-900 bg-amber-50/70' : 'border-slate-200 bg-white hover:border-slate-400'"
+                                        :class="selectedTierId == {{ $tier->id }} ? 'border-[#0151d6] bg-blue-50/70' : 'border-slate-200 bg-white hover:border-slate-400'"
                                         class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border transition {{ $soldOut ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer' }}">
                                         <div class="flex items-center gap-2 min-w-0">
                                             <input type="radio" name="event_ticket_type_id" value="{{ $tier->id }}"
@@ -615,7 +615,7 @@
                         </div>
 
                         <button type="submit"
-                            class="w-full py-3.5 px-5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider rounded-full shadow-md shadow-amber-400/25 transition cursor-pointer">
+                            class="w-full py-3.5 px-5 bg-[#0151d6] hover:bg-[#0040ad] text-white font-black text-xs uppercase tracking-wider rounded-full shadow-md shadow-amber-400/25 transition cursor-pointer">
                             <span x-show="totalAmount <= 0" x-cloak>Confirm Free Ticket &rarr;</span>
                             <span x-show="totalAmount > 0">Pay &amp; Get Ticket Link &rarr;</span>
                         </button>

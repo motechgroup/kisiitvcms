@@ -28,7 +28,7 @@
                     </span>
                 @endif
                 @if($article->article_type === 'video' || $article->video_url)
-                    <div class="absolute bottom-3 right-3 bg-[#141414]/90 text-[#fa9000] p-2.5 flex items-center justify-center">
+                    <div class="absolute bottom-3 right-3 bg-[#0151d6]/95 text-white p-2.5 flex items-center justify-center">
                         <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                     </div>
                 @endif
@@ -43,7 +43,7 @@
             </div>
 
             <h1 class="text-2xl sm:text-3xl lg:text-[34px] font-extrabold tracking-tight text-[#141414] leading-[1.15] font-headline">
-                <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                     {{ $article->title }}
                 </a>
             </h1>
@@ -83,7 +83,7 @@
                     <a href="{{ $categoryUrl }}" class="hover:text-[#141414] transition">{{ $categoryName }}</a>
                 </div>
                 <h2 class="text-lg sm:text-xl font-bold tracking-tight text-[#141414] leading-snug font-headline">
-                    <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                    <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                         {{ $article->title }}
                     </a>
                 </h2>
@@ -114,7 +114,7 @@
                 <a href="{{ $categoryUrl }}" class="hover:text-[#141414] transition">{{ $categoryName }}</a>
             </div>
             <h3 class="text-xs sm:text-sm font-bold text-[#141414] leading-snug font-headline line-clamp-2">
-                <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                     {{ $article->title }}
                 </a>
             </h3>
@@ -132,7 +132,7 @@
             <a href="{{ $categoryUrl }}" class="hover:text-[#141414] transition">{{ $categoryName }}</a>
         </div>
         <h3 class="text-sm font-bold text-[#141414] leading-snug font-headline">
-            <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+            <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                 {{ $article->title }}
             </a>
         </h3>
@@ -146,17 +146,17 @@
         <a href="{{ $articleUrl }}" class="relative w-full aspect-video overflow-hidden bg-black block">
             <img src="{{ $imageUrl }}" alt="{{ $article->title }}" loading="lazy" class="w-full h-full object-cover opacity-90 group-hover:opacity-100 group-hover:scale-[1.03] transition duration-300">
             <div class="absolute inset-0 bg-black/25 flex items-center justify-center">
-                <div class="w-10 h-10 bg-[#fa9000] text-[#141414] flex items-center justify-center group-hover:scale-110 transition">
+                <div class="w-10 h-10 bg-[#0151d6] text-white flex items-center justify-center group-hover:scale-110 transition">
                     <svg class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                 </div>
             </div>
-            <span class="absolute bottom-2 left-2 bg-black/85 text-[#fa9000] text-[10px] font-bold px-2 py-0.5 tracking-wider uppercase">
+            <span class="absolute bottom-2 left-2 bg-black/85 text-[#4d94ff] text-[10px] font-bold px-2 py-0.5 tracking-wider uppercase">
                 Video
             </span>
         </a>
         <div class="p-3.5 space-y-2 grow flex flex-col justify-between">
             <h3 class="text-sm font-bold text-white leading-snug font-headline line-clamp-2">
-                <a href="{{ $articleUrl }}" class="group-hover:text-[#fa9000] transition">
+                <a href="{{ $articleUrl }}" class="group-hover:text-[#4d94ff] transition">
                     {{ $article->title }}
                 </a>
             </h3>
@@ -188,7 +188,7 @@
                         <span class="text-neutral-500 font-medium normal-case">{{ $timeAgo }}</span>
                     </div>
                     <h3 class="text-xl lg:text-2xl font-extrabold text-[#141414] leading-tight font-headline">
-                        <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                        <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                             {{ $article->title }}
                         </a>
                     </h3>
@@ -221,7 +221,7 @@
                     <a href="{{ $categoryUrl }}" class="hover:text-[#141414] transition">{{ $categoryName }}</a>
                 </div>
                 <h3 class="text-sm lg:text-base font-bold text-[#141414] leading-snug font-headline line-clamp-3 sm:line-clamp-2">
-                    <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
+                    <a href="{{ $articleUrl }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#0151d6]">
                         {{ $article->title }}
                     </a>
                 </h3>

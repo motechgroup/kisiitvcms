@@ -97,7 +97,7 @@
 
                     <!-- Selected Indicator Badge -->
                     <span x-show="{{ $gatewayModel }} === '{{ $gw->code }}'" x-cloak
-                        class="absolute top-1.5 right-1.5 w-5 h-5 bg-[#fa9000] text-[#141414] flex items-center justify-center">
+                        class="absolute top-1.5 right-1.5 w-5 h-5 bg-[#0151d6] text-white flex items-center justify-center">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                         </svg>
@@ -164,7 +164,7 @@
         @endif
 
         <button type="submit"
-            class="{{ $cancelAction ? 'flex-1' : 'w-full' }} py-3 px-5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] font-bold text-xs uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2">
+            class="{{ $cancelAction ? 'flex-1' : 'w-full' }} py-3 px-5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2">
             <span x-show="{{ $gatewayModel }} === 'mpesa'">Pay with M-Pesa &rarr;</span>
             <span x-show="{{ $gatewayModel }} === 'paystack'" x-cloak>Continue to Paystack &rarr;</span>
             <span x-show="{{ $gatewayModel }} === 'flutterwave'" x-cloak>Continue to Flutterwave &rarr;</span>
