@@ -695,12 +695,12 @@
         </div>
 
         <!-- ==================================================== -->
-        <!-- SOD PAYWALL MODAL (OPENS WHEN USER CLICKS PLAY)       -->
+        <!-- SOD CHECKOUT MODAL (OPENS WHEN USER CLICKS PLAY)     -->
         <!-- ==================================================== -->
         @if(! $hasAccess)
             <div x-show="paywallOpen" x-cloak style="display: none;"
                 @keydown.escape.window="paywallOpen = false"
-                class="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+                class="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
                 x-transition:enter="transition ease-out duration-200"
                 x-transition:enter-start="opacity-0"
                 x-transition:enter-end="opacity-100"
@@ -709,33 +709,30 @@
                 x-transition:leave-end="opacity-0">
 
                 <div @click.outside="paywallOpen = false"
-                    class="bg-slate-900 border-2 border-[#d9252a]/50 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
+                    class="bg-white text-[#141414] border border-neutral-200 border-t-4 border-t-[#0151d6] w-full max-w-lg shadow-2xl overflow-hidden my-8">
 
                     <!-- Modal Header -->
-                    <div class="bg-[#0a1c3d] px-6 py-4 border-b border-slate-800 flex items-start justify-between gap-4">
-                        <div>
-                            <span class="inline-block bg-[#d9252a]/20 text-red-300 border border-[#d9252a]/40 text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded mb-1">
-                                Streaming On Demand Paywall
-                            </span>
-                            <h2 class="text-base sm:text-lg font-black font-headline text-white leading-snug">
+                    <div class="bg-[#f7f7f7] px-6 py-4 border-b border-neutral-200 flex items-start justify-between gap-4">
+                        <div class="min-w-0">
+                            <h2 class="text-base sm:text-lg font-black font-headline text-[#141414] leading-snug">
                                 {{ $liveStream->title }}
                             </h2>
-                            <p class="text-xs text-slate-300 mt-1">
-                                Stream Pass: <strong class="text-emerald-400">{{ $price > 0 ? $currency.' '.$formattedPrice : 'Free Access' }}</strong> · Unlocks immediately on this device
+                            <p class="text-xs text-neutral-600 mt-1">
+                                Stream Pass: <strong class="text-emerald-700 font-mono font-black">{{ $price > 0 ? $currency.' '.$formattedPrice : 'Free Access' }}</strong>
                             </p>
                         </div>
                         <button type="button" @click="paywallOpen = false"
-                            class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer">
+                            class="text-neutral-500 hover:text-[#141414] p-1.5 hover:bg-neutral-200 transition cursor-pointer shrink-0">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                         </button>
                     </div>
 
-                    <!-- Paywall Form -->
+                    <!-- Checkout Form -->
                     <form method="POST" action="{{ route('sod.purchase', $liveStream->slug) }}" class="p-6 space-y-4">
                         @csrf
 
                         @if($errors->any())
-                            <div class="p-3 rounded-lg bg-red-950/90 border border-red-500/40 text-red-200 text-xs space-y-1">
+                            <div class="p-3.5 bg-red-50 border border-red-200 border-l-4 border-l-[#d9252a] text-red-900 text-xs space-y-1 font-medium">
                                 @foreach($errors->all() as $error)
                                     <p>{{ $error }}</p>
                                 @endforeach
@@ -743,51 +740,55 @@
                         @endif
 
                         <div>
-                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                            <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-1.5">
                                 Phone Number (M-Pesa / Mobile Money)
                             </label>
                             <input type="text" name="buyer_phone" value="{{ old('buyer_phone') }}"
                                 placeholder="e.g. 0712345678 or 254712345678"
-                                class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm focus:border-[#d9252a] focus:ring-1 focus:ring-[#d9252a] outline-none">
+                                class="w-full px-3.5 py-2.5 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#0151d6] text-[#141414] text-sm placeholder-neutral-400 outline-none transition">
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                            <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-1.5">
                                 Email Address
                             </label>
                             <input type="email" name="buyer_email" value="{{ old('buyer_email', auth()->user()?->email) }}"
                                 placeholder="you@example.com"
-                                class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm focus:border-[#d9252a] focus:ring-1 focus:ring-[#d9252a] outline-none">
-                            <p class="text-[11px] text-slate-400 mt-1">Provide your phone number, email address, or both to receive your receipt.</p>
+                                class="w-full px-3.5 py-2.5 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#0151d6] text-[#141414] text-sm placeholder-neutral-400 outline-none transition">
+                            <p class="text-[11px] text-neutral-500 mt-1">Provide your phone number, email address, or both to receive your receipt.</p>
                         </div>
 
                         <div>
-                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                                Your Name <span class="text-slate-500 font-normal">(Optional)</span>
+                            <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-1.5">
+                                Your Name <span class="text-neutral-400 font-normal">(Optional)</span>
                             </label>
                             <input type="text" name="buyer_name" value="{{ old('buyer_name', auth()->user()?->name) }}"
                                 placeholder="Full Name"
-                                class="w-full px-3.5 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-white text-sm focus:border-[#d9252a] focus:ring-1 focus:ring-[#d9252a] outline-none">
+                                class="w-full px-3.5 py-2.5 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#0151d6] text-[#141414] text-sm placeholder-neutral-400 outline-none transition">
                         </div>
 
                         @if($price > 0 && $activeGateways->isNotEmpty())
                             <div>
-                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+                                <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-2">
                                     Payment Method
                                 </label>
                                 <div class="{{ $activeGateways->count() === 1 ? 'flex justify-center' : 'grid grid-cols-2 gap-2.5' }}">
                                     @foreach($activeGateways as $gw)
                                         <label @click="gateway = '{{ $gw->code }}'"
-                                            :class="gateway === '{{ $gw->code }}' ? 'border-[#d9252a] bg-[#d9252a]/10 ring-1 ring-[#d9252a]' : 'border-slate-700 bg-slate-950 hover:border-slate-500'"
-                                            class="relative flex items-center justify-center p-3 rounded-lg border cursor-pointer transition {{ $activeGateways->count() === 1 ? 'w-full max-w-xs' : '' }}">
+                                            :class="gateway === '{{ $gw->code }}' ? 'border-2 border-[#0151d6] bg-blue-50/40 ring-1 ring-[#0151d6]' : 'border border-neutral-200 bg-white hover:border-neutral-400'"
+                                            class="relative flex flex-col items-center justify-center p-3 cursor-pointer transition {{ $activeGateways->count() === 1 ? 'w-full max-w-xs' : '' }}">
                                             <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="gateway" class="sr-only">
+                                            <span x-show="gateway === '{{ $gw->code }}'"
+                                                class="absolute top-1.5 right-1.5 w-4 h-4 bg-[#0151d6] text-white flex items-center justify-center">
+                                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
+                                            </span>
                                             <div class="text-center w-full">
                                                 @if($gw->logoUrl())
-                                                    <div class="h-9 mx-auto mb-1.5 rounded-md overflow-hidden flex items-center justify-center {{ $gw->code === 'paystack' ? 'bg-white px-2.5 py-1.5' : '' }}">
+                                                    <div class="h-9 mx-auto mb-1.5 overflow-hidden flex items-center justify-center bg-white px-2 py-1">
                                                         <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-full max-w-full object-contain">
                                                     </div>
                                                 @endif
-                                                <span class="block text-xs font-bold text-white">{{ $gw->provider_label ?: $gw->name }}</span>
+                                                <span class="block text-[11px] font-bold text-[#141414] uppercase tracking-wider">{{ $gw->provider_label ?: $gw->name }}</span>
                                             </div>
                                         </label>
                                     @endforeach
@@ -795,12 +796,12 @@
                             </div>
                         @endif
 
-                        <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
-                            <strong class="text-slate-200">Anti-Sharing Protection:</strong> Once payment is confirmed, this stream unlocks strictly on this browser/device. If you share the link, other viewers will see the paywall.
+                        <div class="p-3.5 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-[#0151d6] text-[11px] text-neutral-600 leading-relaxed">
+                            <strong class="text-[#141414]">Anti-Sharing Protection:</strong> Once payment is confirmed, this stream unlocks strictly on this browser/device. If you share the link, other viewers will see the checkout prompt.
                         </div>
 
                         <button type="submit"
-                            class="w-full py-3.5 px-6 rounded-xl bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs sm:text-sm shadow-lg shadow-red-600/25 transition flex items-center justify-center space-x-2 cursor-pointer">
+                            class="w-full py-3.5 px-6 bg-[#141414] hover:bg-[#0151d6] text-white font-bold uppercase tracking-[0.12em] text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                             <span>{{ $price > 0 ? 'Pay '.$currency.' '.$formattedPrice.' & Unlock Stream' : 'Unlock Free Stream Now' }}</span>
                         </button>

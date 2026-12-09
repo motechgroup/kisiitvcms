@@ -142,7 +142,9 @@ class SodStreamTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Play / Stream Now');
         $response->assertSee('KES 300');
-        $response->assertSee('Streaming On Demand Paywall');
+        $response->assertSee('Stream Pass:');
+        $response->assertDontSee('Streaming On Demand Paywall');
+        $response->assertDontSee('Unlocks immediately on this device');
         $response->assertDontSee('Donate / Support Stream');
         $response->assertDontSee('secretConcert1');
         $response->assertDontSee('<iframe', false);
