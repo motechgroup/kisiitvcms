@@ -140,6 +140,8 @@ class SodStreamTest extends TestCase
 
         $response = $this->get(route('sod.show', $sodStream->slug));
         $response->assertStatus(200);
+        $response->assertSee($sodStream->title);
+        $response->assertDontSee('Kisii TV Streaming On Demand');
         $response->assertSee('Play / Stream Now');
         $response->assertSee('KES 300');
         $response->assertSee('Stream Pass:');

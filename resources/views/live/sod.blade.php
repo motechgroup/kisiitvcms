@@ -1,5 +1,7 @@
 @extends('layouts.news')
 
+@section('title', $liveStream->title)
+
 @section('content')
 @php
     $currency = $liveStream->sod_currency ?: 'KES';
@@ -71,10 +73,10 @@
                         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                         <span class="relative inline-flex rounded-full h-3 w-3 bg-[#d9252a]"></span>
                     @else
-                        <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-[#0151d6]"></span>
                     @endif
                 </span>
-                <span class="text-xs font-black uppercase tracking-widest text-[#d9252a]">Kisii TV Streaming On Demand</span>
+                <span class="text-xs sm:text-sm font-black uppercase tracking-wider text-white font-headline">{{ $liveStream->title }}</span>
             </div>
 
             @if(! $hasAccess)
@@ -494,11 +496,11 @@
                                     @if($hasCountdown && $scheduledIso)
                                         <div class="w-full max-w-md mb-6">
                                             <div class="flex items-center {{ $posterUrl ? 'justify-center md:justify-start' : 'justify-center' }} gap-2 mb-3">
-                                                <span class="h-px w-6 bg-gradient-to-r from-transparent to-amber-400/60"></span>
-                                                <span class="text-[11px] font-black uppercase tracking-[0.2em] text-amber-300">
+                                                <span class="h-px w-6 bg-gradient-to-r from-transparent to-[#4d94ff]/60"></span>
+                                                <span class="text-[11px] font-black uppercase tracking-[0.2em] text-[#4d94ff]">
                                                     Event Starts In
                                                 </span>
-                                                <span class="h-px w-6 bg-gradient-to-l from-transparent to-amber-400/60"></span>
+                                                <span class="h-px w-6 bg-gradient-to-l from-transparent to-[#4d94ff]/60"></span>
                                             </div>
 
                                             <div x-show="!countdownDone" class="grid grid-cols-4 gap-2.5 sm:gap-3">
@@ -603,7 +605,7 @@
             <!-- Stream Details & Share Footer Card -->
             @php
                 $sodShareUrl = $liveStream->sodShareUrl();
-                $sodShareText = 'Watch "'.$liveStream->title.'" live on Kisii TV Streaming On Demand';
+                $sodShareText = 'Watch "'.$liveStream->title.'" live on Kisii TV';
             @endphp
             <div class="bg-slate-900/90 border border-slate-800 p-4 sm:p-5 rounded-lg space-y-4">
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
