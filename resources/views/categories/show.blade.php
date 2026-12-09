@@ -31,31 +31,30 @@
 @endpush
 
 @section('content')
-<div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+<div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6">
 
-    <!-- Category Header Masthead -->
-    <div class="bg-gradient-to-r from-[#0a1c3d] via-[#1b52bc] to-[#0a1c3d] text-white p-5 sm:p-8 mb-6 sm:mb-8 rounded-xl border-b-4 border-[#d9252a] shadow">
-        <div class="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-red-300 mb-1.5">
-            <a href="{{ route('home') }}" class="hover:underline">Home</a>
+    <!-- Minimalist Al Jazeera Section Masthead -->
+    <div class="pt-4 pb-6 mb-8 border-t-4 border-[#141414] border-b border-neutral-200">
+        <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-neutral-500 mb-2">
+            <a href="{{ route('home') }}" class="hover:text-[#141414] transition">Home</a>
             <span>/</span>
-            <span>Section Wire</span>
+            <span class="text-[#b45309]">Section Wire</span>
         </div>
-        <h1 class="text-2xl sm:text-4xl font-extrabold font-headline uppercase tracking-tight text-white">
+        <h1 class="text-3xl sm:text-5xl font-extrabold font-headline tracking-tight text-[#141414]">
             {{ $category->name }}
         </h1>
         @if($category->description)
-            <p class="text-xs sm:text-sm text-slate-200 mt-2 max-w-3xl leading-relaxed">
+            <p class="text-xs sm:text-sm text-neutral-600 mt-2.5 max-w-3xl leading-relaxed">
                 {{ $category->description }}
             </p>
         @endif
 
-        <!-- Subcategories Filter Pills -->
         @if($subcategories->isNotEmpty())
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-3.5 mt-3.5 border-t border-blue-900/60">
-                <span class="text-[10px] font-black uppercase text-blue-300 tracking-wider shrink-0">Topics:</span>
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-4 mt-4 border-t border-neutral-100">
+                <span class="text-[10px] font-bold uppercase text-neutral-400 tracking-wider shrink-0">Topics:</span>
                 @foreach($subcategories as $sub)
                     <a href="{{ route('categories.show', $sub->slug) }}"
-                       class="text-xs font-semibold bg-white/10 hover:bg-[#d9252a] text-white px-3 py-1 rounded-full whitespace-nowrap shrink-0 transition">
+                       class="text-xs font-semibold bg-[#f7f7f7] border border-neutral-300 hover:bg-[#141414] hover:text-white hover:border-[#141414] text-neutral-800 px-3 py-1 whitespace-nowrap shrink-0 transition">
                         {{ $sub->name }}
                     </a>
                 @endforeach
@@ -64,31 +63,28 @@
     </div>
 
     <!-- Main Content & Sidebar Grid -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
 
-        <!-- Articles Hero + 2-Column Mobile Grid (8 cols) -->
-        <div class="lg:col-span-8 space-y-5 sm:space-y-7">
+        <!-- Articles Hero + 2-Column Grid (8 cols) -->
+        <div class="lg:col-span-8 space-y-7">
             @if($articles->isNotEmpty())
-                <!-- Category Hero Story -->
                 @php $leadCatStory = $articles->first(); @endphp
                 <x-article-card :article="$leadCatStory" variant="category-hero" />
 
-                <!-- Remaining Articles Grid (2 columns on mobile & desktop) -->
-                <div class="grid grid-cols-2 gap-3 sm:gap-5">
+                <div class="grid grid-cols-2 gap-4 sm:gap-6">
                     @foreach($articles->skip(1) as $art)
                         <x-article-card :article="$art" variant="standard" />
                     @endforeach
                 </div>
 
-                <!-- Pagination -->
-                <div class="pt-5 border-t border-slate-200">
+                <div class="pt-5 border-t border-neutral-200">
                     {{ $articles->links() }}
                 </div>
             @else
-                <div class="p-12 text-center bg-slate-50 border border-slate-200">
-                    <h3 class="text-lg font-bold text-slate-700 font-headline">No Published Articles Yet</h3>
-                    <p class="text-xs text-slate-500 mt-1">Check back soon as our newsroom files stories for {{ $category->name }}.</p>
-                    <a href="{{ route('home') }}" class="inline-block mt-4 px-4 py-2 bg-[#1b52bc] text-white text-xs font-bold uppercase tracking-wider rounded">
+                <div class="p-12 text-center bg-[#f7f7f7] border border-neutral-200">
+                    <h3 class="text-lg font-bold text-[#141414] font-headline">No Published Articles Yet</h3>
+                    <p class="text-xs text-neutral-500 mt-1">Check back soon as our newsroom files stories for {{ $category->name }}.</p>
+                    <a href="{{ route('home') }}" class="inline-block mt-4 px-5 py-2.5 bg-[#141414] hover:bg-[#fa9000] text-white hover:text-[#141414] text-xs font-bold uppercase tracking-wider transition">
                         Return to Homepage
                     </a>
                 </div>
@@ -96,10 +92,9 @@
         </div>
 
         <!-- Sidebar Rail (4 cols) -->
-        <aside class="lg:col-span-4 space-y-8">
-            <!-- Sidebar Ad -->
-            <div class="w-full bg-slate-100 border border-slate-200 p-2 text-center">
-                <span class="text-[9px] font-bold uppercase tracking-widest text-slate-400 block mb-1">Sponsored Content</span>
+        <aside class="lg:col-span-4 space-y-8 lg:border-l lg:border-neutral-200 lg:pl-8">
+            <div class="w-full bg-[#f7f7f7] border border-neutral-200 p-2.5 text-center">
+                <span class="text-[9px] font-bold uppercase tracking-widest text-neutral-400 block mb-1.5">Sponsored Content</span>
                 @if($adsenseSidebarUnit = \App\Models\SiteSetting::renderAdsenseUnit('adsense_sidebar_code'))
                     <div class="w-full min-h-[250px] flex items-center justify-center overflow-hidden">
                         {!! $adsenseSidebarUnit !!}
@@ -109,40 +104,38 @@
                         <img src="{{ $sidebarAd->image_path }}" alt="{{ $sidebarAd->title }}" class="w-full h-auto object-cover group-hover:opacity-95 transition">
                     </a>
                 @else
-                    <div class="w-full h-60 bg-[#0a1c3d] text-white p-4 flex flex-col justify-between text-left">
+                    <div class="w-full h-56 bg-[#141414] text-white p-5 flex flex-col justify-between text-left border-t-2 border-[#fa9000]">
                         <div>
-                            <span class="text-[10px] font-bold uppercase tracking-wider text-red-400">Kisii TV Commercial</span>
-                            <h4 class="text-sm font-bold mt-1 font-headline">Target 500,000+ Regional Readers</h4>
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-[#fa9000]">Kisii TV Commercial</span>
+                            <h4 class="text-sm font-bold mt-1.5 font-headline">Target 500,000+ Regional Readers</h4>
                         </div>
-                        <a href="{{ route('login') }}" class="py-2 px-3 bg-[#d9252a] text-center text-xs font-bold uppercase tracking-wider text-white">
+                        <a href="{{ route('login') }}" class="py-2 px-3 bg-white hover:bg-[#fa9000] text-[#141414] text-center text-xs font-bold uppercase tracking-wider transition">
                             Reserve Slot
                         </a>
                     </div>
                 @endif
             </div>
 
-            <!-- Most Read Trending List -->
-            <div class="bg-white border border-slate-200 p-5 shadow-sm">
-                <div class="flex items-center justify-between pb-2 mb-4 border-b-2 border-[#d9252a]">
-                    <h3 class="text-sm font-extrabold uppercase tracking-wider text-slate-950 font-headline flex items-center space-x-2">
-                        <span class="w-2.5 h-2.5 bg-[#1b52bc] inline-block"></span>
-                        <span>Trending Across Network</span>
+            <div>
+                <div class="flex items-center justify-between pt-2 pb-2.5 mb-4 border-t-2 border-[#fa9000] border-b border-neutral-200">
+                    <h3 class="text-sm font-extrabold uppercase tracking-wider text-[#141414] font-headline">
+                        Trending Across Network
                     </h3>
-                    <span class="text-[10px] font-bold text-[#d9252a] uppercase tracking-wider">Top Reads</span>
+                    <span class="text-[10px] font-bold text-[#b45309] uppercase tracking-wider">Top Reads</span>
                 </div>
 
-                <div class="space-y-4">
+                <div class="divide-y divide-neutral-200">
                     @foreach($mostRead as $index => $item)
-                        <div class="flex items-start space-x-3 group">
-                            <span class="text-2xl font-black text-slate-300 group-hover:text-[#d9252a] transition shrink-0 font-headline">
+                        <div class="flex items-start gap-3 py-3 first:pt-0 last:pb-0 group">
+                            <span class="text-2xl font-extrabold text-neutral-300 group-hover:text-[#fa9000] transition shrink-0 font-headline leading-none pt-0.5">
                                 {{ sprintf('%02d', $index + 1) }}
                             </span>
-                            <div class="flex-grow min-w-0">
-                                <a href="{{ route('categories.show', $item->category->slug) }}" class="text-[9px] font-extrabold uppercase tracking-wider text-[#d9252a] hover:underline">
+                            <div class="grow min-w-0">
+                                <a href="{{ route('categories.show', $item->category->slug) }}" class="text-[10px] font-bold uppercase tracking-wider text-neutral-500 hover:text-[#141414]">
                                     {{ $item->category->name }}
                                 </a>
-                                <h4 class="text-xs font-bold text-slate-950 group-hover:text-[#1b52bc] transition leading-snug font-headline line-clamp-2">
-                                    <a href="{{ route('articles.show', $item->slug) }}">
+                                <h4 class="text-xs sm:text-sm font-bold text-[#141414] leading-snug font-headline line-clamp-2 mt-0.5">
+                                    <a href="{{ route('articles.show', $item->slug) }}" class="group-hover:underline decoration-2 underline-offset-4 decoration-[#fa9000]">
                                         {{ $item->title }}
                                     </a>
                                 </h4>

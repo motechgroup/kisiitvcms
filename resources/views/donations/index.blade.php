@@ -3,12 +3,12 @@
 @section('title', 'Support Kisii TV — Power Independent Journalism in Kenya')
 
 @section('content')
-<div class="bg-slate-950 text-white min-h-screen py-10 sm:py-14 border-b-4 border-[#d9252a]">
+<div class="bg-[#141414] text-white min-h-screen py-10 sm:py-14 border-b-4 border-[#fa9000]">
     <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
 
         <!-- Flash Success Notification -->
         @if(session('success'))
-            <div class="mb-8 p-4 rounded-xl bg-emerald-950/90 border border-emerald-500/50 text-emerald-100 flex items-start space-x-3 shadow-lg">
+            <div class="mb-8 p-4 bg-emerald-950 border-l-4 border-emerald-400 text-emerald-100 flex items-start gap-3">
                 <svg class="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -19,7 +19,7 @@
         @endif
 
         @if(session('error'))
-            <div class="mb-8 p-4 rounded-xl bg-red-950/90 border border-red-500/50 text-red-100 flex items-start space-x-3 shadow-lg">
+            <div class="mb-8 p-4 bg-red-950 border-l-4 border-[#d9252a] text-red-100 flex items-start gap-3">
                 <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -30,11 +30,12 @@
         @endif
 
         <!-- Portal Header -->
-        <div class="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
-            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-black font-headline tracking-tight text-white leading-tight">
-                Support <span class="text-[#d9252a]">Kisii TV</span> Newsroom
+        <div class="max-w-2xl mb-10 border-t-4 border-[#fa9000] pt-5">
+            <span class="text-[11px] font-bold uppercase tracking-widest text-[#fa9000] block mb-2">Independent Journalism Patronage</span>
+            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold font-headline tracking-tight text-white leading-tight">
+                Support Kisii TV Newsroom
             </h1>
-            <p class="mt-3 text-sm sm:text-base text-slate-400 leading-relaxed">
+            <p class="mt-3 text-sm sm:text-base text-neutral-400 leading-relaxed">
                 Your contribution directly funds fearless investigative reports, live broadcasts, and community-centered stories across Kisii, Nyamira, and Kenya.
             </p>
         </div>
@@ -46,17 +47,10 @@
             }">
 
             <!-- Left Form Column (7 Cols) -->
-            <div class="lg:col-span-7 bg-slate-900 border border-slate-800/90 rounded-2xl shadow-2xl overflow-hidden">
-                <div class="bg-slate-950/90 px-6 py-4 border-b border-slate-800/80 flex items-center justify-between">
-                    <div class="flex items-center gap-2.5">
-                        <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                            <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-                            </svg>
-                        </div>
-                        <span class="font-bold text-sm tracking-wide text-white">Make Your Contribution</span>
-                    </div>
-                    <span class="text-[11px] font-medium text-emerald-400">
+            <div class="lg:col-span-7 bg-[#1b1b1b] border border-neutral-800 overflow-hidden">
+                <div class="bg-[#111111] px-6 py-4 border-b border-neutral-800 flex items-center justify-between">
+                    <span class="font-bold text-sm tracking-wide text-white">Make Your Contribution</span>
+                    <span class="text-[11px] font-semibold text-[#fa9000] uppercase tracking-wider">
                         Secure Checkout
                     </span>
                 </div>
@@ -83,47 +77,38 @@
                 </div>
             </div>
 
-            <!-- Right Column: Mission Impact (5 Cols) -->
             <div class="lg:col-span-5 space-y-6">
-
-                <!-- Three Impact Pillars -->
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
-                    <h3 class="text-xs font-black uppercase tracking-wider text-slate-300 border-b border-slate-800 pb-2">
+                <div class="bg-[#1b1b1b] border border-neutral-800 p-6 space-y-5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-[#fa9000] border-b border-neutral-800 pb-2.5">
                         Why Your Support Matters
                     </h3>
 
                     <div class="space-y-4 text-xs">
-                        <div class="flex items-start space-x-3">
-                            <div class="w-8 h-8 rounded-lg bg-[#d9252a]/20 text-[#d9252a] flex items-center justify-center shrink-0 font-bold">
-                                01
-                            </div>
+                        <div class="flex items-start gap-3">
+                            <span class="font-mono font-bold text-[#fa9000] pt-0.5">01</span>
                             <div>
                                 <h4 class="font-bold text-white text-sm">Fearless County Investigations</h4>
-                                <p class="text-slate-400 mt-0.5 leading-relaxed">
+                                <p class="text-neutral-400 mt-0.5 leading-relaxed">
                                     Holding county leadership and public institutions accountable through non-partisan, evidence-backed investigative reporting.
                                 </p>
                             </div>
                         </div>
 
-                        <div class="flex items-start space-x-3">
-                            <div class="w-8 h-8 rounded-lg bg-[#1b52bc]/20 text-blue-400 flex items-center justify-center shrink-0 font-bold">
-                                02
-                            </div>
+                        <div class="flex items-start gap-3">
+                            <span class="font-mono font-bold text-[#fa9000] pt-0.5">02</span>
                             <div>
                                 <h4 class="font-bold text-white text-sm">Live Broadcasts Everywhere</h4>
-                                <p class="text-slate-400 mt-0.5 leading-relaxed">
+                                <p class="text-neutral-400 mt-0.5 leading-relaxed">
                                     Powering live stream broadcasts of community events, public barazas, elections, and cultural festivals direct to your phone.
                                 </p>
                             </div>
                         </div>
 
-                        <div class="flex items-start space-x-3">
-                            <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 font-bold">
-                                03
-                            </div>
+                        <div class="flex items-start gap-3">
+                            <span class="font-mono font-bold text-[#fa9000] pt-0.5">03</span>
                             <div>
                                 <h4 class="font-bold text-white text-sm">100% Free Public News Access</h4>
-                                <p class="text-slate-400 mt-0.5 leading-relaxed">
+                                <p class="text-neutral-400 mt-0.5 leading-relaxed">
                                     Keeping public-interest news free and open to everyone without paywalls or subscriptions.
                                 </p>
                             </div>
@@ -131,20 +116,18 @@
                     </div>
                 </div>
 
-                <!-- Editorial Hotline & Office -->
                 @php
                     $officeAddress = \App\Models\SiteSetting::get('newsroom_address', 'Sansora Complex, Kisii Town & Nairobi Media Center');
                     $officePhone = \App\Models\SiteSetting::get('contact_phone', '+254 726 547 363');
                     $officeEmail = \App\Models\SiteSetting::get('contact_email', 'kisiitelevision@gmail.com');
                     $whatsappHref = \App\Models\SiteSetting::get('social_whatsapp', 'https://wa.me/254726547363');
                 @endphp
-                <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 space-y-1">
-                    <div class="font-bold text-slate-300 uppercase tracking-wider text-[10px]">Newsroom Administration Desk</div>
+                <div class="p-4 bg-[#1b1b1b] border border-neutral-800 text-xs text-neutral-400 space-y-1">
+                    <div class="font-bold text-white uppercase tracking-wider text-[10px]">Newsroom Administration Desk</div>
                     <div>{{ $officeAddress }}</div>
-                    <div>Desk Email: <a href="mailto:{{ $officeEmail }}" class="text-blue-400 hover:underline font-semibold">{{ $officeEmail }}</a></div>
+                    <div>Desk Email: <a href="mailto:{{ $officeEmail }}" class="text-[#fa9000] hover:underline font-semibold">{{ $officeEmail }}</a></div>
                     <div>Hotline / WhatsApp: <a href="{{ $whatsappHref }}" target="_blank" rel="noopener" class="text-emerald-400 hover:underline font-bold">{{ $officePhone }}</a></div>
                 </div>
-
             </div>
 
         </div>

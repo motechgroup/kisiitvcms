@@ -6,13 +6,78 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-headline: 'Playfair Display', Georgia, Cambria, 'Times New Roman', serif;
+    --font-headline: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-serif-editorial: 'Playfair Display', Georgia, Cambria, 'Times New Roman', serif;
 
-    --color-brand-blue: #1b52bc;
-    --color-brand-blue-dark: #0f3d99;
-    --color-brand-navy: #0a1c3d;
+    --color-aj-ink: #141414;
+    --color-aj-charcoal: #222222;
+    --color-aj-slate: #4a4a4a;
+    --color-aj-muted: #6e6e6e;
+    --color-aj-paper: #f7f7f7;
+    --color-aj-line: #e5e5e5;
+    --color-aj-amber: #fa9000;
+    --color-aj-amber-ink: #92400e;
+    --color-aj-live: #d9252a;
+
+    --color-brand-blue: #141414;
+    --color-brand-blue-dark: #000000;
+    --color-brand-navy: #141414;
     --color-brand-red: #d9252a;
     --color-brand-red-dark: #b51a1f;
+}
+
+.editorial-body {
+    color: #262626;
+    font-size: 1.0625rem;
+    line-height: 1.78;
+}
+
+.editorial-body p + p {
+    margin-top: 1.25rem;
+}
+
+.editorial-body h2,
+.editorial-body h3 {
+    color: #141414;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    margin-top: 2rem;
+    margin-bottom: 0.75rem;
+}
+
+.editorial-body h2 {
+    font-size: 1.5rem;
+}
+
+.editorial-body h3 {
+    font-size: 1.25rem;
+}
+
+.editorial-body blockquote {
+    border-left: 3px solid #fa9000;
+    padding: 0.5rem 0 0.5rem 1.25rem;
+    margin: 1.5rem 0;
+    color: #141414;
+    font-size: 1.125rem;
+    font-weight: 500;
+}
+
+.editorial-body a {
+    color: #141414;
+    text-decoration: underline;
+    text-decoration-color: #fa9000;
+    text-underline-offset: 3px;
+}
+
+.editorial-body ul,
+.editorial-body ol {
+    padding-left: 1.5rem;
+    margin: 1rem 0;
+}
+
+.editorial-body li {
+    margin: 0.4rem 0;
 }
 
 [x-cloak] {
