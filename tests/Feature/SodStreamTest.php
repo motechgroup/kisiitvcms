@@ -1545,4 +1545,65 @@ class SodStreamTest extends TestCase
             ->assertOk()
             ->assertSee('USD 10');
     }
+
+    public function test_scheduled_sod_hides_live_badge_and_started_details_until_event_time_reached(): void
+    {
+        $futureSchedule = now()->addDays(2)->setTime(20, 0);
+
+        // Even if created with status='live' and a stale started_at, a future scheduled_at must not show LIVE NOW or Started
+        $scheduledStream = LiveStream::factory()->create([
+            'title' => 'Scheduled Cultural Night',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=scheduled99',
+            'status' => 'live',
+            'scheduled_at' => $futureSchedule,
+            'started_at' => now()->subMinutes(15),
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        $this->get(route('sod.show', $scheduledStream->slug))
+            ->assertOk()
+            ->assertSee('SCHEDULED')
+            ->assertSee('Scheduled:')
+            ->assertDontSee('LIVE NOW')
+            ->assertDontSee('Started 15 minutes ago');
+
+        // Also when explicitly stored as scheduled via admin controller, started_at remains null
+        $this->actingAs($this->superAdmin)->put(route('admin.streams.update', $scheduledStream), [
+            'title' => 'Scheduled Cultural Night',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=scheduled99',
+            'status' => 'scheduled',
+            'scheduled_at' => $futureSchedule->format('Y-m-d H:i:s'),
+            'is_active' => 1,
+            'is_sod' => 1,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ])->assertRedirect(route('admin.streams.index'));
+
+        $scheduledStream->refresh();
+        $this->assertNull($scheduledStream->started_at);
+
+        auth()->logout();
+        $this->get(route('sod.show', $scheduledStream->slug))
+            ->assertOk()
+            ->assertSee('SCHEDULED')
+            ->assertDontSee('LIVE NOW')
+            ->assertDontSee('Started ');
+
+        // Once scheduled time has been reached and stream is live, LIVE NOW and Started details appear
+        $scheduledStream->update([
+            'status' => 'live',
+            'scheduled_at' => now()->subMinutes(10),
+            'started_at' => now()->subMinutes(10),
+        ]);
+
+        $this->get(route('sod.show', $scheduledStream->slug))
+            ->assertOk()
+            ->assertSee('LIVE NOW')
+            ->assertSee('Started 10 minutes ago');
+    }
 }

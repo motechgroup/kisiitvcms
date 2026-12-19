@@ -68,10 +68,16 @@
         <!-- Studio Top Bar (No Donate Button on SOD Streams) -->
         <div class="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-800">
             <div class="flex items-center space-x-2.5">
+                @php
+                    $isAwaitingSchedule = $isScheduled || $hasCountdown || $isBlankFeed;
+                    $isEffectivelyLive = $liveStream->status === 'live' && ! $isAwaitingSchedule;
+                @endphp
                 <span class="relative flex h-3 w-3 shrink-0">
-                    @if($liveStream->status === 'live')
+                    @if($isEffectivelyLive)
                         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                         <span class="relative inline-flex rounded-full h-3 w-3 bg-[#d9252a]"></span>
+                    @elseif($isAwaitingSchedule)
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-400"></span>
                     @else
                         <span class="relative inline-flex rounded-full h-3 w-3 bg-[#0151d6]"></span>
                     @endif
@@ -611,10 +617,10 @@
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div class="space-y-2">
                         <div class="flex flex-wrap items-center gap-2">
-                            @if($liveStream->status === 'live')
-                                <span class="bg-[#d9252a] text-white text-[10px] font-black uppercase px-2.5 py-0.5 tracking-wider rounded">LIVE NOW</span>
-                            @elseif($liveStream->status === 'scheduled')
+                            @if($isAwaitingSchedule)
                                 <span class="bg-amber-500 text-slate-950 text-[10px] font-black uppercase px-2.5 py-0.5 tracking-wider rounded">SCHEDULED</span>
+                            @elseif($isEffectivelyLive)
+                                <span class="bg-[#d9252a] text-white text-[10px] font-black uppercase px-2.5 py-0.5 tracking-wider rounded">LIVE NOW</span>
                             @else
                                 <span class="bg-slate-700 text-slate-200 text-[10px] font-black uppercase px-2.5 py-0.5 tracking-wider rounded">ON DEMAND</span>
                             @endif
@@ -624,7 +630,18 @@
                             </span>
 
                             <span class="text-xs text-slate-400">
-                                {{ $liveStream->started_at ? 'Started '.$liveStream->started_at->diffForHumans() : 'Kisii TV Digital Broadcast' }}
+                                @if($isAwaitingSchedule)
+                                    {{ $scheduledFormatted ? 'Scheduled: '.$scheduledFormatted : 'Upcoming Broadcast · Kisii TV' }}
+                                @elseif($isEffectivelyLive && ($liveStream->started_at || $liveStream->scheduled_at))
+                                    @php
+                                        $effectiveStart = ($liveStream->scheduled_at && (! $liveStream->started_at || $liveStream->started_at->lt($liveStream->scheduled_at)))
+                                            ? $liveStream->scheduled_at
+                                            : $liveStream->started_at;
+                                    @endphp
+                                    {{ 'Started '.$effectiveStart->diffForHumans() }}
+                                @else
+                                    Kisii TV Digital Broadcast
+                                @endif
                             </span>
                         </div>
 

@@ -13,6 +13,7 @@ use App\Models\StreamAccessPass;
 use App\Services\SodReportExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
@@ -147,6 +148,9 @@ class LiveStreamController extends Controller
             ]);
         }
 
+        $hasFutureSchedule = filled($validated['scheduled_at'] ?? null)
+            && Carbon::parse((string) $validated['scheduled_at'])->isFuture();
+
         LiveStream::create([
             'title' => $validated['title'],
             'slug' => $slug,
@@ -173,7 +177,7 @@ class LiveStreamController extends Controller
             'donation_goal' => $validated['donation_goal'] ?? null,
             'donation_call_to_action' => $validated['donation_call_to_action'] ?? 'Support Kisii TV Live Coverage',
             'scheduled_at' => $validated['scheduled_at'] ?? null,
-            'started_at' => $status === 'live' ? now() : null,
+            'started_at' => ($status === 'live' && $platform !== 'blank' && ! $hasFutureSchedule) ? now() : null,
             'created_by' => auth()->id(),
         ]);
 
@@ -268,10 +272,14 @@ class LiveStreamController extends Controller
                 ]);
         }
 
+        $hasFutureSchedule = filled($validated['scheduled_at'] ?? null)
+            && Carbon::parse((string) $validated['scheduled_at'])->isFuture();
         $startedAt = $liveStream->started_at;
         $endedAt = $liveStream->ended_at;
 
-        if ($status === 'live' && ! $startedAt) {
+        if ($status === 'scheduled' || $platform === 'blank' || $hasFutureSchedule) {
+            $startedAt = null;
+        } elseif ($status === 'live' && ! $startedAt) {
             $startedAt = now();
         } elseif ($status === 'ended' && ! $endedAt) {
             $endedAt = now();
