@@ -658,11 +658,7 @@
                 </div>
 
                 <!-- Share SOD Stream Link Bar -->
-                <div class="pt-3.5 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3" x-data="{ copied: false }">
-                    <div class="text-[11px] text-slate-400">
-                        <span class="font-bold uppercase tracking-wider text-slate-300">Share SOD Link:</span>
-                        <span>Invite friends to watch — each viewer unlocks their own device pass.</span>
-                    </div>
+                <div class="pt-3.5 border-t border-slate-800 flex flex-wrap items-center justify-end gap-3" x-data="{ copied: false }">
 
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                         <a href="https://api.whatsapp.com/send?text={{ urlencode($sodShareText.' - '.$sodShareUrl) }}"
