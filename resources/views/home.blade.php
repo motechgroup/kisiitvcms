@@ -117,8 +117,9 @@
                                                 {{ (float) $heroSpotlight['starting_price'] > 0 ? 'From '.$heroSpotlight['currency'].' '.number_format((float) $heroSpotlight['starting_price'], 0) : 'Free Entry' }}
                                             </span>
                                         @elseif($heroSpotlight['type'] === 'stream' && $heroSpotlight['is_sod'])
+                                            @php $spotPrice = (float) $heroSpotlight['price']; @endphp
                                             <span class="text-[#4d94ff]">
-                                                {{ $heroSpotlight['price'] > 0 ? $heroSpotlight['currency'].' '.number_format($heroSpotlight['price'], 0).' Stream Pass' : 'Free Stream Pass' }}
+                                                {{ $spotPrice > 0 ? $heroSpotlight['currency'].' '.number_format($spotPrice, fmod($spotPrice, 1.0) !== 0.0 ? 2 : 0).' Stream Pass' : 'Free Stream Pass' }}
                                             </span>
                                         @else
                                             <span class="text-red-400">Kisii TV Live Studio</span>

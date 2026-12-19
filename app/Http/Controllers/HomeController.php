@@ -14,6 +14,7 @@ use App\Models\SiteSetting;
 use App\Models\Tag;
 use App\Services\GeoLocationService;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -45,7 +46,7 @@ class HomeController extends Controller
     /**
      * Display the newsroom public homepage.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|Response
     {
         $navCategories = Category::cachedNavCategories();
 
@@ -151,21 +152,24 @@ class HomeController extends Controller
 
         $heroSpotlight = $this->resolveHeroSpotlight($request);
 
-        return view('home', compact(
-            'breakingNews',
-            'navCategories',
-            'heroSpotlight',
-            'leadStory',
-            'secondaryFeatured',
-            'latestNews',
-            'mostRead',
-            'categoryArticles',
-            'liveBlog',
-            'trendingTags',
-            'headerAd',
-            'sidebarAd',
-            'contentAd'
-        ));
+        return response()
+            ->view('home', compact(
+                'breakingNews',
+                'navCategories',
+                'heroSpotlight',
+                'leadStory',
+                'secondaryFeatured',
+                'latestNews',
+                'mostRead',
+                'categoryArticles',
+                'liveBlog',
+                'trendingTags',
+                'headerAd',
+                'sidebarAd',
+                'contentAd'
+            ))
+            ->header('Cache-Control', 'no-cache, private')
+            ->header('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code');
     }
 
     /**

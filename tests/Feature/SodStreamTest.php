@@ -1457,7 +1457,10 @@ class SodStreamTest extends TestCase
     public function test_sod_geoip_ip_lookup_and_fallback_to_standard_price_when_international_price_unset(): void
     {
         Http::fake([
-            'https://ipapi.co/8.8.8.8/country/' => Http::response("US\n", 200),
+            'https://api.country.is/8.8.8.8' => Http::response(['ip' => '8.8.8.8', 'country' => 'US'], 200),
+            'https://api.country.is/1.1.1.1' => Http::response([], 503),
+            'https://ipwho.is/1.1.1.1*' => Http::response(['success' => false], 200),
+            'https://ipapi.co/1.1.1.1/country/' => Http::response("GB\n", 200),
         ]);
 
         $sodWithIntl = LiveStream::factory()->create([
@@ -1465,25 +1468,34 @@ class SodStreamTest extends TestCase
             'is_sod' => true,
             'sod_price' => 400,
             'sod_currency' => 'KES',
-            'sod_international_price' => 15,
+            'sod_international_price' => 15.5,
             'sod_international_currency' => 'USD',
             'status' => 'live',
             'is_active' => true,
         ]);
 
-        // Public US IP resolved via cached GeoIP lookup receives USD 15
-        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
-            ->get(route('sod.show', $sodWithIntl->slug))
-            ->assertOk()
-            ->assertSee('USD 15');
+        // Public US IP resolved via cached GeoIP lookup receives USD 15.50 & non-cacheable proxy headers
+        $response = $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
+            ->get(route('sod.show', $sodWithIntl->slug));
+        $response->assertOk()
+            ->assertSee('USD 15.50')
+            ->assertHeader('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code, Cookie');
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
         // Second request uses cached GeoIP entry (no duplicate HTTP call)
         Http::assertSentCount(1);
         $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
             ->get(route('sod.show', $sodWithIntl->slug))
             ->assertOk()
-            ->assertSee('USD 15');
+            ->assertSee('USD 15.50');
         Http::assertSentCount(1);
+
+        // Reverse-proxy setup where REMOTE_ADDR == SERVER_ADDR uses X-Forwarded-For & GeoIP fallbacks
+        $this->withServerVariables(['REMOTE_ADDR' => '198.244.209.74', 'SERVER_ADDR' => '198.244.209.74'])
+            ->withHeaders(['X-Forwarded-For' => '1.1.1.1, 198.244.209.74'])
+            ->get(route('sod.show', $sodWithIntl->slug))
+            ->assertOk()
+            ->assertSee('USD 15.50');
 
         // Stream without international price falls back to standard KES price globally
         $sodSinglePrice = LiveStream::factory()->create([
@@ -1500,5 +1512,37 @@ class SodStreamTest extends TestCase
             ->get(route('sod.show', $sodSinglePrice->slug))
             ->assertOk()
             ->assertSee('KES 500');
+    }
+
+    public function test_sod_geoip_transient_failure_is_not_cached_as_kenya(): void
+    {
+        Http::fakeSequence()
+            ->pushStatus(503)
+            ->pushStatus(503)
+            ->pushStatus(503)
+            ->push(['ip' => '9.9.9.9', 'country' => 'CA'], 200);
+
+        $sodWithIntl = LiveStream::factory()->create([
+            'title' => 'GeoIP Recovery Stream',
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'sod_international_price' => 10,
+            'sod_international_currency' => 'USD',
+            'status' => 'live',
+            'is_active' => true,
+        ]);
+
+        // First request sees all GeoIP providers unavailable -> falls back temporarily to KE without poisoning cache
+        $this->withServerVariables(['REMOTE_ADDR' => '9.9.9.9'])
+            ->get(route('sod.show', $sodWithIntl->slug))
+            ->assertOk()
+            ->assertSee('KES 300');
+
+        // Next request once GeoIP recovers resolves CA and shows USD 10
+        $this->withServerVariables(['REMOTE_ADDR' => '9.9.9.9'])
+            ->get(route('sod.show', $sodWithIntl->slug))
+            ->assertOk()
+            ->assertSee('USD 10');
     }
 }

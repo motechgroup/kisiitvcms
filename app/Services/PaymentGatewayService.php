@@ -133,12 +133,14 @@ class PaymentGatewayService
         }
 
         try {
+            $requestedCurrency = strtoupper($currency ?: ($gateway->currency ?: 'KES'));
+
             $response = Http::timeout(15)
                 ->withToken($secretKey)
                 ->post('https://api.paystack.co/transaction/initialize', [
                     'email' => $email,
                     'amount' => (int) round($amount * 100),
-                    'currency' => strtoupper($currency ?: ($gateway->currency ?: 'KES')),
+                    'currency' => $requestedCurrency,
                     'reference' => $reference,
                     'callback_url' => $callbackUrl,
                     'metadata' => $metadata,
@@ -149,7 +151,10 @@ class PaymentGatewayService
             }
 
             $error = $response->json('message') ?? 'Paystack could not initialize checkout.';
-            Log::warning('Paystack ticket initialization failed', ['body' => $response->json()]);
+            if (stripos($error, 'currency') !== false) {
+                $error .= " ({$requestedCurrency} must be enabled on your Paystack merchant account, or use PayPal/Flutterwave.)";
+            }
+            Log::warning('Paystack ticket initialization failed', ['currency' => $requestedCurrency, 'body' => $response->json()]);
 
             return ['url' => null, 'error' => $error];
         } catch (\Throwable $e) {

@@ -14,65 +14,15 @@ class GeoLocationService
      */
     public function resolveCountryCode(Request $request): string
     {
-        foreach ([
-            'CF-IPCountry',
-            'CloudFront-Viewer-Country',
-            'X-Country-Code',
-            'X-AppEngine-Country',
-            'X-Geo-Country',
-        ] as $header) {
-            $code = $this->normalizeCountryCode($request->header($header));
-            if ($code !== null) {
-                return $code;
-            }
+        $memoized = $request->attributes->get('_kisiitv_geo_country');
+        if (is_string($memoized) && $memoized !== '') {
+            return $memoized;
         }
 
-        foreach (['GEOIP_COUNTRY_CODE', 'HTTP_CF_IPCOUNTRY', 'HTTP_GEOIP_COUNTRY_CODE'] as $serverKey) {
-            $code = $this->normalizeCountryCode($request->server($serverKey));
-            if ($code !== null) {
-                return $code;
-            }
-        }
+        $code = $this->detectCountryCode($request);
+        $request->attributes->set('_kisiitv_geo_country', $code);
 
-        $ip = trim((string) $request->ip());
-
-        if ($ip === '' || ! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-            return 'KE';
-        }
-
-        return Cache::remember("geoip_country_v1:{$ip}", now()->addHours(24), function () use ($ip): string {
-            try {
-                $response = Http::timeout(2)
-                    ->accept('text/plain')
-                    ->get("https://ipapi.co/{$ip}/country/");
-
-                if ($response->successful()) {
-                    $code = $this->normalizeCountryCode($response->body());
-                    if ($code !== null) {
-                        return $code;
-                    }
-                }
-            } catch (\Throwable) {
-                // Fall back to secondary provider or default 'KE' below.
-            }
-
-            try {
-                $fallback = Http::timeout(2)
-                    ->acceptJson()
-                    ->get("https://ipwho.is/{$ip}", ['fields' => 'success,country_code']);
-
-                if ($fallback->successful() && $fallback->json('success') === true) {
-                    $code = $this->normalizeCountryCode((string) $fallback->json('country_code'));
-                    if ($code !== null) {
-                        return $code;
-                    }
-                }
-            } catch (\Throwable) {
-                // Default cleanly to KE if GeoIP providers time out or are unreachable.
-            }
-
-            return 'KE';
-        });
+        return $code;
     }
 
     /**
@@ -81,6 +31,161 @@ class GeoLocationService
     public function isKenya(Request $request): bool
     {
         return $this->resolveCountryCode($request) === 'KE';
+    }
+
+    /**
+     * Extract the real public client IP, accounting for reverse proxies and CDNs.
+     */
+    public function resolveClientIp(Request $request): ?string
+    {
+        foreach (['CF-Connecting-IP', 'True-Client-IP', 'X-Real-IP'] as $header) {
+            $candidate = $this->firstPublicIp((string) $request->header($header));
+            if ($candidate !== null) {
+                return $candidate;
+            }
+        }
+
+        $forwarded = $this->firstPublicIp((string) $request->header('X-Forwarded-For'));
+        $requestIp = trim((string) $request->ip());
+        $serverAddr = trim((string) $request->server('SERVER_ADDR'));
+
+        if ($requestIp !== '' && $requestIp !== $serverAddr && $this->isPublicIp($requestIp)) {
+            // Prefer leftmost public X-Forwarded-For IP if the direct peer is also proxied
+            return $forwarded ?? $requestIp;
+        }
+
+        if ($forwarded !== null) {
+            return $forwarded;
+        }
+
+        return $this->isPublicIp($requestIp) && $requestIp !== $serverAddr ? $requestIp : null;
+    }
+
+    protected function detectCountryCode(Request $request): string
+    {
+        foreach ([
+            'CF-IPCountry',
+            'CloudFront-Viewer-Country',
+            'X-Vercel-IP-Country',
+            'Fastly-GeoIP-CountryCode',
+            'X-Country-Code',
+            'X-AppEngine-Country',
+            'X-Geo-Country',
+            'X-GeoIP-Country-Code',
+        ] as $header) {
+            $code = $this->normalizeCountryCode($request->header($header));
+            if ($code !== null) {
+                return $code;
+            }
+        }
+
+        foreach (['GEOIP_COUNTRY_CODE', 'HTTP_CF_IPCOUNTRY', 'HTTP_GEOIP_COUNTRY_CODE', 'MM_COUNTRY_CODE'] as $serverKey) {
+            $code = $this->normalizeCountryCode($request->server($serverKey));
+            if ($code !== null) {
+                return $code;
+            }
+        }
+
+        $ip = $this->resolveClientIp($request);
+        if ($ip === null) {
+            return 'KE';
+        }
+
+        $cacheKey = "geoip_country_v2:{$ip}";
+        $cached = Cache::get($cacheKey);
+        if (is_string($cached)) {
+            $normalizedCached = $this->normalizeCountryCode($cached);
+            if ($normalizedCached !== null) {
+                return $normalizedCached;
+            }
+        }
+
+        $resolved = $this->lookupIpCountry($ip);
+        if ($resolved !== null) {
+            // Only cache confirmed GeoIP responses so transient network/rate-limit errors do not lock visitors on KE.
+            Cache::put($cacheKey, $resolved, now()->addHours(24));
+
+            return $resolved;
+        }
+
+        return 'KE';
+    }
+
+    protected function lookupIpCountry(string $ip): ?string
+    {
+        try {
+            $primary = Http::connectTimeout(2)
+                ->timeout(3)
+                ->withHeaders(['User-Agent' => 'KisiiTV/1.0'])
+                ->acceptJson()
+                ->get("https://api.country.is/{$ip}");
+
+            if ($primary->successful()) {
+                $code = $this->normalizeCountryCode($primary->json('country'));
+                if ($code !== null) {
+                    return $code;
+                }
+            }
+        } catch (\Throwable) {
+            // Continue to next GeoIP provider.
+        }
+
+        try {
+            $secondary = Http::connectTimeout(2)
+                ->timeout(3)
+                ->withHeaders(['User-Agent' => 'KisiiTV/1.0'])
+                ->acceptJson()
+                ->get("https://ipwho.is/{$ip}", ['fields' => 'success,country_code']);
+
+            if ($secondary->successful() && $secondary->json('success') === true) {
+                $code = $this->normalizeCountryCode($secondary->json('country_code'));
+                if ($code !== null) {
+                    return $code;
+                }
+            }
+        } catch (\Throwable) {
+            // Continue to next GeoIP provider.
+        }
+
+        try {
+            $tertiary = Http::connectTimeout(2)
+                ->timeout(3)
+                ->withHeaders(['User-Agent' => 'KisiiTV/1.0'])
+                ->accept('text/plain')
+                ->get("https://ipapi.co/{$ip}/country/");
+
+            if ($tertiary->successful()) {
+                $code = $this->normalizeCountryCode($tertiary->body());
+                if ($code !== null) {
+                    return $code;
+                }
+            }
+        } catch (\Throwable) {
+            // Fall through to null.
+        }
+
+        return null;
+    }
+
+    protected function firstPublicIp(string $raw): ?string
+    {
+        if (trim($raw) === '') {
+            return null;
+        }
+
+        foreach (explode(',', $raw) as $part) {
+            $ip = trim($part);
+            if ($this->isPublicIp($ip)) {
+                return $ip;
+            }
+        }
+
+        return null;
+    }
+
+    protected function isPublicIp(string $ip): bool
+    {
+        return $ip !== '' && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
     }
 
     protected function normalizeCountryCode(mixed $raw): ?string

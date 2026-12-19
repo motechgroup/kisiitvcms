@@ -729,6 +729,12 @@
                     <form method="POST" action="{{ route('sod.purchase', $liveStream->slug) }}" class="p-6 space-y-4">
                         @csrf
 
+                        @if(session('error'))
+                            <div class="p-3.5 bg-red-50 border border-red-200 border-l-4 border-l-[#d9252a] text-red-900 text-xs space-y-1 font-medium">
+                                <p>{{ session('error') }}</p>
+                            </div>
+                        @endif
+
                         @if($errors->any())
                             <div class="p-3.5 bg-red-50 border border-red-200 border-l-4 border-l-[#d9252a] text-red-900 text-xs space-y-1 font-medium">
                                 @foreach($errors->all() as $error)

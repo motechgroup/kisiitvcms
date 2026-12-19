@@ -35,7 +35,8 @@
                 <div class="flex items-center justify-between p-4 bg-[#f7f7f7] border border-neutral-200">
                     <div>
                         <span class="block text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">Amount Due</span>
-                        <span class="text-2xl font-black font-mono text-emerald-700">{{ $pass->currency }} {{ number_format((float) $pass->amount, 0) }}</span>
+                        @php $amt = (float) $pass->amount; @endphp
+                        <span class="text-2xl font-black font-mono text-emerald-700">{{ $pass->currency }} {{ number_format($amt, fmod($amt, 1.0) !== 0.0 ? 2 : 0) }}</span>
                     </div>
                     <div class="text-right">
                         <span class="block text-[10px] font-bold uppercase tracking-[0.12em] text-neutral-500">Payment Method</span>

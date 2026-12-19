@@ -15,6 +15,7 @@ use App\Services\SmsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -35,7 +36,7 @@ class SodStreamController extends Controller
      * Display the SOD (Streaming On Demand) player or paywall gate.
      * Raw embed URLs are NEVER rendered in HTML unless this exact browser/device holds a valid paid pass.
      */
-    public function show(Request $request, LiveStream $liveStream): View|RedirectResponse
+    public function show(Request $request, LiveStream $liveStream): View|RedirectResponse|Response
     {
         if (! $liveStream->is_sod) {
             return redirect()->route('live.show', $liveStream->slug);
@@ -84,26 +85,29 @@ class SodStreamController extends Controller
         $canonicalUrl = $liveStream->sodUrl();
         $ogUrl = $request->fullUrl();
 
-        return view('live.sod', compact(
-            'liveStream',
-            'hasAccess',
-            'canPlayStream',
-            'isScheduled',
-            'isBlankFeed',
-            'activePass',
-            'isStaffPreview',
-            'activeGateways',
-            'navCategories',
-            'pricing',
-            'countryCode',
-            'title',
-            'metaDescription',
-            'ogTitle',
-            'ogDescription',
-            'ogImage',
-            'canonicalUrl',
-            'ogUrl'
-        ));
+        return response()
+            ->view('live.sod', compact(
+                'liveStream',
+                'hasAccess',
+                'canPlayStream',
+                'isScheduled',
+                'isBlankFeed',
+                'activePass',
+                'isStaffPreview',
+                'activeGateways',
+                'navCategories',
+                'pricing',
+                'countryCode',
+                'title',
+                'metaDescription',
+                'ogTitle',
+                'ogDescription',
+                'ogImage',
+                'canonicalUrl',
+                'ogUrl'
+            ))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+            ->header('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code, Cookie');
     }
 
     /**
@@ -275,7 +279,7 @@ class SodStreamController extends Controller
     /**
      * Fallback manual/test checkout page for SOD when gateway is not hosted-redirect.
      */
-    public function checkout(StreamAccessPass $pass): View|RedirectResponse
+    public function checkout(StreamAccessPass $pass): View|RedirectResponse|Response
     {
         $pass->load(['liveStream', 'paymentGateway']);
 
@@ -286,7 +290,10 @@ class SodStreamController extends Controller
         $navCategories = Category::cachedNavCategories();
         $isMpesaCheckout = $pass->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
 
-        return view('live.sod-checkout', compact('pass', 'navCategories', 'isMpesaCheckout'));
+        return response()
+            ->view('live.sod-checkout', compact('pass', 'navCategories', 'isMpesaCheckout'))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+            ->header('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code, Cookie');
     }
 
     /**
