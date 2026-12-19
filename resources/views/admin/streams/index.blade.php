@@ -51,7 +51,9 @@
         }
         this.editModalOpen = true;
     }
-}">
+}"
+x-effect="document.body.classList.toggle('overflow-hidden', createModalOpen || editModalOpen)"
+@keydown.escape.window="createModalOpen = false; editModalOpen = false">
 
     <!-- Stats Overview Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -362,16 +364,20 @@
 
     <!-- CREATE LIVE STREAM MODAL -->
     <div x-show="createModalOpen" x-cloak style="display: none;"
-        class="fixed inset-0 z-50 overflow-y-auto bg-black/60 flex items-center justify-center p-4"
-        x-transition>
-        <div @click.outside="createModalOpen = false" class="bg-white w-full max-w-xl border border-neutral-200 border-t-4 border-t-[#d9252a] overflow-hidden">
-            <div class="bg-[#f7f7f7] text-[#141414] border-b border-neutral-200 px-6 py-4 flex items-center justify-between">
-                <h3 class="text-sm font-black uppercase tracking-tight font-headline">Add New Live Stream Broadcast</h3>
-                <button type="button" @click="createModalOpen = false" class="text-neutral-500 hover:text-[#141414] text-xl font-bold cursor-pointer">&times;</button>
+        role="dialog" aria-modal="true" aria-labelledby="create-stream-modal-title"
+        @click.self="createModalOpen = false"
+        class="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+        x-transition.opacity>
+        <div class="bg-white w-full max-w-2xl max-h-[90vh] flex flex-col border border-neutral-200 border-t-4 border-t-[#d9252a] shadow-2xl overflow-hidden">
+            <div class="shrink-0 bg-[#f7f7f7] text-[#141414] border-b border-neutral-200 px-5 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+                <h3 id="create-stream-modal-title" class="text-sm font-black uppercase tracking-tight font-headline">Add New Live Stream Broadcast</h3>
+                <button type="button" @click="createModalOpen = false" aria-label="Close modal" class="w-8 h-8 flex items-center justify-center text-neutral-500 hover:text-[#141414] hover:bg-neutral-200 text-xl font-bold cursor-pointer transition">&times;</button>
             </div>
 
-            <form method="POST" action="{{ route('admin.streams.store') }}" enctype="multipart/form-data" class="p-6 space-y-4 text-xs">
+            <form method="POST" action="{{ route('admin.streams.store') }}" enctype="multipart/form-data" class="flex-1 flex flex-col min-h-0 overflow-hidden">
                 @csrf
+
+                <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 text-xs">
 
                 <div>
                     <label class="block font-bold uppercase text-slate-700 mb-1">Stream / Event Title *</label>
@@ -538,8 +544,10 @@
                     </label>
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-4 border-t border-neutral-200">
-                    <button type="button" @click="createModalOpen = false" class="px-4 py-2 border border-neutral-300 bg-white text-[#141414] text-xs font-bold uppercase cursor-pointer hover:border-[#141414]">Cancel</button>
+                </div>
+
+                <div class="shrink-0 px-5 sm:px-6 py-3.5 bg-[#f7f7f7] border-t border-neutral-200 flex items-center justify-end gap-2">
+                    <button type="button" @click="createModalOpen = false" class="px-4 py-2 border border-neutral-300 bg-white text-[#141414] text-xs font-bold uppercase cursor-pointer hover:border-[#141414] transition">Cancel</button>
                     <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition">
                         Save &amp; Launch Stream
                     </button>
@@ -550,18 +558,22 @@
 
     <!-- EDIT LIVE STREAM MODAL -->
     <div x-show="editModalOpen" x-cloak style="display: none;"
-        class="fixed inset-0 z-50 overflow-y-auto bg-black/60 flex items-center justify-center p-4"
-        x-transition>
-        <div @click.outside="editModalOpen = false" class="bg-white w-full max-w-xl border border-neutral-200 border-t-4 border-t-[#0151d6] overflow-hidden">
-            <div class="bg-[#f7f7f7] text-[#141414] border-b border-neutral-200 px-6 py-4 flex items-center justify-between">
-                <h3 class="text-sm font-black uppercase tracking-tight font-headline">Edit Live Stream Broadcast</h3>
-                <button type="button" @click="editModalOpen = false" class="text-neutral-500 hover:text-[#141414] text-xl font-bold cursor-pointer">&times;</button>
+        role="dialog" aria-modal="true" aria-labelledby="edit-stream-modal-title"
+        @click.self="editModalOpen = false"
+        class="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+        x-transition.opacity>
+        <div class="bg-white w-full max-w-2xl max-h-[90vh] flex flex-col border border-neutral-200 border-t-4 border-t-[#0151d6] shadow-2xl overflow-hidden">
+            <div class="shrink-0 bg-[#f7f7f7] text-[#141414] border-b border-neutral-200 px-5 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+                <h3 id="edit-stream-modal-title" class="text-sm font-black uppercase tracking-tight font-headline">Edit Live Stream Broadcast</h3>
+                <button type="button" @click="editModalOpen = false" aria-label="Close modal" class="w-8 h-8 flex items-center justify-center text-neutral-500 hover:text-[#141414] hover:bg-neutral-200 text-xl font-bold cursor-pointer transition">&times;</button>
             </div>
 
             <template x-if="activeStream">
-                <form method="POST" :action="'/admin/streams/' + activeStream.slug" enctype="multipart/form-data" class="p-6 space-y-4 text-xs">
+                <form method="POST" :action="'/admin/streams/' + activeStream.slug" enctype="multipart/form-data" class="flex-1 flex flex-col min-h-0 overflow-hidden">
                     @csrf
                     @method('PUT')
+
+                    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 text-xs">
 
                     <div>
                         <label class="block font-bold uppercase text-slate-700 mb-1">Stream / Event Title *</label>
@@ -718,8 +730,10 @@
                         </label>
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-4 border-t border-neutral-200">
-                        <button type="button" @click="editModalOpen = false" class="px-4 py-2 border border-neutral-300 bg-white text-[#141414] text-xs font-bold uppercase cursor-pointer hover:border-[#141414]">Cancel</button>
+                    </div>
+
+                    <div class="shrink-0 px-5 sm:px-6 py-3.5 bg-[#f7f7f7] border-t border-neutral-200 flex items-center justify-end gap-2">
+                        <button type="button" @click="editModalOpen = false" class="px-4 py-2 border border-neutral-300 bg-white text-[#141414] text-xs font-bold uppercase cursor-pointer hover:border-[#141414] transition">Cancel</button>
                         <button type="submit" class="px-5 py-2 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition">
                             Save Changes
                         </button>
