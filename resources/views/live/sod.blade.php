@@ -817,10 +817,6 @@
                             </div>
                         @endif
 
-                        <div class="p-3.5 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-[#0151d6] text-[11px] text-neutral-600 leading-relaxed">
-                            <strong class="text-[#141414]">Anti-Sharing Protection:</strong> Once payment is confirmed, this stream unlocks strictly on this browser/device. If you share the link, other viewers will see the checkout prompt.
-                        </div>
-
                         <button type="submit"
                             class="w-full py-3.5 px-6 bg-[#141414] hover:bg-[#0151d6] text-white font-bold uppercase tracking-[0.12em] text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
