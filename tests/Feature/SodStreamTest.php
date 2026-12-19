@@ -1357,4 +1357,148 @@ class SodStreamTest extends TestCase
         $this->assertSame('200.00', $summaryMap['TOTAL REVOKED'][7]);
         $this->assertSame('1250.50', $summaryMap['GRAND TOTAL (ALL TRANSACTIONS)'][7]);
     }
+
+    public function test_sod_location_based_pricing_charges_kenya_kes_and_international_usd(): void
+    {
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => [
+                    'authorization_url' => 'https://checkout.paystack.com/sod-intl-session',
+                ],
+            ], 200),
+        ]);
+
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_intl_pricing_123', 'is_active' => true]);
+
+        // Admin creates SOD stream with KES 300 (Kenya) and USD 10 (International)
+        $this->actingAs($this->superAdmin)->post(route('admin.streams.store'), [
+            'title' => 'Global Gusii Festival Live',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=globalFest9',
+            'status' => 'live',
+            'is_active' => 1,
+            'is_sod' => 1,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'sod_international_price' => 10,
+            'sod_international_currency' => 'USD',
+            'promote_in_header' => 1,
+        ])->assertRedirect(route('admin.streams.index'));
+
+        $sod = LiveStream::where('title', 'Global Gusii Festival Live')->firstOrFail();
+        $this->assertSame(300.0, (float) $sod->sod_price);
+        $this->assertSame('KES', $sod->sod_currency);
+        $this->assertSame(10.0, (float) $sod->sod_international_price);
+        $this->assertSame('USD', $sod->sod_international_currency);
+
+        // Admin list displays both local & international prices
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.index'))
+            ->assertOk()
+            ->assertSee('SOD · KES 300')
+            ->assertSee('Intl: USD 10');
+
+        // 1. Visitor inside Kenya sees KES 300 and M-Pesa available
+        auth()->logout();
+        $this->withHeaders(['CF-IPCountry' => 'KE'])
+            ->get(route('sod.show', $sod->slug))
+            ->assertOk()
+            ->assertSee('KES 300')
+            ->assertSee('value="mpesa" x-model="gateway"', false)
+            ->assertDontSee('USD 10');
+
+        // Kenyan visitor header promo banner shows KES 300
+        $this->withHeaders(['CF-IPCountry' => 'KE'])
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('KES 300');
+
+        // 2. Visitor outside Kenya (US) sees USD 10 and M-Pesa is excluded
+        $this->withHeaders(['CF-IPCountry' => 'US'])
+            ->get(route('sod.show', $sod->slug))
+            ->assertOk()
+            ->assertSee('USD 10')
+            ->assertDontSee('KES 300')
+            ->assertDontSee('value="mpesa" x-model="gateway"', false);
+
+        // International visitor header promo banner shows USD 10
+        $this->withHeaders(['CF-IPCountry' => 'US'])
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('USD 10');
+
+        // 3. International purchase resolves USD 10 server-side & ignores forced mpesa gateway
+        $purchase = $this->withHeaders(['CF-IPCountry' => 'US'])
+            ->post(route('sod.purchase', $sod->slug), [
+                'buyer_name' => 'Diaspora Viewer',
+                'buyer_email' => 'diaspora@example.com',
+                'gateway_code' => 'mpesa',
+            ]);
+
+        $purchase->assertRedirect('https://checkout.paystack.com/sod-intl-session');
+
+        $this->assertDatabaseHas('stream_access_passes', [
+            'live_stream_id' => $sod->id,
+            'buyer_email' => 'diaspora@example.com',
+            'gateway_code' => 'paystack',
+            'amount' => 10.00,
+            'currency' => 'USD',
+        ]);
+
+        Http::assertSent(function ($request): bool {
+            return $request->url() === 'https://api.paystack.co/transaction/initialize'
+                && ($request['currency'] ?? null) === 'USD'
+                && ($request['amount'] ?? null) === 1000;
+        });
+    }
+
+    public function test_sod_geoip_ip_lookup_and_fallback_to_standard_price_when_international_price_unset(): void
+    {
+        Http::fake([
+            'https://ipapi.co/8.8.8.8/country/' => Http::response("US\n", 200),
+        ]);
+
+        $sodWithIntl = LiveStream::factory()->create([
+            'title' => 'GeoIP Event With Intl Price',
+            'is_sod' => true,
+            'sod_price' => 400,
+            'sod_currency' => 'KES',
+            'sod_international_price' => 15,
+            'sod_international_currency' => 'USD',
+            'status' => 'live',
+            'is_active' => true,
+        ]);
+
+        // Public US IP resolved via cached GeoIP lookup receives USD 15
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
+            ->get(route('sod.show', $sodWithIntl->slug))
+            ->assertOk()
+            ->assertSee('USD 15');
+
+        // Second request uses cached GeoIP entry (no duplicate HTTP call)
+        Http::assertSentCount(1);
+        $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
+            ->get(route('sod.show', $sodWithIntl->slug))
+            ->assertOk()
+            ->assertSee('USD 15');
+        Http::assertSentCount(1);
+
+        // Stream without international price falls back to standard KES price globally
+        $sodSinglePrice = LiveStream::factory()->create([
+            'title' => 'Worldwide Standard Price Stream',
+            'is_sod' => true,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+            'sod_international_price' => null,
+            'status' => 'live',
+            'is_active' => true,
+        ]);
+
+        $this->withHeaders(['CF-IPCountry' => 'GB'])
+            ->get(route('sod.show', $sodSinglePrice->slug))
+            ->assertOk()
+            ->assertSee('KES 500');
+    }
 }

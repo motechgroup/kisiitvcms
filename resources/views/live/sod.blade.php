@@ -4,9 +4,9 @@
 
 @section('content')
 @php
-    $currency = $liveStream->sod_currency ?: 'KES';
-    $price = (float) $liveStream->sod_price;
-    $formattedPrice = number_format($price, 0);
+    $currency = $pricing['currency'] ?? ($liveStream->sod_currency ?: 'KES');
+    $price = (float) ($pricing['price'] ?? $liveStream->sod_price);
+    $formattedPrice = number_format($price, fmod($price, 1.0) !== 0.0 ? 2 : 0);
     $defaultGateway = old('gateway_code', $activeGateways->first()?->code ?? 'paystack');
     $posterUrl = $liveStream->posterUrl();
     $scheduledIso = $liveStream->scheduled_at?->toIso8601String();
@@ -743,10 +743,10 @@
 
                         <div>
                             <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-1.5">
-                                Phone Number (M-Pesa / Mobile Money)
+                                {{ $currency === 'KES' ? 'Phone Number (M-Pesa / Mobile Money)' : 'Phone Number (SMS / WhatsApp Receipt)' }}
                             </label>
                             <input type="text" name="buyer_phone" value="{{ old('buyer_phone') }}"
-                                placeholder="e.g. 0712345678 or 254712345678"
+                                placeholder="{{ $currency === 'KES' ? 'e.g. 0712345678 or 254712345678' : 'e.g. +14155550123 or email below' }}"
                                 class="w-full px-3.5 py-2.5 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#0151d6] text-[#141414] text-sm placeholder-neutral-400 outline-none transition">
                         </div>
 

@@ -12,6 +12,8 @@ use App\Models\LiveBlog;
 use App\Models\LiveStream;
 use App\Models\SiteSetting;
 use App\Models\Tag;
+use App\Services\GeoLocationService;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class HomeController extends Controller
@@ -43,7 +45,7 @@ class HomeController extends Controller
     /**
      * Display the newsroom public homepage.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
         $navCategories = Category::cachedNavCategories();
 
@@ -147,7 +149,7 @@ class HomeController extends Controller
         $sidebarAd = $adPlacements->get('sidebar-mrec')?->activeAdvertisement();
         $contentAd = $adPlacements->get('content-billboard')?->activeAdvertisement();
 
-        $heroSpotlight = $this->resolveHeroSpotlight();
+        $heroSpotlight = $this->resolveHeroSpotlight($request);
 
         return view('home', compact(
             'breakingNews',
@@ -171,7 +173,7 @@ class HomeController extends Controller
      *
      * @return array<string, mixed>|null
      */
-    protected function resolveHeroSpotlight(): ?array
+    protected function resolveHeroSpotlight(?Request $request = null): ?array
     {
         $type = (string) SiteSetting::get('hero_spotlight_type', '');
         $id = (int) SiteSetting::get('hero_spotlight_id', 0);
@@ -206,6 +208,11 @@ class HomeController extends Controller
                 return null;
             }
 
+            $countryCode = $request
+                ? app(GeoLocationService::class)->resolveCountryCode($request)
+                : 'KE';
+            $pricing = $stream->resolveSodPricing($countryCode);
+
             return [
                 'type' => 'stream',
                 'is_sod' => (bool) $stream->is_sod,
@@ -217,8 +224,8 @@ class HomeController extends Controller
                 'scheduled_label' => $stream->scheduled_at
                     ? $stream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j, Y · g:i A').' EAT'
                     : null,
-                'price' => (float) $stream->sod_price,
-                'currency' => $stream->sod_currency ?: 'KES',
+                'price' => (float) $pricing['price'],
+                'currency' => $pricing['currency'],
                 'poster_url' => $stream->posterUrl(),
                 'url' => $stream->is_sod ? $stream->sodUrl() : route('live.index'),
             ];

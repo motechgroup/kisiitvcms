@@ -217,13 +217,20 @@ class MpesaService
 
     /**
      * Return active payment gateways for Ticketing & SOD, ensuring M-Pesa is available
-     * without enabling M-Pesa on Donations.
+     * for KES transactions while excluding M-Pesa for non-KES (e.g. USD) pricing.
      *
      * @return Collection<int, PaymentGateway>
      */
-    public static function gatewaysForTicketingAndSod(): Collection
+    public static function gatewaysForTicketingAndSod(?string $currency = null): Collection
     {
         $gateways = PaymentGateway::cachedActivePublic()->values();
+        $allowsMpesa = $currency === null || strtoupper(trim($currency)) === 'KES';
+
+        if (! $allowsMpesa) {
+            return $gateways
+                ->filter(fn (PaymentGateway $gw): bool => $gw->code !== 'mpesa')
+                ->values();
+        }
 
         if (! self::isCheckoutConfigured()) {
             return $gateways;

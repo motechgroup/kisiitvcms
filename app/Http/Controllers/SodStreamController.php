@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\StreamAccessPass;
+use App\Services\GeoLocationService;
 use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
 use App\Services\SecurityShieldService;
@@ -26,7 +27,8 @@ class SodStreamController extends Controller
     public function __construct(
         protected PaymentGatewayService $gatewayService,
         protected SmsService $smsService,
-        protected MpesaService $mpesaService
+        protected MpesaService $mpesaService,
+        protected GeoLocationService $geoLocationService
     ) {}
 
     /**
@@ -46,7 +48,9 @@ class SodStreamController extends Controller
         }
 
         $navCategories = Category::cachedNavCategories();
-        $activeGateways = MpesaService::gatewaysForTicketingAndSod();
+        $countryCode = $this->geoLocationService->resolveCountryCode($request);
+        $pricing = $liveStream->resolveSodPricing($countryCode);
+        $activeGateways = MpesaService::gatewaysForTicketingAndSod($pricing['currency']);
 
         $activePass = $this->resolveAuthorizedPass($request, $liveStream);
         $hasAccess = $activePass !== null || $isStaffPreview;
@@ -62,9 +66,11 @@ class SodStreamController extends Controller
             $liveStream->increment('viewer_count');
         }
 
-        $currency = $liveStream->sod_currency ?: 'KES';
-        $priceLabel = (float) $liveStream->sod_price > 0
-            ? $currency.' '.number_format((float) $liveStream->sod_price, 0)
+        $currency = $pricing['currency'];
+        $resolvedPrice = (float) $pricing['price'];
+        $priceDecimals = fmod($resolvedPrice, 1.0) !== 0.0 ? 2 : 0;
+        $priceLabel = $resolvedPrice > 0
+            ? $currency.' '.number_format($resolvedPrice, $priceDecimals)
             : 'Free Pass';
         $scheduleNote = ($isScheduled || $liveStream->hasUpcomingCountdown()) && $liveStream->scheduled_at
             ? ' Scheduled for '.$liveStream->scheduled_at->timezone('Africa/Nairobi')->format('D, M j, Y \a\t g:i A').' EAT.'
@@ -88,6 +94,8 @@ class SodStreamController extends Controller
             'isStaffPreview',
             'activeGateways',
             'navCategories',
+            'pricing',
+            'countryCode',
             'title',
             'metaDescription',
             'ogTitle',
@@ -115,7 +123,11 @@ class SodStreamController extends Controller
             'buyer_email.required_without' => 'Enter your phone number or email address to unlock this stream.',
         ]);
 
-        $amount = max(0, (float) $liveStream->sod_price);
+        $countryCode = $this->geoLocationService->resolveCountryCode($request);
+        $pricing = $liveStream->resolveSodPricing($countryCode);
+        $amount = max(0, (float) $pricing['price']);
+        $passCurrency = $pricing['currency'];
+
         $normalizedPhone = filled($validated['buyer_phone'] ?? null)
             ? $this->smsService->normalizePhone((string) $validated['buyer_phone'])
             : null;
@@ -126,14 +138,18 @@ class SodStreamController extends Controller
             ? trim((string) $validated['buyer_name'])
             : (auth()->user()?->name ?: 'SOD Viewer');
 
-        $availableGateways = MpesaService::gatewaysForTicketingAndSod();
-        $gatewayCode = $validated['gateway_code']
+        $availableGateways = MpesaService::gatewaysForTicketingAndSod($passCurrency);
+        $requestedGateway = $validated['gateway_code'] ?? null;
+        if ($passCurrency !== 'KES' && $requestedGateway === 'mpesa') {
+            $requestedGateway = null;
+        }
+        $gatewayCode = $requestedGateway
             ?: $availableGateways->first()?->code
-            ?: 'paystack';
-        $isMpesaCheckout = $gatewayCode === 'mpesa' && MpesaService::isCheckoutConfigured();
+            ?: ($passCurrency === 'KES' ? 'paystack' : '');
+        $isMpesaCheckout = $passCurrency === 'KES' && $gatewayCode === 'mpesa' && MpesaService::isCheckoutConfigured();
         $gateway = $isMpesaCheckout
             ? PaymentGateway::where('code', 'mpesa')->first()
-            : PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first();
+            : ($gatewayCode !== '' ? PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first() : null);
 
         $pass = StreamAccessPass::create([
             'live_stream_id' => $liveStream->id,
@@ -145,10 +161,14 @@ class SodStreamController extends Controller
             'buyer_email' => $buyerEmail,
             'buyer_phone' => $normalizedPhone,
             'amount' => $amount,
-            'currency' => $liveStream->sod_currency ?: ($gateway?->currency ?: 'KES'),
+            'currency' => $passCurrency,
             'status' => 'pending',
             'access_token' => StreamAccessPass::generateAccessToken(),
             'expires_at' => $liveStream->defaultPassExpiresAt(),
+            'metadata' => [
+                'pricing_country' => $countryCode,
+                'is_international_pricing' => $pricing['is_international'],
+            ],
         ]);
 
         // If price is 0, unlock immediately bound to this device
@@ -157,10 +177,10 @@ class SodStreamController extends Controller
         }
 
         if (! $gateway && ! $isMpesaCheckout) {
-            return back()->withInput()->with('error', 'No active payment gateway is currently configured.');
+            return back()->withInput()->with('error', 'No active payment gateway is currently configured for '.$passCurrency.'.');
         }
 
-        // M-Pesa Daraja STK Push Checkout (SOD Only)
+        // M-Pesa Daraja STK Push Checkout (SOD Only, KES only)
         if ($isMpesaCheckout) {
             if ($normalizedPhone) {
                 $stk = $this->mpesaService->initiateCheckoutStkPush(
@@ -204,7 +224,40 @@ class SodStreamController extends Controller
                     'live_stream_id' => $liveStream->id,
                     'stream_title' => $liveStream->title,
                     'buyer_phone' => $normalizedPhone,
-                ]
+                    'pricing_country' => $countryCode,
+                ],
+                currency: $passCurrency
+            );
+
+            if ($init['url']) {
+                return redirect()->away($init['url']);
+            }
+
+            if ($init['error']) {
+                return back()->withInput()->with('error', $init['error']);
+            }
+        }
+
+        // Direct hosted Flutterwave checkout
+        if ($gateway && $gateway->code === 'flutterwave') {
+            $callbackUrl = route('sod.callback', [
+                'gateway' => 'flutterwave',
+                'order' => $pass->order_reference,
+            ]);
+
+            $init = $this->gatewayService->initializeFlutterwavePayment(
+                gateway: $gateway,
+                amount: $amount,
+                reference: $pass->order_reference,
+                callbackUrl: $callbackUrl,
+                customer: [
+                    'name' => $buyerName,
+                    'email' => $buyerEmail ?: 'sod@kisiitv.co.ke',
+                    'phone' => $normalizedPhone,
+                    'title' => $liveStream->title,
+                    'description' => "Kisii TV SOD Pass ({$passCurrency} {$amount})",
+                ],
+                currency: $passCurrency
             );
 
             if ($init['url']) {

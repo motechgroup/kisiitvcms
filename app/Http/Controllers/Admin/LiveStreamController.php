@@ -80,6 +80,8 @@ class LiveStreamController extends Controller
             'is_sod' => ['nullable', 'boolean'],
             'sod_price' => ['nullable', 'numeric', 'min:0'],
             'sod_currency' => ['nullable', 'string', 'max:10'],
+            'sod_international_price' => ['nullable', 'numeric', 'min:0'],
+            'sod_international_currency' => ['nullable', 'string', 'max:10'],
             'serve_on_main_live' => ['nullable', 'boolean'],
             'promote_in_header' => ['nullable', 'boolean'],
             'donations_enabled' => ['nullable', 'boolean'],
@@ -159,6 +161,12 @@ class LiveStreamController extends Controller
             'is_sod' => $isSod,
             'sod_price' => $isSod ? (float) ($validated['sod_price'] ?? 0) : 0,
             'sod_currency' => strtoupper((string) ($validated['sod_currency'] ?? 'KES')),
+            'sod_international_price' => ($isSod && filled($validated['sod_international_price'] ?? null))
+                ? (float) $validated['sod_international_price']
+                : null,
+            'sod_international_currency' => $isSod
+                ? (strtoupper(trim((string) ($validated['sod_international_currency'] ?? 'USD'))) ?: 'USD')
+                : 'USD',
             'serve_on_main_live' => $serveOnMainLive,
             'promote_in_header' => $promoteInHeader,
             'donations_enabled' => $isSod ? false : $request->boolean('donations_enabled', true),
@@ -198,6 +206,8 @@ class LiveStreamController extends Controller
             'is_sod' => ['nullable', 'boolean'],
             'sod_price' => ['nullable', 'numeric', 'min:0'],
             'sod_currency' => ['nullable', 'string', 'max:10'],
+            'sod_international_price' => ['nullable', 'numeric', 'min:0'],
+            'sod_international_currency' => ['nullable', 'string', 'max:10'],
             'serve_on_main_live' => ['nullable', 'boolean'],
             'promote_in_header' => ['nullable', 'boolean'],
             'donations_enabled' => ['nullable', 'boolean'],
@@ -280,6 +290,12 @@ class LiveStreamController extends Controller
             'is_sod' => $isSod,
             'sod_price' => $isSod ? (float) ($validated['sod_price'] ?? 0) : 0,
             'sod_currency' => strtoupper((string) ($validated['sod_currency'] ?? 'KES')),
+            'sod_international_price' => ($isSod && filled($validated['sod_international_price'] ?? null))
+                ? (float) $validated['sod_international_price']
+                : null,
+            'sod_international_currency' => $isSod
+                ? (strtoupper(trim((string) ($validated['sod_international_currency'] ?? 'USD'))) ?: 'USD')
+                : 'USD',
             'serve_on_main_live' => $serveOnMainLive,
             'promote_in_header' => $promoteInHeader,
             'donations_enabled' => $isSod ? false : $request->boolean('donations_enabled', false),

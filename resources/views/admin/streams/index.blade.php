@@ -29,6 +29,9 @@
         return `${dateStr} ${hh}:${mm}:00`;
     },
     openEditStream(stream, localScheduled) {
+        if (!stream.sod_international_currency) {
+            stream.sod_international_currency = 'USD';
+        }
         this.activeStream = stream;
         if (localScheduled) {
             const parts = localScheduled.split(' ');
@@ -132,6 +135,11 @@
                                         <span class="bg-[#0151d6] text-white text-[9px] font-bold uppercase tracking-wider px-2 py-0.5">
                                             SOD · {{ $stream->sod_currency }} {{ number_format((float) $stream->sod_price, 0) }}
                                         </span>
+                                        @if($stream->sod_international_price !== null)
+                                            <span class="bg-[#f7f7f7] border border-neutral-300 text-[#0151d6] text-[9px] font-bold uppercase px-1.5 py-0.5">
+                                                Intl: {{ $stream->sod_international_currency ?: 'USD' }} {{ number_format((float) $stream->sod_international_price, fmod((float) $stream->sod_international_price, 1.0) !== 0.0 ? 2 : 0) }}
+                                            </span>
+                                        @endif
                                         <span class="bg-[#141414] text-white text-[9px] font-bold uppercase px-1.5 py-0.5">
                                             {{ $stream->serve_on_main_live ? 'On /live' : 'Direct Link Only' }}
                                         </span>
@@ -474,11 +482,30 @@
 
                     <div x-show="createIsSod" x-cloak class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div>
-                            <label class="block font-bold uppercase text-amber-900 mb-1">Stream Price (KES) *</label>
+                            <label class="block font-bold uppercase text-amber-900 mb-1">Kenya Price (KES) *</label>
                             <input type="number" name="sod_price" min="0" step="any" value="300" :required="createIsSod"
                                 class="w-full border border-amber-300 bg-white rounded px-3 py-2 font-mono font-bold">
                         </div>
-                        <div class="flex items-end pb-1.5">
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="col-span-2">
+                                <label class="block font-bold uppercase text-amber-900 mb-1">International Price (Outside KE)</label>
+                                <input type="number" name="sod_international_price" min="0" step="any" placeholder="Optional e.g. 10"
+                                    class="w-full border border-amber-300 bg-white rounded px-3 py-2 font-mono font-bold">
+                            </div>
+                            <div>
+                                <label class="block font-bold uppercase text-amber-900 mb-1">Currency</label>
+                                <select name="sod_international_currency" class="w-full border border-amber-300 bg-white rounded px-2 py-2 font-mono font-bold">
+                                    <option value="USD" selected>USD</option>
+                                    <option value="KES">KES</option>
+                                    <option value="GBP">GBP</option>
+                                    <option value="EUR">EUR</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <p class="text-[10px] text-amber-900/80 mb-1">Leave International Price blank to charge everyone the Kenyan price.</p>
+                        </div>
+                        <div class="sm:col-span-2">
                             <label class="flex items-center gap-2 cursor-pointer">
                                 <input type="checkbox" name="serve_on_main_live" value="1" class="rounded text-[#1b52bc]">
                                 <span class="font-bold text-slate-800">Also serve on main <code>/live</code> page (leave unchecked for direct link only)</span>
@@ -638,11 +665,27 @@
                         </label>
                         <div x-show="activeStream.is_sod" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                             <div>
-                                <label class="block font-bold uppercase text-amber-900 mb-1">Stream Price (KES)</label>
+                                <label class="block font-bold uppercase text-amber-900 mb-1">Kenya Price (KES)</label>
                                 <input type="number" name="sod_price" min="0" step="any" x-model="activeStream.sod_price"
                                     class="w-full border border-amber-300 bg-white rounded px-3 py-2 font-mono font-bold">
                             </div>
-                            <div class="flex items-end pb-1.5">
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="col-span-2">
+                                    <label class="block font-bold uppercase text-amber-900 mb-1">International Price (Outside KE)</label>
+                                    <input type="number" name="sod_international_price" min="0" step="any" x-model="activeStream.sod_international_price" placeholder="Optional"
+                                        class="w-full border border-amber-300 bg-white rounded px-3 py-2 font-mono font-bold">
+                                </div>
+                                <div>
+                                    <label class="block font-bold uppercase text-amber-900 mb-1">Currency</label>
+                                    <select name="sod_international_currency" x-model="activeStream.sod_international_currency" class="w-full border border-amber-300 bg-white rounded px-2 py-2 font-mono font-bold">
+                                        <option value="USD">USD</option>
+                                        <option value="KES">KES</option>
+                                        <option value="GBP">GBP</option>
+                                        <option value="EUR">EUR</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="sm:col-span-2">
                                 <label class="flex items-center gap-2 cursor-pointer">
                                     <input type="checkbox" name="serve_on_main_live" value="1" :checked="activeStream.serve_on_main_live" class="rounded text-[#1b52bc]">
                                     <span class="font-bold text-slate-800">Serve on main <code>/live</code> page</span>

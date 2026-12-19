@@ -540,6 +540,18 @@
 
     <!-- Auto-Generated Promoted SOD Live Stream Banner -->
     @if($headerPromotedSod && ! request()->is('sod/'.$headerPromotedSod['slug']))
+        @php
+            $headerCountry = app(\App\Services\GeoLocationService::class)->resolveCountryCode(request());
+            $headerSodPricing = \App\Models\LiveStream::resolveRegionalSodPricing(
+                (float) ($headerPromotedSod['sod_price'] ?? 0),
+                $headerPromotedSod['sod_currency'] ?? 'KES',
+                $headerPromotedSod['sod_international_price'] ?? null,
+                $headerPromotedSod['sod_international_currency'] ?? 'USD',
+                $headerCountry
+            );
+            $headerPrice = (float) $headerSodPricing['price'];
+            $headerCurrency = $headerSodPricing['currency'];
+        @endphp
         <div class="bg-[#141414] text-white border-b border-neutral-800">
             <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
                 <a href="{{ route('sod.show', $headerPromotedSod['slug']) }}" class="flex items-center gap-3 min-w-0 group flex-1">
@@ -564,7 +576,7 @@
                             @endif
                             <span class="text-neutral-500">&middot;</span>
                             <span class="text-neutral-300">
-                                {{ $headerPromotedSod['sod_price'] > 0 ? $headerPromotedSod['sod_currency'].' '.number_format($headerPromotedSod['sod_price'], 0) : 'Free Pass' }}
+                                {{ $headerPrice > 0 ? $headerCurrency.' '.number_format($headerPrice, fmod($headerPrice, 1.0) !== 0.0 ? 2 : 0) : 'Free Pass' }}
                             </span>
                         </div>
                         <div class="text-xs sm:text-sm font-bold text-white group-hover:text-[#4d94ff] transition truncate">

@@ -123,7 +123,8 @@ class PaymentGatewayService
         string $email,
         string $reference,
         string $callbackUrl,
-        array $metadata = []
+        array $metadata = [],
+        ?string $currency = null
     ): array {
         $secretKey = trim((string) $gateway->secret_key);
 
@@ -137,7 +138,7 @@ class PaymentGatewayService
                 ->post('https://api.paystack.co/transaction/initialize', [
                     'email' => $email,
                     'amount' => (int) round($amount * 100),
-                    'currency' => $gateway->currency ?: 'KES',
+                    'currency' => strtoupper($currency ?: ($gateway->currency ?: 'KES')),
                     'reference' => $reference,
                     'callback_url' => $callbackUrl,
                     'metadata' => $metadata,
@@ -155,6 +156,61 @@ class PaymentGatewayService
             Log::error('Paystack ticket initialization exception', ['error' => $e->getMessage()]);
 
             return ['url' => null, 'error' => 'Could not connect to Paystack. Please try again.'];
+        }
+    }
+
+    /**
+     * Initialize Flutterwave hosted checkout for any generic payment (e.g., SOD passes or tickets).
+     *
+     * @param  array{name?: string, email?: string, phone?: string, title?: string, description?: string}  $customer
+     * @return array{url: ?string, error: ?string}
+     */
+    public function initializeFlutterwavePayment(
+        PaymentGateway $gateway,
+        float $amount,
+        string $reference,
+        string $callbackUrl,
+        array $customer = [],
+        ?string $currency = null
+    ): array {
+        $secretKey = trim((string) $gateway->secret_key);
+
+        if ($secretKey === '') {
+            return ['url' => null, 'error' => null];
+        }
+
+        try {
+            $response = Http::timeout(15)
+                ->withToken($secretKey)
+                ->post('https://api.flutterwave.com/v3/payments', [
+                    'tx_ref' => $reference,
+                    'amount' => $amount,
+                    'currency' => strtoupper($currency ?: ($gateway->currency ?: 'KES')),
+                    'redirect_url' => $callbackUrl,
+                    'customer' => [
+                        'email' => $customer['email'] ?: 'sod@kisiitv.co.ke',
+                        'phonenumber' => $customer['phone'] ?: '',
+                        'name' => $customer['name'] ?: 'Kisii TV Viewer',
+                    ],
+                    'customizations' => [
+                        'title' => $customer['title'] ?? 'Kisii TV Streaming',
+                        'description' => $customer['description'] ?? 'Kisii TV Stream Access Pass',
+                        'logo' => asset('images/kisii-tv-logo.png'),
+                    ],
+                ]);
+
+            if ($response->successful() && $response->json('data.link')) {
+                return ['url' => $response->json('data.link'), 'error' => null];
+            }
+
+            $error = $response->json('message') ?? 'Flutterwave could not initialize checkout.';
+            Log::warning('Flutterwave generic initialization failed', ['body' => $response->json()]);
+
+            return ['url' => null, 'error' => $error];
+        } catch (\Throwable $e) {
+            Log::error('Flutterwave generic initialization exception', ['error' => $e->getMessage()]);
+
+            return ['url' => null, 'error' => 'Could not connect to Flutterwave. Please try again.'];
         }
     }
 

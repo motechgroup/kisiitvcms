@@ -30,6 +30,8 @@ class LiveStream extends Model
         'is_sod',
         'sod_price',
         'sod_currency',
+        'sod_international_price',
+        'sod_international_currency',
         'serve_on_main_live',
         'report_share_token',
         'report_auth_code',
@@ -56,6 +58,7 @@ class LiveStream extends Model
             'is_featured' => 'boolean',
             'is_sod' => 'boolean',
             'sod_price' => 'decimal:2',
+            'sod_international_price' => 'decimal:2',
             'serve_on_main_live' => 'boolean',
             'report_share_enabled' => 'boolean',
             'report_device_bound_at' => 'datetime',
@@ -107,6 +110,8 @@ class LiveStream extends Model
                     : null,
                 'sod_price' => (float) $stream->sod_price,
                 'sod_currency' => $stream->sod_currency ?: 'KES',
+                'sod_international_price' => $stream->sod_international_price !== null ? (float) $stream->sod_international_price : null,
+                'sod_international_currency' => $stream->sod_international_currency ?: 'USD',
                 'poster_url' => $stream->posterUrl(),
             ];
         });
@@ -155,6 +160,53 @@ class LiveStream extends Model
     public function sodUrl(): string
     {
         return route('sod.show', $this->slug);
+    }
+
+    /**
+     * Resolve SOD pass price and currency for this stream based on visitor country.
+     *
+     * @return array{price: float, currency: string, is_international: bool, country_code: string}
+     */
+    public function resolveSodPricing(string $countryCode = 'KE'): array
+    {
+        return self::resolveRegionalSodPricing(
+            kenyaPrice: (float) $this->sod_price,
+            kenyaCurrency: $this->sod_currency,
+            internationalPrice: $this->sod_international_price !== null ? (float) $this->sod_international_price : null,
+            internationalCurrency: $this->sod_international_currency,
+            countryCode: $countryCode,
+        );
+    }
+
+    /**
+     * Shared pricing resolver for Kenya vs. international visitors.
+     *
+     * @return array{price: float, currency: string, is_international: bool, country_code: string}
+     */
+    public static function resolveRegionalSodPricing(
+        float $kenyaPrice,
+        ?string $kenyaCurrency,
+        ?float $internationalPrice,
+        ?string $internationalCurrency,
+        string $countryCode = 'KE'
+    ): array {
+        $normalizedCountry = strtoupper(trim($countryCode)) ?: 'KE';
+
+        if ($normalizedCountry !== 'KE' && $internationalPrice !== null) {
+            return [
+                'price' => max(0.0, $internationalPrice),
+                'currency' => strtoupper(trim((string) $internationalCurrency)) ?: 'USD',
+                'is_international' => true,
+                'country_code' => $normalizedCountry,
+            ];
+        }
+
+        return [
+            'price' => max(0.0, $kenyaPrice),
+            'currency' => strtoupper(trim((string) $kenyaCurrency)) ?: 'KES',
+            'is_international' => false,
+            'country_code' => $normalizedCountry,
+        ];
     }
 
     public function reportShareUrl(): ?string
