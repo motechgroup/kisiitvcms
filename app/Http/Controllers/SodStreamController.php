@@ -119,12 +119,9 @@ class SodStreamController extends Controller
 
         $validated = $request->validate([
             'buyer_name' => ['nullable', 'string', 'max:150'],
-            'buyer_phone' => ['nullable', 'required_without:buyer_email', 'string', 'max:40'],
-            'buyer_email' => ['nullable', 'required_without:buyer_phone', 'email', 'max:150'],
+            'buyer_phone' => ['nullable', 'string', 'max:40'],
+            'buyer_email' => ['nullable', 'email', 'max:150'],
             'gateway_code' => ['nullable', 'string', 'max:50'],
-        ], [
-            'buyer_phone.required_without' => 'Enter your phone number or email address to unlock this stream.',
-            'buyer_email.required_without' => 'Enter your phone number or email address to unlock this stream.',
         ]);
 
         $countryCode = $this->geoLocationService->resolveCountryCode($request);
@@ -152,6 +149,12 @@ class SodStreamController extends Controller
             ?: $availableGateways->first()?->code
             ?: ($passCurrency === 'KES' ? 'paystack' : '');
         $isMpesaCheckout = $mpesaAllowed && $gatewayCode === 'mpesa';
+
+        if ($amount > 0 && $isMpesaCheckout && blank($normalizedPhone)) {
+            return back()->withInput()->withErrors([
+                'buyer_phone' => 'Enter your M-Pesa phone number to receive the payment prompt.',
+            ]);
+        }
         $gateway = $isMpesaCheckout
             ? PaymentGateway::where('code', 'mpesa')->first()
             : ($gatewayCode !== '' ? PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first() : null);
@@ -505,7 +508,28 @@ class SodStreamController extends Controller
         $verified = false;
 
         if ($gw && $gateway === 'paystack') {
-            $verified = $this->gatewayService->verifyPaystack($reference, $gw);
+            $txData = $this->gatewayService->verifyPaystackTransaction($reference, $gw);
+            $verified = $txData !== null;
+
+            if ($verified && is_array($txData)) {
+                $customerEmail = trim((string) data_get($txData, 'customer.email', ''));
+                $customerPhone = trim((string) data_get($txData, 'customer.phone', ''));
+                $customerName = trim((string) (data_get($txData, 'customer.first_name', '').' '.data_get($txData, 'customer.last_name', '')));
+                $updates = [];
+
+                if (blank($pass->buyer_email) && $customerEmail !== '' && ! str_ends_with(strtolower($customerEmail), '@kisiitv.co.ke')) {
+                    $updates['buyer_email'] = $customerEmail;
+                }
+                if (blank($pass->buyer_phone) && $customerPhone !== '') {
+                    $updates['buyer_phone'] = $this->smsService->normalizePhone($customerPhone);
+                }
+                if (($pass->buyer_name === 'SOD Viewer' || blank($pass->buyer_name)) && $customerName !== '') {
+                    $updates['buyer_name'] = $customerName;
+                }
+                if ($updates !== []) {
+                    $pass->update($updates);
+                }
+            }
         } elseif ($gw && $gateway === 'flutterwave') {
             $txId = (string) ($request->query('transaction_id') ?? '');
             $verified = $txId !== '' && $this->gatewayService->verifyFlutterwave($txId, $gw);

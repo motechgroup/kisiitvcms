@@ -20,6 +20,7 @@
     x-data="{
         paywallOpen: {{ (! $hasAccess && ($errors->any() || session('error'))) ? 'true' : 'false' }},
         gateway: '{{ $defaultGateway }}',
+        showOptionalDetails: {{ (old('buyer_email') || old('buyer_name') || ($price > 0 && old('buyer_phone') && $defaultGateway !== 'mpesa')) ? 'true' : 'false' }},
         targetIso: @js($scheduledIso),
         days: '00',
         hours: '00',
@@ -760,41 +761,22 @@
                             </div>
                         @endif
 
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-1.5">
-                                {{ $currency === 'KES' ? 'Phone Number (M-Pesa / Mobile Money)' : 'Phone Number (SMS / WhatsApp Receipt)' }}
-                            </label>
-                            <input type="text" name="buyer_phone" value="{{ old('buyer_phone') }}"
-                                placeholder="{{ $currency === 'KES' ? 'e.g. 0712345678 or 254712345678' : 'e.g. +14155550123 or email below' }}"
-                                class="w-full px-3.5 py-2.5 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#0151d6] text-[#141414] text-sm placeholder-neutral-400 outline-none transition">
-                        </div>
-
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-1.5">
-                                Email Address
-                            </label>
-                            <input type="email" name="buyer_email" value="{{ old('buyer_email', auth()->user()?->email) }}"
-                                placeholder="you@example.com"
-                                class="w-full px-3.5 py-2.5 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#0151d6] text-[#141414] text-sm placeholder-neutral-400 outline-none transition">
-                            <p class="text-[11px] text-neutral-500 mt-1">Provide your phone number, email address, or both to receive your receipt.</p>
-                        </div>
-
-                        <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-1.5">
-                                Your Name <span class="text-neutral-400 font-normal">(Optional)</span>
-                            </label>
-                            <input type="text" name="buyer_name" value="{{ old('buyer_name', auth()->user()?->name) }}"
-                                placeholder="Full Name"
-                                class="w-full px-3.5 py-2.5 bg-[#f7f7f7] border border-neutral-300 focus:bg-white focus:border-[#0151d6] text-[#141414] text-sm placeholder-neutral-400 outline-none transition">
-                        </div>
-
                         @if($price > 0 && $activeGateways->isNotEmpty())
                             <div>
                                 <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-neutral-600 mb-2">
-                                    Payment Method
+                                    Choose Payment Method
                                 </label>
                                 <div class="{{ $activeGateways->count() === 1 ? 'flex justify-center' : 'grid grid-cols-2 gap-2.5' }}">
                                     @foreach($activeGateways as $gw)
+                                        @php
+                                            $gwSubtitle = match ($gw->code) {
+                                                'mpesa' => 'Instant STK Prompt',
+                                                'paystack' => $currency === 'KES' ? 'M-Pesa, Card & Apple Pay' : 'Card & Apple Pay',
+                                                'flutterwave' => 'Card, Mobile Money & Bank',
+                                                'paypal' => 'PayPal & Cards',
+                                                default => $gw->provider_label ?: $gw->name,
+                                            };
+                                        @endphp
                                         <label @click="gateway = '{{ $gw->code }}'"
                                             :class="gateway === '{{ $gw->code }}' ? 'border-2 border-[#0151d6] bg-blue-50/40 ring-1 ring-[#0151d6]' : 'border border-neutral-200 bg-white hover:border-neutral-400'"
                                             class="relative flex flex-col items-center justify-center p-3 cursor-pointer transition {{ $activeGateways->count() === 1 ? 'w-full max-w-xs' : '' }}">
@@ -810,17 +792,81 @@
                                                     </div>
                                                 @endif
                                                 <span class="block text-[11px] font-bold text-[#141414] uppercase tracking-wider">{{ $gw->provider_label ?: $gw->name }}</span>
+                                                <span class="block text-[10px] text-neutral-500 mt-0.5">{{ $gwSubtitle }}</span>
                                             </div>
                                         </label>
                                     @endforeach
                                 </div>
                             </div>
+
+                            <!-- Direct M-Pesa STK Push: Only M-Pesa phone number required -->
+                            <div x-show="gateway === 'mpesa'" x-cloak class="p-3.5 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-emerald-600 space-y-1.5">
+                                <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-800">
+                                    M-Pesa Phone Number *
+                                </label>
+                                <input type="tel" name="buyer_phone" value="{{ old('buyer_phone') }}"
+                                    :disabled="gateway !== 'mpesa'"
+                                    :required="gateway === 'mpesa'"
+                                    placeholder="e.g. 0712345678"
+                                    class="w-full px-3.5 py-2.5 bg-white border border-neutral-300 focus:border-[#0151d6] text-[#141414] text-sm font-mono font-bold placeholder-neutral-400 outline-none transition">
+                                <p class="text-[11px] text-neutral-600">Enter your number once to receive the M-Pesa PIN prompt.</p>
+                            </div>
+
+                            <!-- Hosted Gateways (Paystack / Flutterwave / PayPal): No duplicate phone or email friction -->
+                            <div x-show="gateway !== 'mpesa'" x-cloak class="p-3 bg-[#f7f7f7] border border-neutral-200 text-[11px] text-neutral-600">
+                                Enter your M-Pesa number or card directly on the secure <span class="font-bold text-[#141414] uppercase" x-text="gateway"></span> screen — no need to enter details twice.
+                            </div>
                         @endif
+
+                        <!-- Optional Details Accordion (Collapsed by default so checkout is 1-click) -->
+                        <div>
+                            <button type="button" @click="showOptionalDetails = !showOptionalDetails"
+                                class="text-xs font-semibold text-neutral-600 hover:text-[#141414] transition flex items-center gap-1.5 cursor-pointer">
+                                <span x-text="showOptionalDetails ? '− Hide optional receipt details' : '+ Add email or name for receipt (optional)'"></span>
+                            </button>
+
+                            <div x-show="showOptionalDetails" x-cloak class="mt-3 space-y-3 p-3.5 bg-[#f7f7f7] border border-neutral-200">
+                                <div x-show="{{ $price <= 0 ? 'true' : 'false' }} || gateway !== 'mpesa'">
+                                    <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">
+                                        Phone Number (Optional)
+                                    </label>
+                                    <input type="tel" name="buyer_phone" value="{{ old('buyer_phone') }}"
+                                        :disabled="{{ $price > 0 ? 'true' : 'false' }} && gateway === 'mpesa'"
+                                        placeholder="{{ $currency === 'KES' ? 'e.g. 0712345678' : 'e.g. +14155550123' }}"
+                                        class="w-full px-3 py-2 bg-white border border-neutral-300 focus:border-[#0151d6] text-[#141414] text-xs placeholder-neutral-400 outline-none">
+                                </div>
+
+                                <div>
+                                    <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">
+                                        Email for Receipt (Optional)
+                                    </label>
+                                    <input type="email" name="buyer_email" value="{{ old('buyer_email', auth()->user()?->email) }}"
+                                        placeholder="you@example.com"
+                                        class="w-full px-3 py-2 bg-white border border-neutral-300 focus:border-[#0151d6] text-[#141414] text-xs placeholder-neutral-400 outline-none">
+                                </div>
+
+                                <div>
+                                    <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">
+                                        Your Name (Optional)
+                                    </label>
+                                    <input type="text" name="buyer_name" value="{{ old('buyer_name', auth()->user()?->name) }}"
+                                        placeholder="Full Name"
+                                        class="w-full px-3 py-2 bg-white border border-neutral-300 focus:border-[#0151d6] text-[#141414] text-xs placeholder-neutral-400 outline-none">
+                                </div>
+                            </div>
+                        </div>
 
                         <button type="submit"
                             class="w-full py-3.5 px-6 bg-[#141414] hover:bg-[#0151d6] text-white font-bold uppercase tracking-[0.12em] text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                            <span>{{ $price > 0 ? 'Pay '.$currency.' '.$formattedPrice.' & Unlock Stream' : 'Unlock Free Stream Now' }}</span>
+                            <span>
+                                @if($price > 0)
+                                    <span x-show="gateway === 'mpesa'" x-cloak>Pay {{ $currency }} {{ $formattedPrice }} via M-Pesa</span>
+                                    <span x-show="gateway !== 'mpesa'">Continue to Pay {{ $currency }} {{ $formattedPrice }} &rarr;</span>
+                                @else
+                                    Unlock Free Stream Now
+                                @endif
+                            </span>
                         </button>
                     </form>
                 </div>

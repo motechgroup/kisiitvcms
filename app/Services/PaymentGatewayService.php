@@ -220,13 +220,15 @@ class PaymentGatewayService
     }
 
     /**
-     * Verify Paystack transaction by reference.
+     * Verify Paystack transaction by reference and return transaction payload on success.
+     *
+     * @return array<string, mixed>|null
      */
-    public function verifyPaystack(string $reference, PaymentGateway $gateway): bool
+    public function verifyPaystackTransaction(string $reference, PaymentGateway $gateway): ?array
     {
         $secretKey = $gateway->secret_key;
         if (empty($secretKey)) {
-            return true;
+            return ['status' => 'success'];
         }
 
         try {
@@ -235,13 +237,21 @@ class PaymentGatewayService
                 ->get("https://api.paystack.co/transaction/verify/{$reference}");
 
             if ($response->successful() && $response->json('data.status') === 'success') {
-                return true;
+                return (array) $response->json('data', []);
             }
         } catch (\Throwable $e) {
             Log::error('Paystack verification error', ['error' => $e->getMessage()]);
         }
 
-        return false;
+        return null;
+    }
+
+    /**
+     * Verify Paystack transaction by reference.
+     */
+    public function verifyPaystack(string $reference, PaymentGateway $gateway): bool
+    {
+        return $this->verifyPaystackTransaction($reference, $gateway) !== null;
     }
 
     /**

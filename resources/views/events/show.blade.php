@@ -28,6 +28,7 @@
         selectedTierId: {{ (int) old('event_ticket_type_id', $firstAvailableTier?->id ?? 0) }},
         quantity: {{ (int) old('quantity', 1) }},
         gateway: '{{ old('gateway_code', $defaultGateway) }}',
+        showOptionalDetails: {{ (old('buyer_email') || old('buyer_name') || old('buyer_phone')) ? 'true' : 'false' }},
         deliveryMode: '{{ old('buyer_email') && old('buyer_phone') ? 'both' : (old('buyer_email') && ! old('buyer_phone') ? 'email' : 'phone') }}',
         buyerPhone: @js((string) old('buyer_phone', auth()->user()?->phone ?? '')),
         buyerEmail: @js((string) old('buyer_email', auth()->user()?->email ?? '')),
@@ -521,10 +522,101 @@
                         </div>
                     </div>
 
-                    <!-- 1. Where to Send Ticket -->
-                    <div class="space-y-2.5">
+                    <!-- 1. Payment Gateway (Only when Total > 0) -->
+                    <div x-show="totalAmount > 0" x-cloak class="space-y-2">
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            1. Where Should We Send Your Ticket?
+                            1. Choose Payment Method
+                        </label>
+                        <div class="grid gap-2.5 {{ $activeGateways->count() === 1 ? 'grid-cols-1 max-w-[240px] mx-auto' : 'grid-cols-2' }}">
+                            @foreach($activeGateways as $gw)
+                                @php
+                                    $label = match ($gw->code) {
+                                        'mpesa' => 'Instant STK Prompt',
+                                        'paystack' => 'M-Pesa, Card & Apple Pay',
+                                        default => $gw->currency,
+                                    };
+                                @endphp
+                                <label @click="gateway = '{{ $gw->code }}'"
+                                    :class="gateway === '{{ $gw->code }}' ? 'border-slate-900 ring-2 ring-slate-900/15' : 'border-slate-200 opacity-85 hover:opacity-100'"
+                                    class="relative border-2 rounded-xl overflow-hidden cursor-pointer transition bg-white flex flex-col">
+                                    <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="gateway" class="sr-only">
+                                    <div class="h-14 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2' : '' }}">
+                                        @if($gwLogo = $gw->logoUrl())
+                                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'paystack' ? 'object-contain' : 'object-cover' }}">
+                                        @else
+                                            <span class="font-black text-slate-900 uppercase">{{ ucfirst($gw->code) }}</span>
+                                        @endif
+                                    </div>
+                                    <div class="px-2 py-1.5 text-center border-t border-slate-100 bg-slate-50">
+                                        <span class="text-[10px] font-semibold text-slate-700 block truncate">{{ $label }}</span>
+                                    </div>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <!-- 2A. M-Pesa Paid Ticket: Single phone field for STK Push + SMS ticket -->
+                    <div x-show="totalAmount > 0 && gateway === 'mpesa'" x-cloak class="space-y-2.5 p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-900">
+                            M-Pesa Phone Number (STK + SMS Ticket) *
+                        </label>
+                        <input type="tel" name="buyer_phone" x-model="buyerPhone" @input="scheduleLookup()"
+                            :disabled="totalAmount <= 0 || gateway !== 'mpesa'"
+                            :required="totalAmount > 0 && gateway === 'mpesa'"
+                            placeholder="e.g. 0712345678"
+                            class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none">
+                        <p x-show="recognizedName" x-cloak class="text-[11px] text-emerald-700 font-semibold">
+                            Welcome back, <span x-text="recognizedName"></span>! Your details are remembered.
+                        </p>
+                    </div>
+
+                    <!-- 2B. Hosted Paid Gateways (Paystack / Flutterwave / PayPal): No duplicate phone prompt -->
+                    <div x-show="totalAmount > 0 && gateway !== 'mpesa'" x-cloak class="space-y-2.5">
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600">
+                            Enter your M-Pesa phone or card directly on <span class="font-bold text-slate-900 uppercase" x-text="gateway"></span> next — no double entry.
+                        </div>
+                        <button type="button" @click="showOptionalDetails = !showOptionalDetails"
+                            class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 cursor-pointer">
+                            <span x-text="showOptionalDetails ? '− Hide optional delivery details' : '+ Add email, SMS phone, or name (optional)'"></span>
+                        </button>
+                        <div x-show="showOptionalDetails" x-cloak class="space-y-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                            <input type="email" name="buyer_email" x-model="buyerEmail"
+                                :disabled="totalAmount <= 0 || gateway === 'mpesa'"
+                                placeholder="Email Address for Ticket Copy (Optional)"
+                                class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
+                            <input type="tel" name="buyer_phone" x-model="buyerPhone" @input="scheduleLookup()"
+                                :disabled="totalAmount <= 0 || gateway === 'mpesa'"
+                                placeholder="Phone for SMS Ticket Copy (Optional)"
+                                class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs font-mono text-slate-900 focus:outline-none">
+                            <input type="text" name="buyer_name" x-model="buyerName"
+                                :disabled="totalAmount <= 0 || gateway === 'mpesa'"
+                                placeholder="Your Name (Optional — printed on pass)"
+                                class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <!-- Optional Email/Name for M-Pesa Paid Ticket -->
+                    <div x-show="totalAmount > 0 && gateway === 'mpesa'" x-cloak>
+                        <button type="button" @click="showOptionalDetails = !showOptionalDetails"
+                            class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 cursor-pointer">
+                            <span x-text="showOptionalDetails ? '− Hide optional email/name' : '+ Add email or name for pass (optional)'"></span>
+                        </button>
+                        <div x-show="showOptionalDetails" x-cloak class="mt-2 space-y-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                            <input type="email" name="buyer_email" x-model="buyerEmail"
+                                :disabled="totalAmount <= 0 || gateway !== 'mpesa'"
+                                placeholder="Email Address (Optional)"
+                                class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
+                            <input type="text" name="buyer_name" x-model="buyerName"
+                                :disabled="totalAmount <= 0 || gateway !== 'mpesa'"
+                                placeholder="Your Name (Optional — printed on pass)"
+                                class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <!-- 2C. Free Ticket Delivery Selector (Only when Total == 0) -->
+                    <div x-show="totalAmount <= 0" x-cloak class="space-y-2.5">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            1. Where Should We Send Your Free Ticket?
                         </label>
 
                         <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-full">
@@ -547,8 +639,9 @@
 
                         <div x-show="deliveryMode === 'phone' || deliveryMode === 'both'">
                             <input type="tel" name="buyer_phone" x-model="buyerPhone" @input="scheduleLookup()"
-                                :required="deliveryMode === 'phone' || deliveryMode === 'both'"
-                                placeholder="Phone Number for SMS / M-Pesa (e.g. 0712345678)"
+                                :disabled="totalAmount > 0"
+                                :required="totalAmount <= 0 && (deliveryMode === 'phone' || deliveryMode === 'both')"
+                                placeholder="Phone Number for SMS (e.g. 0712345678)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none">
                             <p x-show="recognizedName" x-cloak class="text-[11px] text-emerald-700 font-semibold mt-1">
                                 Welcome back, <span x-text="recognizedName"></span>! Your details are remembered.
@@ -557,48 +650,17 @@
 
                         <div x-show="deliveryMode === 'email' || deliveryMode === 'both'" x-cloak>
                             <input type="email" name="buyer_email" x-model="buyerEmail"
-                                :required="deliveryMode === 'email' || deliveryMode === 'both'"
+                                :disabled="totalAmount > 0"
+                                :required="totalAmount <= 0 && (deliveryMode === 'email' || deliveryMode === 'both')"
                                 placeholder="Email Address (e.g. you@example.com)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none">
                         </div>
 
                         <div>
                             <input type="text" name="buyer_name" x-model="buyerName"
+                                :disabled="totalAmount > 0"
                                 placeholder="Your Name (Optional — printed on pass)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none">
-                        </div>
-                    </div>
-
-                    <!-- 2. Payment Gateway (Only when Total > 0) -->
-                    <div x-show="totalAmount > 0" x-cloak class="space-y-2">
-                        <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            2. Payment Method
-                        </label>
-                        <div class="grid gap-2.5 {{ $activeGateways->count() === 1 ? 'grid-cols-1 max-w-[240px] mx-auto' : 'grid-cols-2' }}">
-                            @foreach($activeGateways as $gw)
-                                @php
-                                    $label = match ($gw->code) {
-                                        'mpesa' => 'Mobile Money',
-                                        'paystack' => 'Card, Apple Pay & More',
-                                        default => $gw->currency,
-                                    };
-                                @endphp
-                                <label @click="gateway = '{{ $gw->code }}'"
-                                    :class="gateway === '{{ $gw->code }}' ? 'border-slate-900 ring-2 ring-slate-900/15' : 'border-slate-200 opacity-85 hover:opacity-100'"
-                                    class="relative border-2 rounded-xl overflow-hidden cursor-pointer transition bg-white flex flex-col">
-                                    <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="gateway" class="sr-only">
-                                    <div class="h-14 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2' : '' }}">
-                                        @if($gwLogo = $gw->logoUrl())
-                                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'paystack' ? 'object-contain' : 'object-cover' }}">
-                                        @else
-                                            <span class="font-black text-slate-900 uppercase">{{ ucfirst($gw->code) }}</span>
-                                        @endif
-                                    </div>
-                                    <div class="px-2 py-1.5 text-center border-t border-slate-100 bg-slate-50">
-                                        <span class="text-[10px] font-semibold text-slate-700 block truncate">{{ $label }}</span>
-                                    </div>
-                                </label>
-                            @endforeach
                         </div>
                     </div>
 

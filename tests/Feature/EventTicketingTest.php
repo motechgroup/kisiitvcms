@@ -7,6 +7,7 @@ use App\Models\Article;
 use App\Models\Category;
 use App\Models\Event;
 use App\Models\EventTicketOrder;
+use App\Models\EventTicketType;
 use App\Models\PaymentGateway;
 use App\Models\Role;
 use App\Models\User;
@@ -516,5 +517,64 @@ class EventTicketingTest extends TestCase
 
         // Super Admin can access everything
         $this->actingAs($this->superAdmin)->get(route('admin.settings.index'))->assertStatus(200);
+    }
+
+    public function test_paystack_event_checkout_does_not_require_duplicate_phone_or_email_upfront(): void
+    {
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_zero_friction_evt', 'is_active' => true]);
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.com/zero-friction-evt'],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                    'customer' => [
+                        'email' => 'ticketbuyer@example.com',
+                        'phone' => '+254799887766',
+                        'first_name' => 'Peter',
+                        'last_name' => 'Nyangau',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $event = Event::create([
+            'title' => 'Zero Friction Gala',
+            'slug' => 'zero-friction-gala',
+            'venue' => 'Kisii Hall',
+            'starts_at' => now()->addDays(4),
+            'currency' => 'KES',
+            'is_published' => true,
+        ]);
+
+        $tier = EventTicketType::create([
+            'event_id' => $event->id,
+            'name' => 'Standard',
+            'price' => 500,
+            'is_active' => true,
+        ]);
+
+        $this->post(route('events.purchase', $event->slug), [
+            'event_ticket_type_id' => $tier->id,
+            'quantity' => 1,
+            'gateway_code' => 'paystack',
+        ])->assertRedirect('https://checkout.paystack.com/zero-friction-evt');
+
+        $order = EventTicketOrder::where('event_id', $event->id)->firstOrFail();
+        $this->get(route('events.checkout.callback', [
+            'gateway' => 'paystack',
+            'reference' => $order->order_reference,
+        ]))->assertRedirect();
+
+        $order->refresh();
+        $this->assertSame('paid', $order->status);
+        $this->assertSame('ticketbuyer@example.com', $order->buyer_email);
+        $this->assertSame('+254799887766', $order->buyer_phone);
+        $this->assertSame('Peter Nyangau', $order->buyer_name);
     }
 }

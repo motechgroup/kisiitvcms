@@ -1606,4 +1606,61 @@ class SodStreamTest extends TestCase
             ->assertSee('LIVE NOW')
             ->assertSee('Started 10 minutes ago');
     }
+
+    public function test_paystack_sod_checkout_works_without_upfront_contact_fields_and_backfills_from_callback(): void
+    {
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_zero_friction_sod', 'is_active' => true]);
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.com/zero-friction-sod'],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'status' => 'success',
+                    'customer' => [
+                        'email' => 'viewer@example.com',
+                        'phone' => '+254712345678',
+                        'first_name' => 'Amina',
+                        'last_name' => 'Kerubo',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $stream = LiveStream::factory()->create([
+            'title' => 'One Click Paystack Concert',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=oneClick99',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        // Buyer submits Paystack checkout directly with no phone/email/name entered upfront
+        $this->post(route('sod.purchase', $stream->slug), [
+            'gateway_code' => 'paystack',
+        ])->assertRedirect('https://checkout.paystack.com/zero-friction-sod');
+
+        $pass = StreamAccessPass::where('live_stream_id', $stream->id)->firstOrFail();
+        $this->assertNull($pass->buyer_email);
+        $this->assertNull($pass->buyer_phone);
+
+        // Paystack callback verifies & backfills buyer info collected by Paystack
+        $this->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => $pass->order_reference,
+        ]))->assertRedirect(route('sod.show', $stream->slug));
+
+        $pass->refresh();
+        $this->assertSame('paid', $pass->status);
+        $this->assertSame('viewer@example.com', $pass->buyer_email);
+        $this->assertSame('+254712345678', $pass->buyer_phone);
+        $this->assertSame('Amina Kerubo', $pass->buyer_name);
+    }
 }

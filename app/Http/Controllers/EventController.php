@@ -138,12 +138,9 @@ class EventController extends Controller
             'event_ticket_type_id' => ['required', 'integer', 'exists:event_ticket_types,id'],
             'quantity' => ['required', 'integer', 'min:1', 'max:20'],
             'buyer_name' => ['nullable', 'string', 'max:150'],
-            'buyer_email' => ['nullable', 'required_without:buyer_phone', 'email', 'max:150'],
-            'buyer_phone' => ['nullable', 'required_without:buyer_email', 'string', 'max:40'],
+            'buyer_email' => ['nullable', 'email', 'max:150'],
+            'buyer_phone' => ['nullable', 'string', 'max:40'],
             'gateway_code' => ['nullable', 'string', 'max:50'],
-        ], [
-            'buyer_email.required_without' => 'Please enter either your phone number or email address so we can send your ticket link.',
-            'buyer_phone.required_without' => 'Please enter either your phone number or email address so we can send your ticket link.',
         ]);
 
         /** @var EventTicketType $ticketType */
@@ -167,12 +164,33 @@ class EventController extends Controller
             ? trim((string) $validated['buyer_name'])
             : null;
 
+        $unitPrice = (float) $ticketType->price;
+        $totalAmount = round($unitPrice * $quantity, 2);
+
+        $availableGateways = MpesaService::gatewaysForTicketingAndSod();
+        $mpesaAllowed = MpesaService::isCheckoutEnabled();
+        $requestedGateway = $validated['gateway_code'] ?? null;
+        if ($requestedGateway === 'mpesa' && ! $mpesaAllowed) {
+            $requestedGateway = null;
+        }
+        $gatewayCode = $requestedGateway ?: $availableGateways->first()?->code;
+        $isMpesaCheckout = $totalAmount > 0 && $mpesaAllowed && $gatewayCode === 'mpesa';
+
+        if ($totalAmount <= 0 && blank($normalizedPhone) && blank($buyerEmail)) {
+            return back()->withInput()->withErrors([
+                'buyer_phone' => 'Please enter either your phone number or email address so we can send your free ticket.',
+            ]);
+        }
+
+        if ($isMpesaCheckout && blank($normalizedPhone)) {
+            return back()->withInput()->withErrors([
+                'buyer_phone' => 'Please enter your M-Pesa phone number to receive the payment prompt.',
+            ]);
+        }
+
         // Automatically find or create a User account when a phone number (or email) is provided
         $user = $this->resolveOrCreateBuyerAccount($normalizedPhone, $buyerEmail, $buyerName);
         $resolvedName = $buyerName ?: ($user?->name ?: 'Event Guest');
-
-        $unitPrice = (float) $ticketType->price;
-        $totalAmount = round($unitPrice * $quantity, 2);
 
         // Free ticket: fulfill immediately & send SMS and/or Email
         if ($totalAmount <= 0) {
@@ -199,14 +217,6 @@ class EventController extends Controller
                 ->with('success', 'Your free ticket is confirmed! Your digital ticket link has been sent.');
         }
 
-        $availableGateways = MpesaService::gatewaysForTicketingAndSod();
-        $mpesaAllowed = MpesaService::isCheckoutEnabled();
-        $requestedGateway = $validated['gateway_code'] ?? null;
-        if ($requestedGateway === 'mpesa' && ! $mpesaAllowed) {
-            $requestedGateway = null;
-        }
-        $gatewayCode = $requestedGateway ?: $availableGateways->first()?->code;
-        $isMpesaCheckout = $mpesaAllowed && $gatewayCode === 'mpesa';
         $gateway = $isMpesaCheckout
             ? PaymentGateway::where('code', 'mpesa')->first()
             : PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first();
@@ -522,7 +532,28 @@ class EventController extends Controller
         $verified = false;
 
         if ($gw && $gateway === 'paystack') {
-            $verified = $this->gatewayService->verifyPaystack($reference, $gw);
+            $txData = $this->gatewayService->verifyPaystackTransaction($reference, $gw);
+            $verified = $txData !== null;
+
+            if ($verified && is_array($txData)) {
+                $customerEmail = trim((string) data_get($txData, 'customer.email', ''));
+                $customerPhone = trim((string) data_get($txData, 'customer.phone', ''));
+                $customerName = trim((string) (data_get($txData, 'customer.first_name', '').' '.data_get($txData, 'customer.last_name', '')));
+                $updates = [];
+
+                if (blank($order->buyer_email) && $customerEmail !== '' && ! str_ends_with(strtolower($customerEmail), '@kisiitv.co.ke')) {
+                    $updates['buyer_email'] = $customerEmail;
+                }
+                if (blank($order->buyer_phone) && $customerPhone !== '') {
+                    $updates['buyer_phone'] = $this->smsService->normalizePhone($customerPhone);
+                }
+                if (($order->buyer_name === 'Event Guest' || blank($order->buyer_name)) && $customerName !== '') {
+                    $updates['buyer_name'] = $customerName;
+                }
+                if ($updates !== []) {
+                    $order->update($updates);
+                }
+            }
         } elseif ($gw && $gateway === 'flutterwave') {
             $txId = (string) ($request->query('transaction_id') ?? '');
             $verified = $txId !== '' && $this->gatewayService->verifyFlutterwave($txId, $gw);
