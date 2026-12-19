@@ -200,8 +200,13 @@ class EventController extends Controller
         }
 
         $availableGateways = MpesaService::gatewaysForTicketingAndSod();
-        $gatewayCode = $validated['gateway_code'] ?: $availableGateways->first()?->code;
-        $isMpesaCheckout = $gatewayCode === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $mpesaAllowed = MpesaService::isCheckoutEnabled();
+        $requestedGateway = $validated['gateway_code'] ?? null;
+        if ($requestedGateway === 'mpesa' && ! $mpesaAllowed) {
+            $requestedGateway = null;
+        }
+        $gatewayCode = $requestedGateway ?: $availableGateways->first()?->code;
+        $isMpesaCheckout = $mpesaAllowed && $gatewayCode === 'mpesa';
         $gateway = $isMpesaCheckout
             ? PaymentGateway::where('code', 'mpesa')->first()
             : PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first();

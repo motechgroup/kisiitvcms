@@ -143,14 +143,15 @@ class SodStreamController extends Controller
             : (auth()->user()?->name ?: 'SOD Viewer');
 
         $availableGateways = MpesaService::gatewaysForTicketingAndSod($passCurrency);
+        $mpesaAllowed = $passCurrency === 'KES' && MpesaService::isCheckoutEnabled();
         $requestedGateway = $validated['gateway_code'] ?? null;
-        if ($passCurrency !== 'KES' && $requestedGateway === 'mpesa') {
+        if ($requestedGateway === 'mpesa' && ! $mpesaAllowed) {
             $requestedGateway = null;
         }
         $gatewayCode = $requestedGateway
             ?: $availableGateways->first()?->code
             ?: ($passCurrency === 'KES' ? 'paystack' : '');
-        $isMpesaCheckout = $passCurrency === 'KES' && $gatewayCode === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $isMpesaCheckout = $mpesaAllowed && $gatewayCode === 'mpesa';
         $gateway = $isMpesaCheckout
             ? PaymentGateway::where('code', 'mpesa')->first()
             : ($gatewayCode !== '' ? PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first() : null);

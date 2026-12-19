@@ -46,7 +46,7 @@ class MpesaTicketingAndSodCheckoutTest extends TestCase
             [
                 'name' => 'M-Pesa',
                 'provider_label' => 'M-Pesa',
-                'is_active' => false,
+                'is_active' => true,
                 'is_test_mode' => false,
                 'currency' => 'KES',
                 'display_order' => 2,
@@ -54,7 +54,7 @@ class MpesaTicketingAndSodCheckoutTest extends TestCase
         );
     }
 
-    public function test_mpesa_is_available_for_ticketing_and_sod_only_not_donations(): void
+    public function test_disabling_mpesa_in_admin_hides_it_from_sod_ticketing_and_donation_checkouts(): void
     {
         $event = Event::create([
             'title' => 'Kisii Music Night',
@@ -85,19 +85,56 @@ class MpesaTicketingAndSodCheckoutTest extends TestCase
             'sod_currency' => 'KES',
         ]);
 
-        // Ticketing & SOD both show M-Pesa option
+        // When enabled in Admin, M-Pesa shows on Events, SOD (KES), and Donations
         $this->get(route('events.show', $event->slug))
             ->assertOk()
             ->assertSee('value="mpesa"', false);
 
         $this->get(route('sod.show', $stream->slug))
             ->assertOk()
+            ->assertSee('value="mpesa" x-model="gateway"', false);
+
+        $this->get(route('donations.index'))
+            ->assertOk()
             ->assertSee('value="mpesa"', false);
 
-        // Donations does NOT include inactive M-Pesa gateway
+        // When Admin disables M-Pesa in Payment Gateways, it must NOT show on any checkout page
+        PaymentGateway::where('code', 'mpesa')->firstOrFail()->update(['is_active' => false]);
+
+        $this->get(route('events.show', $event->slug))
+            ->assertOk()
+            ->assertDontSee('value="mpesa"', false);
+
+        $this->get(route('sod.show', $stream->slug))
+            ->assertOk()
+            ->assertDontSee('value="mpesa" x-model="gateway"', false);
+
         $this->get(route('donations.index'))
             ->assertOk()
             ->assertDontSee('value="mpesa"', false);
+
+        // Forcing gateway_code=mpesa server-side while disabled falls back to active Paystack
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_no_mpesa_fallback_123']);
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.com/no-mpesa-fallback'],
+            ], 200),
+        ]);
+
+        $this->post(route('sod.purchase', $stream->slug), [
+            'buyer_name' => 'Fallback Tester',
+            'buyer_email' => 'fallback@example.com',
+            'gateway_code' => 'mpesa',
+        ])->assertRedirect('https://checkout.paystack.com/no-mpesa-fallback');
+
+        $this->assertDatabaseHas('stream_access_passes', [
+            'live_stream_id' => $stream->id,
+            'buyer_email' => 'fallback@example.com',
+            'gateway_code' => 'paystack',
+        ]);
     }
 
     public function test_ticketing_mpesa_stk_push_and_daraja_callback_fulfill_order(): void

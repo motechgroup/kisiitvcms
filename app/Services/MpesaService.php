@@ -216,8 +216,26 @@ class MpesaService
     }
 
     /**
+     * Check whether dedicated M-Pesa Daraja checkout is both configured and enabled in Admin.
+     */
+    public static function isCheckoutEnabled(): bool
+    {
+        if (! self::isCheckoutConfigured()) {
+            return false;
+        }
+
+        $mpesaRecord = PaymentGateway::where('code', 'mpesa')->first(['id', 'is_active']);
+
+        if ($mpesaRecord !== null) {
+            return (bool) $mpesaRecord->is_active;
+        }
+
+        return true;
+    }
+
+    /**
      * Return active payment gateways for Ticketing & SOD, ensuring M-Pesa is available
-     * for KES transactions while excluding M-Pesa for non-KES (e.g. USD) pricing.
+     * only when enabled in Admin and only for KES transactions (excluded for non-KES pricing).
      *
      * @return Collection<int, PaymentGateway>
      */
@@ -232,11 +250,11 @@ class MpesaService
                 ->values();
         }
 
-        if (! self::isCheckoutConfigured()) {
+        if ($gateways->contains(fn (PaymentGateway $gw): bool => $gw->code === 'mpesa')) {
             return $gateways;
         }
 
-        if ($gateways->contains(fn (PaymentGateway $gw): bool => $gw->code === 'mpesa')) {
+        if (! self::isCheckoutEnabled()) {
             return $gateways;
         }
 
