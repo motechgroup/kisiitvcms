@@ -786,7 +786,16 @@
                                                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
                                             </span>
                                             <div class="text-center w-full">
-                                                @if($gw->logoUrl())
+                                                @if($gw->code === 'paystack')
+                                                    <div class="h-10 mx-auto mb-1.5 overflow-hidden flex items-center justify-center gap-2.5 bg-white px-2 py-1">
+                                                        @if($currency === 'KES')
+                                                            <img src="{{ asset('images/gateways/mpesa.jpg') }}" alt="M-Pesa" class="h-7 w-auto object-contain">
+                                                        @endif
+                                                        @if($gw->logoUrl())
+                                                            <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-6 w-auto object-contain">
+                                                        @endif
+                                                    </div>
+                                                @elseif($gw->logoUrl())
                                                     <div class="h-9 mx-auto mb-1.5 overflow-hidden flex items-center justify-center bg-white px-2 py-1">
                                                         <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-full max-w-full object-contain">
                                                     </div>
@@ -810,11 +819,6 @@
                                     placeholder="e.g. 0712345678"
                                     class="w-full px-3.5 py-2.5 bg-white border border-neutral-300 focus:border-[#0151d6] text-[#141414] text-sm font-mono font-bold placeholder-neutral-400 outline-none transition">
                                 <p class="text-[11px] text-neutral-600">Enter your number once to receive the M-Pesa PIN prompt.</p>
-                            </div>
-
-                            <!-- Hosted Gateways (Paystack / Flutterwave / PayPal): No duplicate phone or email friction -->
-                            <div x-show="gateway !== 'mpesa'" x-cloak class="p-3 bg-[#f7f7f7] border border-neutral-200 text-[11px] text-neutral-600">
-                                Enter your M-Pesa number or card directly on the secure <span class="font-bold text-[#141414] uppercase" x-text="gateway"></span> screen — no need to enter details twice.
                             </div>
                         @endif
 
@@ -862,7 +866,7 @@
                             <span>
                                 @if($price > 0)
                                     <span x-show="gateway === 'mpesa'" x-cloak>Pay {{ $currency }} {{ $formattedPrice }} via M-Pesa</span>
-                                    <span x-show="gateway !== 'mpesa'">Continue to Pay {{ $currency }} {{ $formattedPrice }} &rarr;</span>
+                                    <span x-show="gateway !== 'mpesa'">Pay {{ $currency }} {{ $formattedPrice }}</span>
                                 @else
                                     Unlock Free Stream Now
                                 @endif

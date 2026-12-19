@@ -540,9 +540,16 @@
                                     :class="gateway === '{{ $gw->code }}' ? 'border-slate-900 ring-2 ring-slate-900/15' : 'border-slate-200 opacity-85 hover:opacity-100'"
                                     class="relative border-2 rounded-xl overflow-hidden cursor-pointer transition bg-white flex flex-col">
                                     <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="gateway" class="sr-only">
-                                    <div class="h-14 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2' : '' }}">
-                                        @if($gwLogo = $gw->logoUrl())
-                                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'paystack' ? 'object-contain' : 'object-cover' }}">
+                                    <div class="h-14 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2 gap-2' : '' }}">
+                                        @if($gw->code === 'paystack')
+                                            @if(strtoupper($event->currency ?: 'KES') === 'KES')
+                                                <img src="{{ asset('images/gateways/mpesa.jpg') }}" alt="M-Pesa" class="h-8 w-auto object-contain">
+                                            @endif
+                                            @if($gwLogo = $gw->logoUrl())
+                                                <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="h-7 w-auto object-contain">
+                                            @endif
+                                        @elseif($gwLogo = $gw->logoUrl())
+                                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full object-cover">
                                         @else
                                             <span class="font-black text-slate-900 uppercase">{{ ucfirst($gw->code) }}</span>
                                         @endif
@@ -572,9 +579,6 @@
 
                     <!-- 2B. Hosted Paid Gateways (Paystack / Flutterwave / PayPal): No duplicate phone prompt -->
                     <div x-show="totalAmount > 0 && gateway !== 'mpesa'" x-cloak class="space-y-2.5">
-                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600">
-                            Enter your M-Pesa phone or card directly on <span class="font-bold text-slate-900 uppercase" x-text="gateway"></span> next — no double entry.
-                        </div>
                         <button type="button" @click="showOptionalDetails = !showOptionalDetails"
                             class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 cursor-pointer">
                             <span x-text="showOptionalDetails ? '− Hide optional delivery details' : '+ Add email, SMS phone, or name (optional)'"></span>

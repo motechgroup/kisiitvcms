@@ -64,7 +64,7 @@
                 @php
                     $methodTagline = match ($gw->code) {
                         'mpesa' => 'Mobile Money',
-                        'paystack' => 'Card, Apple Pay & More',
+                        'paystack' => strtoupper($currency) === 'KES' ? 'M-Pesa, Card & Apple Pay' : 'Card, Apple Pay & More',
                         'flutterwave' => 'Card, Mobile Money & Bank',
                         'paypal' => 'Cards & PayPal Balance',
                         default => $gw->currency,
@@ -77,8 +77,15 @@
                     class="relative overflow-hidden cursor-pointer transition flex flex-col">
                     <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="{{ $gatewayModel }}" class="sr-only">
 
-                    <div class="h-16 sm:h-18 w-full flex items-center justify-center overflow-hidden bg-[#f7f7f7] p-2">
-                        @if($gwLogo = $gw->logoUrl())
+                    <div class="h-16 sm:h-18 w-full flex items-center justify-center overflow-hidden bg-[#f7f7f7] p-2 gap-2.5">
+                        @if($gw->code === 'paystack')
+                            @if(strtoupper($currency) === 'KES')
+                                <img src="{{ asset('images/gateways/mpesa.jpg') }}" alt="M-Pesa" class="h-9 w-auto object-contain">
+                            @endif
+                            @if($gwLogo = $gw->logoUrl())
+                                <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="h-8 w-auto object-contain">
+                            @endif
+                        @elseif($gwLogo = $gw->logoUrl())
                             <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'mpesa' ? 'object-cover' : 'object-contain' }}">
                         @else
                             <div class="p-2 text-center">
