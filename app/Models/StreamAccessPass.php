@@ -160,7 +160,7 @@ class StreamAccessPass extends Model
 
         $channel = (string) ($stored['channel'] ?? '');
         $defaultMethod = match (true) {
-            $this->isAdminShareLink() => 'Admin Single-Device Link (VIP)',
+            $this->isAdminShareLink() => 'Private Share Link (Admin)',
             $this->isFreePass() => 'Free Access (No Charge)',
             $this->gateway_code === 'mpesa' => 'M-Pesa STK Push',
             $this->gateway_code === 'paystack' => 'Paystack Hosted Checkout',
@@ -180,7 +180,7 @@ class StreamAccessPass extends Model
         $watchCountryName = self::resolveCountryName($watchCountry);
         $isIntl = (bool) ($meta['is_international_pricing'] ?? false);
         $pricingTier = $this->isAdminShareLink()
-            ? 'Admin VIP Link (Single-Device)'
+            ? 'Private Share Link'
             : ($this->isFreePass()
                 ? 'Free Access'
                 : ($isIntl ? 'International Rate' : 'Kenya Local Rate'));
@@ -303,7 +303,7 @@ class StreamAccessPass extends Model
         $channel = strtolower((string) ($details['channel'] ?? ''));
 
         if ($this->isAdminShareLink()) {
-            return 'VIP 1-Device';
+            return 'Share Link';
         }
 
         if ($channel === 'mobile_money') {

@@ -1158,9 +1158,9 @@ class LiveStreamController extends Controller
             'live_stream_id' => $liveStream->id,
             'user_id' => auth()->id(),
             'gateway_code' => StreamAccessPass::GATEWAY_ADMIN_SHARE,
-            'order_reference' => 'KTV-VIP-'.strtoupper(Str::random(8)),
+            'order_reference' => 'KTV-LNK-'.strtoupper(Str::random(8)),
             'external_reference' => 'ADMIN-SHARE',
-            'buyer_name' => $label !== '' ? $label : 'VIP Invited Viewer',
+            'buyer_name' => $label !== '' ? $label : 'Private Viewer',
             'amount' => 0,
             'currency' => $liveStream->sod_currency ?: 'KES',
             'status' => 'paid',
@@ -1177,7 +1177,7 @@ class LiveStreamController extends Controller
         ]);
 
         return redirect()->back()
-            ->with('success', "Single-device VIP link generated ({$pass->order_reference}). It will lock exclusively to the 1st device that opens it.");
+            ->with('success', "Private share link generated ({$pass->order_reference}).");
     }
 
     /**
@@ -1197,7 +1197,7 @@ class LiveStreamController extends Controller
         ]);
 
         return redirect()->back()
-            ->with('success', "Device lock cleared for {$pass->order_reference}. The next device to open this link will lock onto it.");
+            ->with('success', "Access lock reset for {$pass->order_reference}.");
     }
 
     /**
@@ -1211,7 +1211,7 @@ class LiveStreamController extends Controller
         $pass->delete();
 
         return redirect()->back()
-            ->with('success', "Single-device link {$ref} deleted.");
+            ->with('success', "Share link {$ref} deleted.");
     }
 
     /**

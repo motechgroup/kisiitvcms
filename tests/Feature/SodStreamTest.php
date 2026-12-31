@@ -2346,8 +2346,8 @@ class SodStreamTest extends TestCase
     public function test_admin_can_generate_single_device_vip_stream_link_that_blocks_multiple_devices(): void
     {
         $stream = LiveStream::create([
-            'title' => 'Paid VIP Single Device Concert',
-            'slug' => 'paid-vip-single-device-concert',
+            'title' => 'Paid Exclusive Concert',
+            'slug' => 'paid-exclusive-concert',
             'platform' => 'youtube',
             'stream_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
             'is_active' => true,
@@ -2358,10 +2358,10 @@ class SodStreamTest extends TestCase
             'serve_on_main_live' => false,
         ]);
 
-        // 1. Admin creates a single-device share link on a paid SOD stream
+        // 1. Admin creates a private single-device share link on a paid SOD stream
         $this->actingAs($this->superAdmin)
             ->post(route('admin.streams.sod.share-links.store', $stream), [
-                'label' => 'VIP Guest John',
+                'label' => 'Guest John',
                 'validity' => '7d',
             ])
             ->assertRedirect();
@@ -2374,21 +2374,24 @@ class SodStreamTest extends TestCase
         $this->assertTrue($vipPass->isAdminShareLink());
         $this->assertFalse($vipPass->isFreePass());
         $this->assertFalse($vipPass->isBoundToDevice());
-        $this->assertSame('VIP Guest John', $vipPass->buyer_name);
+        $this->assertSame('Guest John', $vipPass->buyer_name);
 
-        // Live Stream Studio shows a direct 1-Device VIP Links button + SOD Console renders panel cleanly
+        // Live Stream Studio shows a direct Share Links button without VIP label
         $this->actingAs($this->superAdmin)
             ->get(route('admin.streams.index'))
             ->assertOk()
-            ->assertSee('1-Device VIP Links');
+            ->assertSee('Share Links')
+            ->assertDontSee('VIP');
 
-        // Link appears in admin console without inflating financial checkout counts
+        // Link appears cleanly in admin console without inflating financial checkout counts or exposing VIP labels
         $this->actingAs($this->superAdmin)
             ->get(route('admin.streams.sod', $stream))
             ->assertOk()
-            ->assertSee('Single-Device VIP Stream Links')
-            ->assertSee('VIP Guest John')
-            ->assertSee('Open for 1st Device')
+            ->assertSee('Private Stream Share Links')
+            ->assertSee('Guest John')
+            ->assertSee('Ready')
+            ->assertDontSee('VIP')
+            ->assertDontSee('locked to the first device')
             ->assertSee('0 paid passes')
             ->assertSee('0 of 0 checkouts');
 
@@ -2425,11 +2428,13 @@ class SodStreamTest extends TestCase
         $vipPass->refresh();
         $this->assertTrue($vipPass->isBoundToDevice());
 
-        // Device 1 streams and sends heartbeat cleanly even though sod_price is 1000
+        // Device 1 streams and sends heartbeat cleanly without VIP or security lock badges
         $this->withCookie($cookieName, $device1Cookie->getValue())
             ->get(route('sod.show', $stream->slug))
             ->assertOk()
-            ->assertSee('VIP Single-Device Pass Active');
+            ->assertSee('Stream Access Active')
+            ->assertDontSee('VIP')
+            ->assertDontSee('Locked to This Device');
 
         $this->withCredentials()
             ->withCookie($cookieName, $device1Cookie->getValue())
@@ -2442,14 +2447,16 @@ class SodStreamTest extends TestCase
             ->get(route('sod.share', $vipPass->access_token))
             ->assertRedirect(route('sod.show', $stream->slug));
 
-        // 4. Opening the same link on a SECOND device (no Device 1 cookies at all) is BLOCKED (403)
+        // 4. Opening the same link on a SECOND device (no Device 1 cookies at all) is BLOCKED (403) silently without revealing lock mechanics
         $this->defaultCookies = [];
         $this->unencryptedCookies = [];
 
         $this->withHeaders(['User-Agent' => 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120.0.0.0'])
             ->get(route('sod.share', $vipPass->access_token))
             ->assertForbidden()
-            ->assertSee('This link is already bound to another device');
+            ->assertSee('This stream link cannot be opened')
+            ->assertDontSee('VIP')
+            ->assertDontSee('bound to another device');
 
         $vipPass->refresh();
         $this->assertSame(1, $vipPass->paymentDetails()['multi_device_blocked_count']);
@@ -2458,7 +2465,7 @@ class SodStreamTest extends TestCase
         $this->actingAs($this->superAdmin)
             ->get(route('admin.streams.sod', $stream))
             ->assertOk()
-            ->assertSee('Locked to 1 Device')
+            ->assertSee('Active (1 Device)')
             ->assertSee('1 multi-device block');
 
         // 5. Admin can reset the device lock so a replacement device can claim it
@@ -2501,7 +2508,7 @@ class SodStreamTest extends TestCase
         $this->withCookie($cookieName, $device2Cookie->getValue())
             ->get(route('sod.share', $vipPass->access_token))
             ->assertForbidden()
-            ->assertSee('This shared stream link has been revoked');
+            ->assertSee('This stream link is no longer active');
 
         $this->withCredentials()
             ->withCookie($cookieName, $device2Cookie->getValue())

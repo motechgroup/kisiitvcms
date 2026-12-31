@@ -105,8 +105,8 @@
                 @endif
             @elseif($activePass && $activePass->isAdminShareLink())
                 <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-                    <span>VIP Single-Device Pass Active · Locked to This Device</span>
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span>{{ ($isScheduled || $isBlankFeed) ? 'Stream Access Reserved · Ready for Broadcast' : 'Stream Access Active' }}</span>
                 </div>
             @elseif($activePass && $activePass->isFreePass())
                 <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
@@ -571,12 +571,13 @@
                                         <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-2xl px-5 py-4 max-w-lg space-y-1.5 shadow-xl">
                                             @if($activePass && $activePass->isAdminShareLink())
                                                 <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
-                                                    ✓ VIP Single-Device Pass Confirmed &amp; Reserved
+                                                    ✓ Stream Access Confirmed &amp; Reserved
                                                 </div>
                                                 <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
-                                                    Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
-                                                    @if($activePass->expires_at)
-                                                        &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                                    @if($liveStream->scheduled_at)
+                                                        Scheduled: <strong class="text-white">{{ $liveStream->scheduled_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                                    @else
+                                                        Ready for live broadcast playback.
                                                     @endif
                                                 </p>
                                             @elseif($activePass && $activePass->isFreePass())
@@ -739,8 +740,8 @@
                             @endif
                         @elseif($activePass && $activePass->isAdminShareLink())
                             <div class="text-xs text-slate-400 bg-slate-950/80 border border-slate-800 rounded-lg px-4 py-2.5">
-                                <span class="block text-[10px] font-black uppercase tracking-wider text-emerald-400">VIP Single-Device Pass</span>
-                                <span class="text-[11px] text-slate-300">Locked to This Device &middot; Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong></span>
+                                <span class="block text-[10px] font-black uppercase tracking-wider text-emerald-400">Stream Access Active</span>
+                                <span class="text-[11px] text-slate-300">Direct Stream Pass</span>
                             </div>
                         @elseif($activePass && $activePass->isFreePass())
                             <div class="text-xs text-slate-400 bg-slate-950/80 border border-slate-800 rounded-lg px-4 py-2.5">

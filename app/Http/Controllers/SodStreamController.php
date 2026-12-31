@@ -867,7 +867,7 @@ class SodStreamController extends Controller
                     'pass' => $pass->fresh(),
                     'reason' => $result['reason'],
                     'navCategories' => Category::cachedNavCategories(),
-                    'title' => 'Device Lock Notice — '.$liveStream->title,
+                    'title' => $liveStream->title,
                 ], 403)
                 ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
                 ->header('X-LiteSpeed-Cache-Control', 'no-cache');
@@ -888,8 +888,8 @@ class SodStreamController extends Controller
         );
 
         $flashMessage = $liveStream->isScheduledUpcoming()
-            ? 'VIP access confirmed and locked to this device for the scheduled broadcast.'
-            : 'Stream unlocked and locked exclusively to this device.';
+            ? 'Stream access confirmed for the scheduled broadcast.'
+            : 'Stream unlocked. Enjoy the broadcast.';
 
         return redirect()
             ->route('sod.show', $liveStream->slug)
