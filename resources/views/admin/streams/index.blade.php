@@ -269,6 +269,10 @@ x-effect="document.body.classList.toggle('overflow-hidden', createModalOpen || e
                                             class="inline-flex items-center px-2.5 py-1 bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-[10px] font-bold uppercase transition whitespace-nowrap">
                                             Paywall ({{ $stream->paid_access_passes_count ?? 0 }} paid)
                                         </a>
+                                        <a href="{{ route('admin.streams.sod', $stream) }}#vip-share-links"
+                                            class="inline-flex items-center px-2.5 py-1 bg-[#0151d6] hover:bg-blue-700 text-white text-[10px] font-bold uppercase transition whitespace-nowrap">
+                                            1-Device VIP Links
+                                        </a>
                                         <form method="POST" action="{{ route('admin.streams.toggle-header-promo', $stream) }}" class="inline">
                                             @csrf
                                             @method('PATCH')
@@ -330,6 +334,9 @@ x-effect="document.body.classList.toggle('overflow-hidden', createModalOpen || e
                             <td class="py-3.5 px-4 text-right whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
                                     @if($stream->is_sod)
+                                        <a href="{{ route('admin.streams.sod', $stream) }}#vip-share-links" class="px-2 py-1 border border-[#0151d6] bg-[#0151d6] text-white hover:bg-blue-700 text-[11px] font-bold transition">
+                                            1-Device VIP Links
+                                        </a>
                                         <a href="{{ route('admin.streams.sod', $stream) }}" class="px-2 py-1 border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 text-[11px] font-bold transition">
                                             Subscribers &amp; Finance
                                         </a>

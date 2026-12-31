@@ -82,7 +82,7 @@
         $vipBoundCount = $shareLinks->filter(fn ($link) => $link->isBoundToDevice())->count();
         $vipBlockedTotal = (int) $shareLinks->sum(fn ($link) => (int) ($link->paymentDetails()['multi_device_blocked_count'] ?? 0));
     @endphp
-    <div class="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden" x-data="{ copiedVipId: null }">
+    <div id="vip-share-links" class="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden" x-data="{ copiedVipId: null }">
         <div class="px-5 py-3.5 bg-[#141414] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
                 <div class="flex flex-wrap items-center gap-2">

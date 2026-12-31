@@ -2376,6 +2376,12 @@ class SodStreamTest extends TestCase
         $this->assertFalse($vipPass->isBoundToDevice());
         $this->assertSame('VIP Guest John', $vipPass->buyer_name);
 
+        // Live Stream Studio shows a direct 1-Device VIP Links button + SOD Console renders panel cleanly
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.index'))
+            ->assertOk()
+            ->assertSee('1-Device VIP Links');
+
         // Link appears in admin console without inflating financial checkout counts
         $this->actingAs($this->superAdmin)
             ->get(route('admin.streams.sod', $stream))
