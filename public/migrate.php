@@ -78,89 +78,118 @@ foreach ($criticalDirs as $dir) {
     @chmod($dir, 0777);
 }
 
-// 0.5 Pure-PHP GitHub Auto-Pull (No exec() or SSH required)
+// 0.5 Pure-PHP Fast Incremental GitHub Auto-Pull (Zero exec()/SSH, avoids 40MB timeout on shared hosting)
 $githubSyncStatus = 'Skipped';
-if (! isset($_GET['nopull']) && class_exists('ZipArchive') && function_exists('curl_init')) {
-    $zipUrl = 'https://codeload.github.com/motechgroup/kisiitvcms/zip/refs/heads/main?t='.time();
-    $tmpZip = $basePath.'/storage/github_latest_main.zip';
-    $ch = curl_init($zipUrl);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_CONNECTTIMEOUT => 8,
-        CURLOPT_TIMEOUT => 20,
-        CURLOPT_USERAGENT => 'KisiiTV-Deployer/4.0',
-        CURLOPT_SSL_VERIFYPEER => false,
-        CURLOPT_HTTPHEADER => ['Cache-Control: no-cache'],
-    ]);
-    $zipBytes = curl_exec($ch);
-    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    unset($ch);
+if (! isset($_GET['nopull']) && function_exists('curl_init')) {
+    $shaFile = $basePath.'/storage/github_synced_sha.txt';
+    $lastSyncedSha = is_file($shaFile) ? trim((string) @file_get_contents($shaFile)) : '';
 
-    if ($httpCode === 200 && $zipBytes && strlen($zipBytes) > 10000) {
-        @file_put_contents($tmpZip, $zipBytes);
-        $zip = new ZipArchive;
-        if ($zip->open($tmpZip) === true) {
-            $extractedCount = 0;
-            $skippedCount = 0;
-            for ($i = 0; $i < $zip->numFiles; $i++) {
-                $entryName = $zip->getNameIndex($i);
-                $slashPos = strpos($entryName, '/');
-                if ($slashPos === false) {
+    $githubGet = static function (string $url, int $timeout = 6): array {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_USERAGENT => 'KisiiTV-Deployer/5.0',
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_HTTPHEADER => [
+                'Accept: application/vnd.github+json',
+                'Cache-Control: no-cache',
+            ],
+        ]);
+        $body = curl_exec($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        unset($ch);
+
+        return [$code, is_string($body) ? $body : ''];
+    };
+
+    $shouldSkipRelPath = static function (string $relPath): bool {
+        return $relPath === ''
+            || str_contains($relPath, '..')
+            || str_starts_with($relPath, '.env')
+            || str_starts_with($relPath, 'storage/')
+            || str_starts_with($relPath, '.git/')
+            || str_starts_with($relPath, '.github/')
+            || str_starts_with($relPath, '.agents/')
+            || str_starts_with($relPath, '.ai/')
+            || str_starts_with($relPath, 'tests/');
+    };
+
+    [$listCode, $listBody] = $githubGet('https://api.github.com/repos/motechgroup/kisiitvcms/commits?sha=main&per_page=10', 6);
+    $commits = ($listCode === 200) ? json_decode($listBody, true) : null;
+
+    if (is_array($commits) && ! empty($commits[0]['sha'])) {
+        $headSha = (string) $commits[0]['sha'];
+
+        if ($lastSyncedSha !== '' && hash_equals($lastSyncedSha, $headSha)) {
+            $githubSyncStatus = "Already up to date on main@{$headSha}.";
+        } else {
+            $baseSha = $lastSyncedSha !== ''
+                ? $lastSyncedSha
+                : (string) ($commits[count($commits) - 1]['sha'] ?? $headSha);
+
+            $compareUrl = $baseSha !== $headSha
+                ? "https://api.github.com/repos/motechgroup/kisiitvcms/compare/{$baseSha}...{$headSha}"
+                : "https://api.github.com/repos/motechgroup/kisiitvcms/commits/{$headSha}";
+
+            [$cmpCode, $cmpBody] = $githubGet($compareUrl, 8);
+            $cmpJson = ($cmpCode === 200) ? json_decode($cmpBody, true) : null;
+            $changedFiles = is_array($cmpJson['files'] ?? null) ? $cmpJson['files'] : [];
+
+            $updatedCount = 0;
+            $deletedCount = 0;
+            $failedCount = 0;
+
+            foreach ($changedFiles as $fileEntry) {
+                $relPath = ltrim((string) ($fileEntry['filename'] ?? ''), '/');
+                $status = (string) ($fileEntry['status'] ?? 'modified');
+
+                if ($shouldSkipRelPath($relPath)) {
                     continue;
                 }
-                $relPath = substr($entryName, $slashPos + 1);
-                if (
-                    $relPath === ''
-                    || str_starts_with($relPath, '.env')
-                    || str_starts_with($relPath, 'storage/')
-                    || str_starts_with($relPath, '.git/')
-                    || str_starts_with($relPath, '.github/')
-                    || str_starts_with($relPath, '.agents/')
-                    || str_starts_with($relPath, '.ai/')
-                    || str_starts_with($relPath, 'tests/')
-                ) {
-                    continue;
-                }
+
                 $targetPath = $basePath.'/'.$relPath;
-                if (substr($entryName, -1) === '/') {
-                    if (! is_dir($targetPath)) {
-                        @mkdir($targetPath, 0755, true);
+
+                if ($status === 'removed') {
+                    if (is_file($targetPath)) {
+                        @unlink($targetPath);
+                        $deletedCount++;
                     }
 
                     continue;
                 }
-                $stream = $zip->getStream($entryName);
-                if ($stream) {
-                    $contents = stream_get_contents($stream);
-                    fclose($stream);
 
-                    // Skip writing identical files so shared hosting I/O stays fast
-                    if (
-                        file_exists($targetPath)
-                        && @filesize($targetPath) === strlen($contents)
-                        && @md5_file($targetPath) === md5($contents)
-                    ) {
-                        $skippedCount++;
-
-                        continue;
+                if ($status === 'renamed' && ! empty($fileEntry['previous_filename'])) {
+                    $prevRel = ltrim((string) $fileEntry['previous_filename'], '/');
+                    if (! $shouldSkipRelPath($prevRel) && is_file($basePath.'/'.$prevRel)) {
+                        @unlink($basePath.'/'.$prevRel);
+                        $deletedCount++;
                     }
+                }
 
+                $rawUrl = "https://raw.githubusercontent.com/motechgroup/kisiitvcms/{$headSha}/{$relPath}";
+                [$rawCode, $rawBytes] = $githubGet($rawUrl, 6);
+                if ($rawCode === 200) {
                     $parentDir = dirname($targetPath);
                     if (! is_dir($parentDir)) {
                         @mkdir($parentDir, 0755, true);
                     }
-                    @file_put_contents($targetPath, $contents);
+                    @file_put_contents($targetPath, $rawBytes);
                     if (function_exists('opcache_invalidate') && str_ends_with($targetPath, '.php')) {
                         @opcache_invalidate($targetPath, true);
                     }
-                    $extractedCount++;
+                    $updatedCount++;
+                } else {
+                    $failedCount++;
                 }
             }
-            $zip->close();
-            @unlink($tmpZip);
 
-            // Force delete any stale compiled Blade views and route/config caches on disk before booting Laravel
+            if ($failedCount === 0) {
+                @file_put_contents($shaFile, $headSha);
+            }
+
             foreach (glob($basePath.'/storage/framework/views/*.php') ?: [] as $staleView) {
                 @unlink($staleView);
             }
@@ -169,16 +198,14 @@ if (! isset($_GET['nopull']) && class_exists('ZipArchive') && function_exists('c
                     @unlink($cacheFile);
                 }
             }
-
-            if (function_exists('opcache_reset') && $extractedCount > 0) {
+            if (function_exists('opcache_reset') && ($updatedCount > 0 || $deletedCount > 0)) {
                 @opcache_reset();
             }
-            $githubSyncStatus = "Synced GitHub (motechgroup/kisiitvcms@main): updated {$extractedCount} changed files, skipped {$skippedCount} unchanged.";
-        } else {
-            $githubSyncStatus = 'Failed to open downloaded GitHub archive.';
+
+            $githubSyncStatus = 'Fast incremental sync main@'.substr($headSha, 0, 7).": updated {$updatedCount}, deleted {$deletedCount}".($failedCount > 0 ? ", failed {$failedCount}" : '.');
         }
     } else {
-        $githubSyncStatus = "GitHub download skipped or returned HTTP {$httpCode}.";
+        $githubSyncStatus = "GitHub commit lookup returned HTTP {$listCode}; skipped pull to avoid timeout (local/cPanel files kept).";
     }
 }
 
