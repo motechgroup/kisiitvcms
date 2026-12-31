@@ -433,11 +433,29 @@ class SodStreamController extends Controller
             ? $pass->expires_at
             : $defaultExpiry;
 
+        $meta = is_array($pass->metadata) ? $pass->metadata : [];
+        $meta['payment_details'] = array_merge(
+            is_array($meta['payment_details'] ?? null) ? $meta['payment_details'] : [],
+            [
+                'provider' => 'mpesa',
+                'channel' => 'mobile_money',
+                'method_label' => 'M-Pesa STK Push',
+                'bank' => 'M-PESA',
+                'receipt_number' => $receipt,
+                'mobile_money_number' => $meta['stk_phone'] ?? $pass->buyer_phone,
+                'gateway_status' => 'success',
+                'gateway_response' => 'Confirmed via M-Pesa Daraja',
+                'paid_at' => ($pass->paid_at ?? now())->toDateTimeString(),
+                'synced_at' => now()->toDateTimeString(),
+            ]
+        );
+
         $pass->update([
             'status' => 'paid',
             'paid_at' => $pass->paid_at ?? now(),
             'external_reference' => $receipt,
             'expires_at' => $expiresAt,
+            'metadata' => $meta,
         ]);
 
         if (! $wasAlreadyPaid) {
@@ -523,10 +541,14 @@ class SodStreamController extends Controller
             $verified = $txData !== null;
 
             if ($verified && is_array($txData)) {
+                $extracted = $this->gatewayService->extractPaystackPaymentDetails($txData);
                 $customerEmail = trim((string) data_get($txData, 'customer.email', ''));
-                $customerPhone = trim((string) data_get($txData, 'customer.phone', ''));
+                $customerPhone = trim((string) (data_get($txData, 'customer.phone') ?: ($extracted['mobile_money_number'] ?? '')));
                 $customerName = trim((string) (data_get($txData, 'customer.first_name', '').' '.data_get($txData, 'customer.last_name', '')));
-                $updates = [];
+                $meta = is_array($pass->metadata) ? $pass->metadata : [];
+                $meta['payment_details'] = $extracted;
+
+                $updates = ['metadata' => $meta];
 
                 if (blank($pass->buyer_email) && $customerEmail !== '' && ! str_ends_with(strtolower($customerEmail), '@kisiitv.co.ke')) {
                     $updates['buyer_email'] = $customerEmail;
@@ -537,13 +559,33 @@ class SodStreamController extends Controller
                 if (($pass->buyer_name === 'SOD Viewer' || blank($pass->buyer_name)) && $customerName !== '') {
                     $updates['buyer_name'] = $customerName;
                 }
-                if ($updates !== []) {
-                    $pass->update($updates);
-                }
+                $pass->update($updates);
             }
         } elseif ($gw && $gateway === 'flutterwave') {
             $txId = (string) ($request->query('transaction_id') ?? '');
-            $verified = $txId !== '' && $this->gatewayService->verifyFlutterwave($txId, $gw);
+            $txData = $txId !== '' ? $this->gatewayService->verifyFlutterwaveTransaction($txId, $gw) : null;
+            $verified = $txData !== null;
+
+            if ($verified && is_array($txData)) {
+                $meta = is_array($pass->metadata) ? $pass->metadata : [];
+                $meta['payment_details'] = array_filter([
+                    'provider' => 'flutterwave',
+                    'channel' => strtolower((string) ($txData['payment_type'] ?? 'card')),
+                    'method_label' => ucwords(str_replace('_', ' ', (string) ($txData['payment_type'] ?? 'Flutterwave'))),
+                    'gateway_status' => $txData['status'] ?? 'successful',
+                    'gateway_response' => $txData['processor_response'] ?? null,
+                    'transaction_id' => isset($txData['id']) ? (string) $txData['id'] : $txId,
+                    'receipt_number' => $txData['flw_ref'] ?? $reference,
+                    'brand' => data_get($txData, 'card.type'),
+                    'last4' => data_get($txData, 'card.last_4digits'),
+                    'bank' => data_get($txData, 'card.issuer'),
+                    'customer_email' => data_get($txData, 'customer.email'),
+                    'customer_phone' => data_get($txData, 'customer.phone_number'),
+                    'fees' => isset($txData['app_fee']) ? (float) $txData['app_fee'] : null,
+                    'synced_at' => now()->toDateTimeString(),
+                ], fn (mixed $v): bool => $v !== null && $v !== '');
+                $pass->update(['metadata' => $meta]);
+            }
         }
 
         if (! $verified) {

@@ -218,6 +218,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/streams/{liveStream}/sod/pins/{pin}', [AdminLiveStreamController::class, 'destroySodReportPin'])->name('streams.sod.pins.destroy');
         Route::patch('/streams/{liveStream}/sod/passes/{pass}/status', [AdminLiveStreamController::class, 'updateSodPassStatus'])->name('streams.sod.passes.status');
         Route::post('/streams/{liveStream}/sod/passes/{pass}/resend', [AdminLiveStreamController::class, 'resendSodPassConfirmation'])->name('streams.sod.passes.resend');
+        Route::post('/streams/{liveStream}/sod/passes/{pass}/sync', [AdminLiveStreamController::class, 'syncSodPassDetails'])->name('streams.sod.passes.sync');
         Route::post('/streams/{liveStream}/sod/flush-free-passes', [AdminLiveStreamController::class, 'flushFreePasses'])->name('streams.sod.flush-free-passes');
         Route::delete('/streams/{liveStream}', [AdminLiveStreamController::class, 'destroy'])->name('streams.destroy');
 

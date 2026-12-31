@@ -10,6 +10,9 @@ use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
 use App\Models\SodReportPin;
 use App\Models\StreamAccessPass;
+use App\Services\MpesaService;
+use App\Services\PaymentGatewayService;
+use App\Services\SmsService;
 use App\Services\SodReportExportService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -642,6 +645,96 @@ class LiveStreamController extends Controller
 
         return redirect()->back()
             ->with('success', 'Confirmation resent via '.implode(' & ', $channels)." for {$pass->order_reference}.");
+    }
+
+    /**
+     * Sync live payment details (M-Pesa / Card / Fees / Receipt) from the gateway API for a pass.
+     */
+    public function syncSodPassDetails(
+        LiveStream $liveStream,
+        StreamAccessPass $pass,
+        PaymentGatewayService $gatewayService,
+        MpesaService $mpesaService,
+        SmsService $smsService
+    ): RedirectResponse {
+        abort_unless($pass->live_stream_id === $liveStream->id, 404);
+
+        if ($pass->gateway_code === 'paystack') {
+            $gateway = PaymentGateway::where('code', 'paystack')->first();
+            if (! $gateway || blank($gateway->secret_key)) {
+                return redirect()->back()
+                    ->with('open_pass_id', $pass->id)
+                    ->with('error', 'Paystack secret key is not configured to fetch transaction details.');
+            }
+
+            $txData = $gatewayService->fetchPaystackTransaction($pass->order_reference, $gateway);
+            if ($txData === null) {
+                return redirect()->back()
+                    ->with('open_pass_id', $pass->id)
+                    ->with('error', "No live Paystack record was returned for {$pass->order_reference} (checkout may not have been started on Paystack yet).");
+            }
+
+            $details = $gatewayService->extractPaystackPaymentDetails($txData);
+            $meta = is_array($pass->metadata) ? $pass->metadata : [];
+            $meta['payment_details'] = $details;
+
+            $updates = ['metadata' => $meta];
+            $customerEmail = trim((string) ($details['customer_email'] ?? ''));
+            $customerPhone = trim((string) ($details['mobile_money_number'] ?? ($details['customer_phone'] ?? '')));
+            $customerName = trim((string) (data_get($txData, 'customer.first_name', '').' '.data_get($txData, 'customer.last_name', '')));
+
+            if (blank($pass->buyer_email) && $customerEmail !== '' && ! str_ends_with(strtolower($customerEmail), '@kisiitv.co.ke')) {
+                $updates['buyer_email'] = $customerEmail;
+            }
+            if (blank($pass->buyer_phone) && $customerPhone !== '') {
+                $updates['buyer_phone'] = $smsService->normalizePhone($customerPhone);
+            }
+            if (($pass->buyer_name === 'SOD Viewer' || blank($pass->buyer_name)) && $customerName !== '') {
+                $updates['buyer_name'] = $customerName;
+            }
+
+            if (($details['gateway_status'] ?? null) === 'success' && $pass->status === 'pending') {
+                $defaultExpiry = $liveStream->defaultPassExpiresAt();
+                $updates['status'] = 'paid';
+                $updates['paid_at'] = $pass->paid_at ?? now();
+                $updates['external_reference'] = $pass->external_reference ?: ($details['receipt_number'] ?? $pass->order_reference);
+                $updates['expires_at'] = ($pass->expires_at && $pass->expires_at->greaterThan($defaultExpiry))
+                    ? $pass->expires_at
+                    : $defaultExpiry;
+            }
+
+            $pass->update($updates);
+
+            return redirect()->back()
+                ->with('open_pass_id', $pass->id)
+                ->with('success', "Synced payment details from Paystack ({$details['method_label']}) for {$pass->order_reference}.");
+        }
+
+        if ($pass->gateway_code === 'mpesa' && filled($pass->checkout_request_id)) {
+            $query = $mpesaService->queryCheckoutStkStatus((string) $pass->checkout_request_id);
+            $meta = is_array($pass->metadata) ? $pass->metadata : [];
+            $meta['payment_details'] = array_filter([
+                'provider' => 'mpesa',
+                'channel' => 'mobile_money',
+                'method_label' => 'M-Pesa STK Push',
+                'bank' => 'M-PESA',
+                'transaction_id' => $pass->checkout_request_id,
+                'receipt_number' => $pass->external_reference,
+                'mobile_money_number' => $meta['stk_phone'] ?? $pass->buyer_phone,
+                'gateway_status' => $query['paid'] ? 'success' : ($query['failed'] ? 'failed' : $pass->status),
+                'gateway_response' => $query['message'] ?? null,
+                'synced_at' => now()->toDateTimeString(),
+            ], fn (mixed $v): bool => $v !== null && $v !== '');
+            $pass->update(['metadata' => $meta]);
+
+            return redirect()->back()
+                ->with('open_pass_id', $pass->id)
+                ->with('success', "Synced M-Pesa status for {$pass->order_reference}.");
+        }
+
+        return redirect()->back()
+            ->with('open_pass_id', $pass->id)
+            ->with('error', 'Live gateway sync is currently supported for Paystack and M-Pesa STK transactions.');
     }
 
     /**

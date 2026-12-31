@@ -1968,4 +1968,136 @@ class SodStreamTest extends TestCase
         $this->assertSame('revoked', $secondFreePass->fresh()->status);
         $this->assertSame('paid', $genuinePass->fresh()->status);
     }
+
+    public function test_admin_can_inspect_and_sync_paystack_mpesa_and_card_payment_details_for_sod(): void
+    {
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_details_sync_123', 'is_active' => true]);
+
+        $stream = LiveStream::factory()->create([
+            'title' => 'Gusii Details Concert',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=detailsTest1',
+            'embed_url' => 'https://www.youtube.com/embed/detailsTest1',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 3000,
+            'sod_currency' => 'KES',
+        ]);
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.com/details-card'],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/KTV-SOD-SYNCPASS1' => Http::response([
+                'status' => true,
+                'data' => [
+                    'id' => 99887766,
+                    'status' => 'success',
+                    'reference' => 'KTV-SOD-SYNCPASS1',
+                    'receipt_number' => 'PAYSTACK-RCPT-101',
+                    'amount' => 300000,
+                    'fees' => 9000,
+                    'currency' => 'KES',
+                    'channel' => 'mobile_money',
+                    'gateway_response' => 'Approved',
+                    'ip_address' => '41.90.10.22',
+                    'paid_at' => '2026-12-31T15:00:00Z',
+                    'authorization' => [
+                        'channel' => 'mobile_money',
+                        'bank' => 'M-PESA',
+                        'mobile_money_number' => '254712345678',
+                        'country_code' => 'KE',
+                    ],
+                    'customer' => [
+                        'email' => 'mpesapaystack@example.com',
+                        'phone' => '+254712345678',
+                        'first_name' => 'Grace',
+                        'last_name' => 'Bosibori',
+                    ],
+                ],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'id' => 55443322,
+                    'status' => 'success',
+                    'receipt_number' => 'CARD-RCPT-202',
+                    'amount' => 300000,
+                    'fees' => 11400,
+                    'currency' => 'KES',
+                    'channel' => 'card',
+                    'gateway_response' => 'Successful',
+                    'ip_address' => '102.210.5.9',
+                    'authorization' => [
+                        'channel' => 'card',
+                        'brand' => 'visa',
+                        'card_type' => 'visa DEBIT',
+                        'last4' => '4242',
+                        'exp_month' => '08',
+                        'exp_year' => '2028',
+                        'bank' => 'Equity Bank',
+                        'country_code' => 'KE',
+                    ],
+                    'customer' => [
+                        'email' => 'cardbuyer@example.com',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        // 1. Card buyer completes Paystack checkout -> callback captures Visa 4242 & Equity Bank details
+        $this->post(route('sod.purchase', $stream->slug), ['gateway_code' => 'paystack'])
+            ->assertRedirect('https://checkout.paystack.com/details-card');
+
+        $cardPass = StreamAccessPass::where('live_stream_id', $stream->id)->latest('id')->firstOrFail();
+        $this->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => $cardPass->order_reference,
+        ]))->assertRedirect(route('sod.show', $stream->slug));
+
+        $cardPass->refresh();
+        $this->assertSame('card', $cardPass->paymentDetails()['channel']);
+        $this->assertSame('VISA •••• 4242', $cardPass->paymentChannelBadge());
+        $this->assertSame(114.0, (float) $cardPass->paymentDetails()['fees']);
+        $this->assertSame('Equity Bank', $cardPass->paymentDetails()['bank']);
+
+        // 2. Older pending/paid Paystack M-Pesa pass synced manually by Admin pulls M-Pesa channel, number, fees & marks paid
+        $pendingMpesaPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-SYNCPASS1',
+            'buyer_name' => 'SOD Viewer',
+            'amount' => 3000,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.passes.sync', [$stream, $pendingMpesaPass]))
+            ->assertRedirect()
+            ->assertSessionHas('open_pass_id', $pendingMpesaPass->id)
+            ->assertSessionHas('success');
+
+        $pendingMpesaPass->refresh();
+        $this->assertSame('paid', $pendingMpesaPass->status);
+        $this->assertSame('mobile_money', $pendingMpesaPass->paymentDetails()['channel']);
+        $this->assertSame('M-PESA', $pendingMpesaPass->paymentChannelBadge());
+        $this->assertSame('Grace Bosibori', $pendingMpesaPass->buyer_name);
+        $this->assertSame('+254712345678', $pendingMpesaPass->buyer_phone);
+        $this->assertSame('mpesapaystack@example.com', $pendingMpesaPass->buyer_email);
+        $this->assertSame(90.0, (float) $pendingMpesaPass->paymentDetails()['fees']);
+
+        // 3. Admin Subscribers Report renders both channel badges and Details trigger
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.sod', $stream))
+            ->assertOk()
+            ->assertSee('VISA •••• 4242')
+            ->assertSee('M-PESA')
+            ->assertSee('Details')
+            ->assertSee('Sync Live Details from Gateway');
+    }
 }

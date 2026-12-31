@@ -116,6 +116,80 @@ class StreamAccessPass extends Model
         return hash_equals($this->device_fingerprint_hash, hash('sha256', $plainDeviceKey));
     }
 
+    /**
+     * Build a normalized payment-details payload combining gateway verification metadata and pass fields.
+     *
+     * @return array<string, mixed>
+     */
+    public function paymentDetails(): array
+    {
+        $meta = is_array($this->metadata) ? $this->metadata : [];
+        $stored = is_array($meta['payment_details'] ?? null) ? $meta['payment_details'] : [];
+
+        $channel = (string) ($stored['channel'] ?? '');
+        $defaultMethod = match (true) {
+            $this->isFreePass() => 'Free Access (No Charge)',
+            $this->gateway_code === 'mpesa' => 'M-Pesa STK Push',
+            $this->gateway_code === 'paystack' => 'Paystack Hosted Checkout',
+            $this->gateway_code === 'flutterwave' => 'Flutterwave Checkout',
+            $this->gateway_code === 'paypal' => 'PayPal Checkout',
+            default => strtoupper((string) ($this->gateway_code ?: 'DIRECT')),
+        };
+
+        $phone = $stored['mobile_money_number']
+            ?? $stored['customer_phone']
+            ?? ($meta['stk_phone'] ?? null)
+            ?? $this->buyer_phone;
+
+        return array_merge([
+            'provider' => $this->gateway_code,
+            'channel' => $channel !== '' ? $channel : null,
+            'method_label' => $stored['method_label'] ?? $defaultMethod,
+            'gateway_status' => $stored['gateway_status'] ?? $this->status,
+            'gateway_response' => $stored['gateway_response'] ?? ($meta['stk_message'] ?? $meta['stk_error'] ?? null),
+            'transaction_id' => $stored['transaction_id'] ?? $this->checkout_request_id,
+            'receipt_number' => $stored['receipt_number'] ?? $this->external_reference,
+            'mobile_money_number' => $phone,
+            'customer_email' => $stored['customer_email'] ?? $this->buyer_email,
+            'pricing_country' => $meta['pricing_country'] ?? ($stored['country_code'] ?? null),
+            'is_international_pricing' => (bool) ($meta['is_international_pricing'] ?? false),
+            'fees' => $stored['fees'] ?? null,
+            'net_amount' => $stored['net_amount'] ?? null,
+        ], $stored);
+    }
+
+    /**
+     * Concise payment channel badge shown beside the gateway in Admin tables.
+     */
+    public function paymentChannelBadge(): ?string
+    {
+        $details = $this->paymentDetails();
+        $channel = strtolower((string) ($details['channel'] ?? ''));
+
+        if ($channel === 'mobile_money') {
+            $bank = trim((string) ($details['bank'] ?? 'M-Pesa'));
+
+            return $bank !== '' ? $bank : 'M-Pesa';
+        }
+
+        if ($channel === 'card') {
+            $brand = strtoupper(trim((string) ($details['brand'] ?? ($details['card_type'] ?? 'Card'))));
+            $last4 = trim((string) ($details['last4'] ?? ''));
+
+            return $last4 !== '' ? "{$brand} •••• {$last4}" : $brand;
+        }
+
+        if ($channel === 'apple_pay') {
+            return 'Apple Pay';
+        }
+
+        if ($channel === 'bank' || $channel === 'bank_transfer') {
+            return 'Bank Transfer';
+        }
+
+        return null;
+    }
+
     public static function generateOrderReference(): string
     {
         return 'KTV-SOD-'.strtoupper(Str::random(10));

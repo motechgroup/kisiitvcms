@@ -402,14 +402,58 @@
     </div>
 
     <!-- Subscribers Ledger & Status Management -->
-    <div class="bg-white border border-slate-200 shadow-sm overflow-hidden">
+    @php
+        $passPayloads = [];
+        foreach ($passes as $pass) {
+            $details = $pass->paymentDetails();
+            $passPayloads[$pass->id] = [
+                'id' => $pass->id,
+                'order_reference' => $pass->order_reference,
+                'external_reference' => $pass->external_reference,
+                'status' => $pass->status,
+                'buyer_name' => $pass->buyer_name ?: 'SOD Viewer',
+                'buyer_phone' => $details['mobile_money_number'] ?? $pass->buyer_phone,
+                'buyer_email' => $details['customer_email'] ?? $pass->buyer_email,
+                'currency' => strtoupper((string) ($pass->currency ?: $currency)),
+                'amount_formatted' => number_format((float) $pass->amount, 2),
+                'gateway_code' => strtoupper((string) ($pass->gateway_code ?: 'DIRECT')),
+                'channel_badge' => $pass->paymentChannelBadge(),
+                'device_bound' => (bool) $pass->device_fingerprint_hash,
+                'created_at_eat' => $pass->created_at?->timezone('Africa/Nairobi')->format('M j, Y g:i A') ?? '—',
+                'paid_at_eat' => $pass->paid_at?->timezone('Africa/Nairobi')->format('M j, Y g:i A') ?? '—',
+                'last_watched_eat' => $pass->last_watched_at ? $pass->last_watched_at->timezone('Africa/Nairobi')->format('M j, Y g:i A').' ('.$pass->last_watched_at->diffForHumans().')' : '—',
+                'expires_at_eat' => $pass->expires_at?->timezone('Africa/Nairobi')->format('M j, Y g:i A') ?? '—',
+                'sync_url' => route('admin.streams.sod.passes.sync', [$liveStream, $pass]),
+                'can_sync' => in_array($pass->gateway_code, ['paystack', 'mpesa'], true),
+                'details' => $details,
+            ];
+        }
+    @endphp
+    <div class="bg-white border border-slate-200 shadow-sm overflow-hidden"
+        x-data="{
+            passesById: @js($passPayloads),
+            activePass: null,
+            detailModalOpen: false,
+            openPass(id) {
+                this.activePass = this.passesById[id] || null;
+                this.detailModalOpen = !!this.activePass;
+            },
+            init() {
+                const openId = @js(session('open_pass_id'));
+                if (openId && this.passesById[openId]) {
+                    this.openPass(openId);
+                }
+            }
+        }"
+        x-effect="document.body.classList.toggle('overflow-hidden', detailModalOpen)"
+        @keydown.escape.window="detailModalOpen = false">
         <div class="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
                 <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 font-headline">
                     SOD Subscribers &amp; Access Control
                 </h3>
                 <p class="text-[11px] text-slate-500">
-                    Revoking a subscriber immediately blocks playback on their device. Enabling restores access on their bound device.
+                    Click any order reference or <strong>Details</strong> to inspect full payment channel (M-Pesa, Visa/Mastercard, Bank, Fees) or sync live from Paystack.
                 </p>
             </div>
 
@@ -452,10 +496,16 @@
                     @forelse($passes as $pass)
                         @php
                             $isExpired = $pass->status === 'paid' && $pass->expires_at && $pass->expires_at->isPast();
+                            $channelBadge = $pass->paymentChannelBadge();
+                            $displayPhone = $pass->paymentDetails()['mobile_money_number'] ?? $pass->buyer_phone;
+                            $displayEmail = $pass->paymentDetails()['customer_email'] ?? $pass->buyer_email;
                         @endphp
                         <tr class="hover:bg-slate-50 transition">
                             <td class="py-3 px-4">
-                                <div class="font-mono font-bold text-slate-900">{{ $pass->order_reference }}</div>
+                                <button type="button" @click="openPass({{ $pass->id }})"
+                                    class="font-mono font-bold text-[#0151d6] hover:underline text-left cursor-pointer">
+                                    {{ $pass->order_reference }}
+                                </button>
                                 @if($pass->external_reference)
                                     <div class="text-[10px] font-mono text-slate-400">Ext: {{ $pass->external_reference }}</div>
                                 @endif
@@ -464,9 +514,9 @@
                             <td class="py-3 px-4">
                                 <div class="font-bold text-slate-900">{{ $pass->buyer_name ?: 'SOD Viewer' }}</div>
                                 <div class="text-[11px] text-slate-500">
-                                    {{ $pass->buyer_phone ?: 'No phone' }}
-                                    @if($pass->buyer_email)
-                                        &middot; {{ $pass->buyer_email }}
+                                    {{ $displayPhone ?: 'No phone' }}
+                                    @if($displayEmail)
+                                        &middot; {{ $displayEmail }}
                                     @endif
                                 </div>
                             </td>
@@ -475,7 +525,14 @@
                                 <div class="font-mono font-bold text-slate-900">
                                     {{ $pass->currency }} {{ number_format((float) $pass->amount, 2) }}
                                 </div>
-                                <div class="text-[10px] uppercase font-bold text-slate-400">{{ strtoupper((string) $pass->gateway_code) }}</div>
+                                <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                                    <span class="text-[10px] uppercase font-bold text-slate-400">{{ strtoupper((string) $pass->gateway_code) }}</span>
+                                    @if($channelBadge)
+                                        <span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 text-[9px] font-extrabold uppercase tracking-wider">
+                                            {{ $channelBadge }}
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
 
                             <td class="py-3 px-4 text-center">
@@ -515,6 +572,10 @@
                             </td>
 
                             <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                                <button type="button" @click="openPass({{ $pass->id }})"
+                                    class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 text-white text-[10px] font-bold uppercase tracking-wider transition cursor-pointer">
+                                    Details
+                                </button>
                                 @if($pass->status === 'paid')
                                     <form method="POST" action="{{ route('admin.streams.sod.passes.resend', [$liveStream, $pass]) }}" class="inline">
                                         @csrf
@@ -564,6 +625,104 @@
                 {{ $passes->links() }}
             </div>
         @endif
+
+        <!-- PAYMENT DETAILS MODAL -->
+        <div x-show="detailModalOpen" x-cloak style="display: none;"
+            role="dialog" aria-modal="true" aria-labelledby="sod-payment-detail-title"
+            @click.self="detailModalOpen = false"
+            class="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+            <template x-if="activePass">
+                <div class="bg-white w-full max-w-2xl max-h-[90vh] flex flex-col border border-neutral-200 border-t-4 border-t-[#0151d6] shadow-2xl overflow-hidden">
+                    <div class="shrink-0 bg-[#f7f7f7] px-5 sm:px-6 py-4 border-b border-neutral-200 flex items-start justify-between gap-4">
+                        <div>
+                            <span class="text-[10px] font-bold uppercase tracking-widest text-[#0151d6] block">Payment &amp; Gateway Inspection</span>
+                            <h3 id="sod-payment-detail-title" class="text-base font-black font-mono text-[#141414] mt-0.5" x-text="activePass.order_reference"></h3>
+                        </div>
+                        <button type="button" @click="detailModalOpen = false" aria-label="Close modal"
+                            class="w-8 h-8 flex items-center justify-center text-neutral-500 hover:text-[#141414] hover:bg-neutral-200 text-xl font-bold cursor-pointer transition">&times;</button>
+                    </div>
+
+                    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-5 text-xs">
+                        <!-- Summary Highlight -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div class="p-3.5 bg-slate-50 border border-slate-200">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Amount Charged</span>
+                                <span class="block text-base font-black font-mono text-emerald-700 mt-1" x-text="activePass.currency + ' ' + activePass.amount_formatted"></span>
+                            </div>
+                            <div class="p-3.5 bg-slate-50 border border-slate-200">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Payment Channel</span>
+                                <span class="block text-sm font-black text-slate-900 mt-1" x-text="activePass.details.method_label || activePass.gateway_code"></span>
+                            </div>
+                            <div class="p-3.5 bg-slate-50 border border-slate-200">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Gateway Status</span>
+                                <span class="block text-sm font-black uppercase text-slate-900 mt-1" x-text="activePass.details.gateway_status || activePass.status"></span>
+                            </div>
+                        </div>
+
+                        <!-- Gateway & Instrument Breakdown -->
+                        <div class="border border-slate-200 divide-y divide-slate-100">
+                            <div class="px-4 py-2.5 bg-slate-100 font-bold uppercase tracking-wider text-[10px] text-slate-600">
+                                Gateway Breakdown (M-Pesa / Card / Fees)
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+                                <div class="p-3.5 space-y-2">
+                                    <div><span class="text-slate-400">Gateway:</span> <strong class="text-slate-900" x-text="activePass.gateway_code"></strong></div>
+                                    <div><span class="text-slate-400">Channel:</span> <strong class="text-slate-900 uppercase" x-text="activePass.details.channel || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Bank / Provider:</span> <strong class="text-slate-900" x-text="activePass.details.bank || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Card / Account:</span> <strong class="text-slate-900 font-mono" x-text="(activePass.details.brand || activePass.details.card_type || '') + (activePass.details.last4 ? ' •••• ' + activePass.details.last4 : (activePass.details.account_name || '—'))"></strong></div>
+                                    <div x-show="activePass.details.exp_month"><span class="text-slate-400">Card Expiry:</span> <strong class="text-slate-900 font-mono" x-text="(activePass.details.exp_month || '') + '/' + (activePass.details.exp_year || '')"></strong></div>
+                                </div>
+                                <div class="p-3.5 space-y-2">
+                                    <div><span class="text-slate-400">Gateway TX ID:</span> <strong class="text-slate-900 font-mono" x-text="activePass.details.transaction_id || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Receipt / Ext Ref:</span> <strong class="text-slate-900 font-mono" x-text="activePass.details.receipt_number || activePass.external_reference || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Gateway Fee:</span> <strong class="text-slate-900 font-mono" x-text="activePass.details.fees !== undefined && activePass.details.fees !== null ? (activePass.currency + ' ' + Number(activePass.details.fees).toFixed(2)) : '—'"></strong></div>
+                                    <div><span class="text-slate-400">Net Settlement:</span> <strong class="text-emerald-700 font-mono" x-text="activePass.details.net_amount !== undefined && activePass.details.net_amount !== null ? (activePass.currency + ' ' + Number(activePass.details.net_amount).toFixed(2)) : '—'"></strong></div>
+                                    <div><span class="text-slate-400">Response Message:</span> <strong class="text-slate-800" x-text="activePass.details.gateway_response || '—'"></strong></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Payer & Device Information -->
+                        <div class="border border-slate-200 divide-y divide-slate-100">
+                            <div class="px-4 py-2.5 bg-slate-100 font-bold uppercase tracking-wider text-[10px] text-slate-600">
+                                Subscriber, Location &amp; Device Audit
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+                                <div class="p-3.5 space-y-2">
+                                    <div><span class="text-slate-400">Name:</span> <strong class="text-slate-900" x-text="activePass.buyer_name"></strong></div>
+                                    <div><span class="text-slate-400">Phone / M-Pesa No:</span> <strong class="text-slate-900 font-mono" x-text="activePass.buyer_phone || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Email:</span> <strong class="text-slate-900" x-text="activePass.buyer_email || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Region / IP:</span> <strong class="text-slate-900 font-mono" x-text="(activePass.details.pricing_country || activePass.details.country_code || 'KE') + (activePass.details.ip_address ? ' · ' + activePass.details.ip_address : '')"></strong></div>
+                                </div>
+                                <div class="p-3.5 space-y-2">
+                                    <div><span class="text-slate-400">Device Lock:</span> <strong :class="activePass.device_bound ? 'text-emerald-700' : 'text-slate-500'" x-text="activePass.device_bound ? 'Locked to Buyer Browser' : 'Not Bound Yet'"></strong></div>
+                                    <div><span class="text-slate-400">Created:</span> <strong class="text-slate-900" x-text="activePass.created_at_eat"></strong></div>
+                                    <div><span class="text-slate-400">Paid At:</span> <strong class="text-slate-900" x-text="activePass.paid_at_eat"></strong></div>
+                                    <div><span class="text-slate-400">Last Watched:</span> <strong class="text-slate-900" x-text="activePass.last_watched_eat"></strong></div>
+                                    <div><span class="text-slate-400">Expires:</span> <strong class="text-slate-900" x-text="activePass.expires_at_eat"></strong></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="shrink-0 px-5 sm:px-6 py-3.5 bg-[#f7f7f7] border-t border-neutral-200 flex flex-wrap items-center justify-between gap-2">
+                        <template x-if="activePass.can_sync">
+                            <form method="POST" :action="activePass.sync_url">
+                                @csrf
+                                <button type="submit"
+                                    class="px-4 py-2 bg-[#0151d6] hover:bg-[#0040ad] text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition">
+                                    Sync Live Details from Gateway
+                                </button>
+                            </form>
+                        </template>
+                        <button type="button" @click="detailModalOpen = false"
+                            class="ml-auto px-4 py-2 border border-neutral-300 bg-white hover:border-[#141414] text-[#141414] text-xs font-bold uppercase cursor-pointer transition">
+                            Close
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </div>
     </div>
 </div>
 @endsection
