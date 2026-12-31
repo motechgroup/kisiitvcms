@@ -186,11 +186,12 @@ class StreamAccessPass extends Model
     }
 
     /**
-     * Whether this device pass pinged playback/heartbeat within the live window.
+     * Whether this device pass is currently authorized AND pinged playback/heartbeat within the live window.
      */
     public function isWatchingNow(int $windowMinutes = 2): bool
     {
-        return $this->last_watched_at !== null
+        return $this->isPaidAndActive()
+            && $this->last_watched_at !== null
             && $this->last_watched_at->greaterThanOrEqualTo(now()->subMinutes($windowMinutes));
     }
 

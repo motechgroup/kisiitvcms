@@ -338,11 +338,16 @@
                 </span>
                 Active Devices Watching Now
             </span>
-            <span class="text-2xl font-black text-white mt-1.5 block font-mono">{{ $watchingNowCount }}</span>
+            <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'watching']) }}"
+                class="text-2xl font-black text-white hover:text-sky-200 mt-1.5 block font-mono transition">
+                {{ $watchingNowCount }}
+            </a>
             <span class="text-[11px] text-slate-300 mt-0.5 block">
                 {{ $paidWatchingNowCount }} paid verified
                 @if($unpaidOrFreeWatchingCount > 0)
-                    &middot; <span class="text-rose-300 font-bold">{{ $unpaidOrFreeWatchingCount }} free/unpaid</span>
+                    &middot; <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'free_watching']) }}" class="text-rose-300 hover:underline font-bold">{{ $unpaidOrFreeWatchingCount }} free/unpaid</a>
+                @elseif($recentlyRevokedWatchingCount > 0)
+                    &middot; <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'recently_revoked']) }}" class="text-amber-300 hover:underline font-semibold">{{ $recentlyRevokedWatchingCount }} recently revoked (blocked)</a>
                 @endif
             </span>
         </div>
@@ -363,14 +368,14 @@
         <div class="bg-white p-4 border border-slate-200 shadow-sm">
             <span class="text-[10px] font-bold uppercase text-slate-400 block">Recent Watch Activity</span>
             <span class="text-2xl font-black text-slate-900 mt-1.5 block font-mono">{{ $watchedLast15mCount }}</span>
-            <span class="text-[11px] text-slate-500 mt-0.5 block">Watched in last 15 min &middot; {{ $watchedEverCount }} total</span>
+            <span class="text-[11px] text-slate-500 mt-0.5 block">Active in last 15 min &middot; {{ $watchedEverCount }} active total</span>
         </div>
 
         <div class="bg-white p-4 border border-slate-200 shadow-sm">
             <span class="text-[10px] font-bold uppercase text-slate-400 block">Active Countries</span>
-            <span class="text-2xl font-black text-[#1b52bc] mt-1.5 block font-mono">{{ $locationAnalytics->count() }}</span>
+            <span class="text-2xl font-black text-[#1b52bc] mt-1.5 block font-mono">{{ $paidLocationCount }}</span>
             <span class="text-[11px] text-slate-500 mt-0.5 block">
-                Top: {{ $locationAnalytics->first()['country_label'] ?? 'None yet' }}
+                Top: {{ $locationAnalytics->first()['country_label'] ?? 'None yet' }} &middot; {{ $locationAnalytics->count() }} checkout countries
             </span>
         </div>
     </div>
@@ -613,9 +618,11 @@
                         <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All Statuses</option>
                         <option value="paid" {{ $statusFilter === 'paid' ? 'selected' : '' }}>Paid / Active</option>
                         <option value="watching" {{ $statusFilter === 'watching' ? 'selected' : '' }}>Watching Now (Live)</option>
+                        <option value="free_watching" {{ $statusFilter === 'free_watching' ? 'selected' : '' }}>Free Watching (Audit)</option>
                         <option value="pending" {{ $statusFilter === 'pending' ? 'selected' : '' }}>Pending</option>
                         <option value="expired" {{ $statusFilter === 'expired' ? 'selected' : '' }}>Expired</option>
                         <option value="revoked" {{ $statusFilter === 'revoked' ? 'selected' : '' }}>Revoked</option>
+                        <option value="recently_revoked" {{ $statusFilter === 'recently_revoked' ? 'selected' : '' }}>Recently Revoked (2m)</option>
                     </select>
                     <button type="submit"
                         class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold uppercase tracking-wider rounded cursor-pointer">

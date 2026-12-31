@@ -2288,22 +2288,58 @@ class SodStreamTest extends TestCase
         $this->assertSame('Chrome on Android', $details['device_summary']);
         $this->assertSame(2, $details['watch_pings']);
 
+        // Seed two recently-revoked legacy free passes that watched within the last 2 minutes;
+        // analytics must NOT count already-revoked passes as active free/unpaid watchers.
+        foreach (['KTV-SOD-REVFREE1', 'KTV-SOD-REVFREE2'] as $revRef) {
+            StreamAccessPass::create([
+                'live_stream_id' => $stream->id,
+                'gateway_code' => 'free',
+                'order_reference' => $revRef,
+                'buyer_name' => 'Revoked Free Viewer',
+                'amount' => 0,
+                'currency' => 'KES',
+                'status' => 'revoked',
+                'access_token' => StreamAccessPass::generateAccessToken(),
+                'device_fingerprint_hash' => hash('sha256', $revRef.'_key'),
+                'paid_at' => now()->subMinutes(10),
+                'expires_at' => now()->addDay(),
+                'last_watched_at' => now()->subSeconds(30),
+                'metadata' => [
+                    'watch_country' => 'US',
+                    'watch_user_agent' => 'Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0 Safari/537.36',
+                    'watch_pings' => 7,
+                ],
+            ]);
+        }
+
         // Admin report renders live watching analytics, 100.0% Paid coverage, location & device tables
         $this->actingAs($this->superAdmin)
             ->get(route('admin.streams.sod', $stream))
             ->assertOk()
             ->assertSee('Active Devices Watching Now')
+            ->assertSee('1 paid verified')
             ->assertSee('100.0% Paid')
+            ->assertSee('2 recently revoked (blocked)')
+            ->assertDontSee('free/unpaid')
             ->assertSee('Locations &amp; Regional Audit (Watching vs Paid)', false)
             ->assertSee('Kenya (KE)')
             ->assertSee('Chrome on Android')
+            ->assertViewHas('deviceAnalytics', fn ($devices) => $devices->pluck('device')->doesntContain('Chrome on Linux'))
             ->assertSee('Watching Now (1)');
 
-        // status=watching filters strictly to currently watching devices
+        // status=watching filters strictly to currently authorized watching devices (excludes idle and revoked)
         $this->actingAs($this->superAdmin)
             ->get(route('admin.streams.sod', ['liveStream' => $stream, 'status' => 'watching']))
             ->assertOk()
             ->assertSee('KTV-SOD-WATCHKE1')
-            ->assertDontSee('KTV-SOD-IDLEPASS2');
+            ->assertDontSee('KTV-SOD-IDLEPASS2')
+            ->assertDontSee('KTV-SOD-REVFREE1');
+
+        // status=recently_revoked lets admin inspect recently blocked passes in 1 click
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.sod', ['liveStream' => $stream, 'status' => 'recently_revoked']))
+            ->assertOk()
+            ->assertSee('KTV-SOD-REVFREE1')
+            ->assertDontSee('KTV-SOD-WATCHKE1');
     }
 }

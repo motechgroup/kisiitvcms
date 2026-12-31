@@ -512,10 +512,15 @@ class LiveStreamController extends Controller
 
         $watchingNowPasses = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isWatchingNow(2));
         $watchingNowCount = $watchingNowPasses->count();
-        $paidWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive() && ! $pass->isFreePass())->count();
+        $paidWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => ! $pass->isFreePass())->count();
         $unpaidOrFreeWatchingCount = $watchingNowCount - $paidWatchingNowCount;
-        $watchedLast15mCount = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null && $pass->last_watched_at->greaterThanOrEqualTo($recentCutoff))->count();
-        $watchedEverCount = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null)->count();
+        $recentlyRevokedWatchingCount = $allPasses
+            ->filter(fn (StreamAccessPass $pass): bool => $pass->status === 'revoked'
+                && $pass->last_watched_at !== null
+                && $pass->last_watched_at->greaterThanOrEqualTo($liveCutoff))
+            ->count();
+        $watchedLast15mCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null && $pass->last_watched_at->greaterThanOrEqualTo($recentCutoff))->count();
+        $watchedEverCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null)->count();
         $paymentCoveragePercent = $watchingNowCount > 0 ? round(($paidWatchingNowCount / $watchingNowCount) * 100, 1) : 100.0;
         $locationMismatchCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => (bool) ($pass->paymentDetails()['location_mismatch'] ?? false))->count();
 
@@ -552,14 +557,15 @@ class LiveStreamController extends Controller
             ->sortByDesc('paid_active')
             ->values();
 
-        $deviceAnalytics = $allPasses
-            ->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive() || $pass->last_watched_at !== null)
+        $paidLocationCount = $locationAnalytics->filter(fn (array $loc): bool => $loc['paid_active'] > 0 || $loc['watching_now'] > 0)->count();
+
+        $deviceAnalytics = $activePaidPasses
             ->groupBy(fn (StreamAccessPass $pass): string => (string) ($pass->paymentDetails()['device_summary'] ?: 'Not recorded'))
             ->map(function ($group, string $deviceLabel): array {
                 return [
                     'device' => $deviceLabel,
                     'watching_now' => $group->filter(fn (StreamAccessPass $p): bool => $p->isWatchingNow(2))->count(),
-                    'paid_count' => $group->filter(fn (StreamAccessPass $p): bool => $p->isPaidAndActive() && ! $p->isFreePass())->count(),
+                    'paid_count' => $group->filter(fn (StreamAccessPass $p): bool => ! $p->isFreePass())->count(),
                     'total_pings' => (int) $group->sum(fn (StreamAccessPass $p): int => (int) ($p->paymentDetails()['watch_pings'] ?? 0)),
                 ];
             })
@@ -623,7 +629,28 @@ class LiveStreamController extends Controller
                         ->orWhere('expires_at', '>', now());
                 });
         } elseif ($statusFilter === 'watching') {
-            $passesQuery->whereNotNull('last_watched_at')
+            $passesQuery->where('status', 'paid')
+                ->where(function ($query): void {
+                    $query->whereNull('expires_at')
+                        ->orWhere('expires_at', '>', now());
+                })
+                ->whereNotNull('last_watched_at')
+                ->where('last_watched_at', '>=', $liveCutoff);
+        } elseif ($statusFilter === 'free_watching') {
+            $passesQuery->where('status', 'paid')
+                ->where(function ($query): void {
+                    $query->whereNull('expires_at')
+                        ->orWhere('expires_at', '>', now());
+                })
+                ->whereNotNull('last_watched_at')
+                ->where('last_watched_at', '>=', $liveCutoff)
+                ->where(function ($query): void {
+                    $query->where('gateway_code', 'free')
+                        ->orWhere('amount', '<=', 0);
+                });
+        } elseif ($statusFilter === 'recently_revoked') {
+            $passesQuery->where('status', 'revoked')
+                ->whereNotNull('last_watched_at')
                 ->where('last_watched_at', '>=', $liveCutoff);
         } elseif ($statusFilter === 'pending') {
             $passesQuery->where('status', 'pending');
@@ -660,11 +687,13 @@ class LiveStreamController extends Controller
             'watchingNowCount',
             'paidWatchingNowCount',
             'unpaidOrFreeWatchingCount',
+            'recentlyRevokedWatchingCount',
             'watchedLast15mCount',
             'watchedEverCount',
             'paymentCoveragePercent',
             'locationMismatchCount',
             'locationAnalytics',
+            'paidLocationCount',
             'deviceAnalytics',
             'liveDevices',
             'totalAttempts',
