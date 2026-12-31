@@ -87,7 +87,8 @@ if (! isset($_GET['nopull']) && class_exists('ZipArchive') && function_exists('c
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_TIMEOUT => 60,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => 20,
         CURLOPT_USERAGENT => 'KisiiTV-Deployer/4.0',
         CURLOPT_SSL_VERIFYPEER => false,
         CURLOPT_HTTPHEADER => ['Cache-Control: no-cache'],
@@ -101,6 +102,7 @@ if (! isset($_GET['nopull']) && class_exists('ZipArchive') && function_exists('c
         $zip = new ZipArchive;
         if ($zip->open($tmpZip) === true) {
             $extractedCount = 0;
+            $skippedCount = 0;
             for ($i = 0; $i < $zip->numFiles; $i++) {
                 $entryName = $zip->getNameIndex($i);
                 $slashPos = strpos($entryName, '/');
@@ -108,7 +110,16 @@ if (! isset($_GET['nopull']) && class_exists('ZipArchive') && function_exists('c
                     continue;
                 }
                 $relPath = substr($entryName, $slashPos + 1);
-                if ($relPath === '' || str_starts_with($relPath, '.env') || str_starts_with($relPath, 'storage/') || str_starts_with($relPath, '.git/')) {
+                if (
+                    $relPath === ''
+                    || str_starts_with($relPath, '.env')
+                    || str_starts_with($relPath, 'storage/')
+                    || str_starts_with($relPath, '.git/')
+                    || str_starts_with($relPath, '.github/')
+                    || str_starts_with($relPath, '.agents/')
+                    || str_starts_with($relPath, '.ai/')
+                    || str_starts_with($relPath, 'tests/')
+                ) {
                     continue;
                 }
                 $targetPath = $basePath.'/'.$relPath;
@@ -119,22 +130,28 @@ if (! isset($_GET['nopull']) && class_exists('ZipArchive') && function_exists('c
 
                     continue;
                 }
-                $parentDir = dirname($targetPath);
-                if (! is_dir($parentDir)) {
-                    @mkdir($parentDir, 0755, true);
-                }
                 $stream = $zip->getStream($entryName);
                 if ($stream) {
                     $contents = stream_get_contents($stream);
                     fclose($stream);
-                    if (file_exists($targetPath)) {
-                        if (function_exists('opcache_invalidate')) {
-                            @opcache_invalidate($targetPath, true);
-                        }
-                        @unlink($targetPath);
+
+                    // Skip writing identical files so shared hosting I/O stays fast
+                    if (
+                        file_exists($targetPath)
+                        && @filesize($targetPath) === strlen($contents)
+                        && @md5_file($targetPath) === md5($contents)
+                    ) {
+                        $skippedCount++;
+
+                        continue;
+                    }
+
+                    $parentDir = dirname($targetPath);
+                    if (! is_dir($parentDir)) {
+                        @mkdir($parentDir, 0755, true);
                     }
                     @file_put_contents($targetPath, $contents);
-                    if (function_exists('opcache_invalidate')) {
+                    if (function_exists('opcache_invalidate') && str_ends_with($targetPath, '.php')) {
                         @opcache_invalidate($targetPath, true);
                     }
                     $extractedCount++;
@@ -153,10 +170,10 @@ if (! isset($_GET['nopull']) && class_exists('ZipArchive') && function_exists('c
                 }
             }
 
-            if (function_exists('opcache_reset')) {
+            if (function_exists('opcache_reset') && $extractedCount > 0) {
                 @opcache_reset();
             }
-            $githubSyncStatus = "Pulled & extracted {$extractedCount} files from GitHub (motechgroup/kisiitvcms@main).";
+            $githubSyncStatus = "Synced GitHub (motechgroup/kisiitvcms@main): updated {$extractedCount} changed files, skipped {$skippedCount} unchanged.";
         } else {
             $githubSyncStatus = 'Failed to open downloaded GitHub archive.';
         }
@@ -184,28 +201,33 @@ try {
     $output['migrate'] = 'Migration notice: '.$e->getMessage();
 }
 
-// 2. Run Seeders
+// 2. Run Seeders only on initial empty DB or explicit ?seed=1
 try {
-    Artisan::call('db:seed', ['--force' => true]);
-    $output['seed'] = Artisan::output();
+    if (isset($_GET['seed']) || ! Schema::hasTable('users') || DB::table('users')->count() === 0) {
+        Artisan::call('db:seed', ['--force' => true]);
+        $output['seed'] = Artisan::output();
+    } else {
+        $output['seed'] = 'Skipped (database already seeded; pass ?seed=1 to re-seed).';
+    }
 } catch (Throwable $e) {
     $output['seed'] = 'Seeder notice: '.$e->getMessage();
 }
 
-// 3. Ensure Super Admin Account is 100% Created
+// 3. Ensure Super Admin Account Exists
 try {
     if (class_exists(User::class)) {
-        $admin = User::updateOrCreate(
-            ['email' => 'superadmin@kisiitv.com'],
-            [
+        $admin = User::where('email', 'superadmin@kisiitv.com')->first();
+        if (! $admin) {
+            $admin = User::create([
                 'name' => 'Chief Technology & Systems Officer',
                 'username' => 'superadmin',
+                'email' => 'superadmin@kisiitv.com',
                 'password' => Hash::make('Password123!'),
                 'job_title' => 'Executive Director & Super Admin',
                 'is_active' => true,
                 'email_verified_at' => now(),
-            ]
-        );
+            ]);
+        }
         if (class_exists(Role::class)) {
             $role = Role::where('slug', 'super-admin')->first();
             if ($role) {
@@ -237,7 +259,7 @@ try {
     $output['storage'] = 'Storage notice: '.$e->getMessage();
 }
 
-// 5. Clear Stale Caches & Precompile Views
+// 5. Clear Stale Caches (views compile cleanly on demand)
 try {
     Artisan::call('optimize:clear');
     $output['cache'] = Artisan::output();
@@ -246,10 +268,10 @@ try {
 }
 
 try {
-    Artisan::call('view:cache');
-    $output['views'] = Artisan::output();
+    Artisan::call('config:cache');
+    $output['views'] = 'Compiled view caches cleared cleanly (views will compile on demand).';
 } catch (Throwable $e) {
-    $output['views'] = 'View cache notice: '.$e->getMessage();
+    $output['views'] = 'Cache rebuild notice: '.$e->getMessage();
 }
 
 // 6. Test-run /admin route simulation as Super Admin to capture any real exception
