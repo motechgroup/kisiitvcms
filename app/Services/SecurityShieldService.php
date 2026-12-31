@@ -246,6 +246,13 @@ class SecurityShieldService
     public function recordRateLimitAbuse(Request $request, string $limiterName): void
     {
         try {
+            if (
+                in_array($limiterName, ['checkout-submit', 'stk-push', 'api-polling', 'webhook-ingest', 'public-browse'], true)
+                || $request->is('sod/*', 'events/*/purchase', 'events/checkout/*', 'donations*', 'payhero/*', 'paystack/*', 'mpesa/*')
+            ) {
+                return;
+            }
+
             if (! Schema::hasTable('security_events')) {
                 return;
             }
@@ -255,7 +262,7 @@ class SecurityShieldService
             $hits = (int) Cache::get($cacheKey, 0) + 1;
             Cache::put($cacheKey, $hits, now()->addMinutes(5));
 
-            $banSensitiveLimiters = ['api-lookup', 'auth-strict', 'stk-push', 'scanner-verify'];
+            $banSensitiveLimiters = ['api-lookup', 'auth-strict', 'scanner-verify'];
             $shouldBan = $hits >= 2 && in_array($limiterName, $banSensitiveLimiters, true);
 
             SecurityEvent::create([

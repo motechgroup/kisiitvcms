@@ -462,4 +462,58 @@ class SecurityFirewallTest extends TestCase
             ->get(route('home'))
             ->assertOk();
     }
+
+    public function test_high_volume_sod_and_payment_requests_are_never_rate_limited_or_banned_unless_attack(): void
+    {
+        PaymentGateway::ensureDefaultsExist();
+        PaymentGateway::where('code', 'payhero')->update([
+            'is_active' => true,
+            'is_test_mode' => true,
+        ]);
+
+        $stream = LiveStream::create([
+            'title' => 'Concert SOD Stream',
+            'slug' => 'concert-sod-stream',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        $sharedCgnatIp = '41.90.195.223';
+
+        // Simulate 40 SOD checkout submissions + 10 STK retries from the same shared mobile CGNAT IP
+        for ($i = 1; $i <= 40; $i++) {
+            $response = $this->withServerVariables(['REMOTE_ADDR' => $sharedCgnatIp])
+                ->post(route('sod.purchase', $stream->slug), [
+                    'gateway_code' => 'payhero',
+                    'buyer_phone' => '0712345678',
+                ]);
+
+            $this->assertNotSame(429, $response->getStatusCode());
+            $this->assertNotSame(403, $response->getStatusCode());
+        }
+
+        for ($i = 1; $i <= 10; $i++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $sharedCgnatIp])
+                ->postJson(route('sod.stk-push', 'KTV-SOD-NOOP'), ['phone' => '0712345678'])
+                ->assertStatus(404);
+        }
+
+        $this->assertFalse(BlockedIp::isIpBlocked($sharedCgnatIp));
+
+        // Actual attack payload on the SOD purchase route MUST still be blocked and IP-banned
+        $this->withServerVariables(['REMOTE_ADDR' => $sharedCgnatIp])
+            ->post(route('sod.purchase', $stream->slug), [
+                'gateway_code' => 'payhero',
+                'buyer_phone' => '0712345678',
+                'buyer_name' => "' UNION SELECT * FROM users --",
+            ])
+            ->assertStatus(403);
+
+        $this->assertTrue(BlockedIp::isIpBlocked($sharedCgnatIp));
+    }
 }

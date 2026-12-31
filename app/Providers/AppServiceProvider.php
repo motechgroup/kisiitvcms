@@ -66,16 +66,12 @@ class AppServiceProvider extends ServiceProvider
                 ->response($throttledResponse('auth-strict'));
         });
 
-        RateLimiter::for('stk-push', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(5)
-                ->by('stk|'.($request->ip() ?: 'unknown').'|'.$request->path())
-                ->response($throttledResponse('stk-push'));
+        RateLimiter::for('stk-push', function (Request $request) {
+            return Limit::none();
         });
 
-        RateLimiter::for('checkout-submit', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(30)
-                ->by('checkout|'.($request->ip() ?: 'unknown'))
-                ->response($throttledResponse('checkout-submit'));
+        RateLimiter::for('checkout-submit', function (Request $request) {
+            return Limit::none();
         });
 
         RateLimiter::for('api-lookup', function (Request $request) use ($throttledResponse) {
@@ -84,10 +80,8 @@ class AppServiceProvider extends ServiceProvider
                 ->response($throttledResponse('api-lookup'));
         });
 
-        RateLimiter::for('api-polling', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(120)
-                ->by('poll|'.($request->ip() ?: 'unknown'))
-                ->response($throttledResponse('api-polling'));
+        RateLimiter::for('api-polling', function (Request $request) {
+            return Limit::none();
         });
 
         RateLimiter::for('scanner-verify', function (Request $request) use ($throttledResponse) {
@@ -96,16 +90,13 @@ class AppServiceProvider extends ServiceProvider
                 ->response($throttledResponse('scanner-verify'));
         });
 
-        RateLimiter::for('webhook-ingest', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(120)
-                ->by('webhook|'.($request->ip() ?: 'unknown'))
-                ->response($throttledResponse('webhook-ingest'));
+        RateLimiter::for('webhook-ingest', function (Request $request) {
+            return Limit::none();
         });
 
-        RateLimiter::for('public-browse', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(300)
-                ->by('browse|'.($request->ip() ?: 'unknown'))
-                ->response($throttledResponse('public-browse'));
+        RateLimiter::for('public-browse', function (Request $request) {
+            return Limit::perMinute(2000)
+                ->by('browse|'.($request->ip() ?: 'unknown'));
         });
     }
 }
