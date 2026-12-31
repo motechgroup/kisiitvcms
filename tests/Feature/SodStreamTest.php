@@ -1797,29 +1797,52 @@ class SodStreamTest extends TestCase
         $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
         $paystack->update(['secret_key' => 'sk_test_free_vs_paid_notify', 'is_active' => true]);
 
-        // 1. Admin creates a FREE SOD stream (sod_price = 0)
+        // 1. Admin creates a FREE scheduled SOD stream (sod_price = 0)
         $stream = LiveStream::factory()->create([
             'title' => 'Free Community Broadcast',
             'platform' => 'youtube',
             'stream_url' => 'https://www.youtube.com/watch?v=freeNoMail1',
             'embed_url' => 'https://www.youtube.com/embed/freeNoMail1',
-            'status' => 'live',
+            'status' => 'scheduled',
+            'scheduled_at' => now()->addDay(),
             'is_active' => true,
             'is_sod' => true,
             'sod_price' => 0,
             'sod_currency' => 'KES',
         ]);
 
-        // Viewer unlocks free SOD with both email and phone -> NO confirmation email or SMS ticket sent
-        $this->post(route('sod.purchase', $stream->slug), [
+        // Page must NOT display payment/paywall wording when stream is free
+        $this->get(route('sod.show', $stream->slug))
+            ->assertOk()
+            ->assertSee('FREE STREAM')
+            ->assertSee('Access Free Stream')
+            ->assertDontSee('Pay &amp; Reserve Pass', false)
+            ->assertDontSee('Pre-Pay');
+
+        // Viewer unlocks free SOD with both email and phone -> NO confirmation email or SMS ticket sent, NO "Payment confirmed" banner
+        $unlockRedirect = $this->post(route('sod.purchase', $stream->slug), [
             'buyer_name' => 'Free Viewer',
             'buyer_email' => 'freefan@example.com',
             'buyer_phone' => '0712345678',
-        ])->assertRedirect(route('sod.show', $stream->slug));
+        ]);
+        $unlockRedirect->assertRedirect(route('sod.show', $stream->slug));
 
         $freePass = StreamAccessPass::where('buyer_email', 'freefan@example.com')->firstOrFail();
         Mail::assertNothingSent();
         $this->assertCount(0, $smsMessages);
+
+        // Unlocked free waiting page shows free-access text instead of "Payment confirmed" or "Paid Access Active"
+        $cookieName = StreamAccessPass::deviceCookieName($stream->id);
+        $freeDeviceKey = (string) session('sod_device_key');
+        $this->withCookie($cookieName, $freeDeviceKey)
+            ->get(route('sod.show', $stream->slug))
+            ->assertOk()
+            ->assertSee('Free Stream Access Ready')
+            ->assertDontSee('Payment confirmed')
+            ->assertDontSee('Paid Access Active')
+            ->assertDontSee('Pass Confirmed');
+
+        $stream->update(['status' => 'live', 'scheduled_at' => now()->subMinute()]);
 
         // Admin cannot trigger confirmation email/SMS resend on free pass
         $this->actingAs($this->superAdmin)

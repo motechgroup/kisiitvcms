@@ -87,11 +87,27 @@
             </div>
 
             @if(! $hasAccess)
-                <button type="button" @click="paywallOpen = true"
-                    class="px-4 py-2 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs transition shadow-lg shadow-red-600/25 flex items-center space-x-2 cursor-pointer">
-                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    <span>{{ $isScheduled ? 'Pay & Reserve Pass' : 'Play / Stream Now' }} · {{ $price > 0 ? $currency.' '.$formattedPrice : 'Free' }}</span>
-                </button>
+                @if($price > 0)
+                    <button type="button" @click="paywallOpen = true"
+                        class="px-4 py-2 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs transition shadow-lg shadow-red-600/25 flex items-center space-x-2 cursor-pointer">
+                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <span>{{ $isScheduled ? 'Pay & Reserve Pass' : 'Play / Stream Now' }} · {{ $currency }} {{ $formattedPrice }}</span>
+                    </button>
+                @else
+                    <form method="POST" action="{{ route('sod.purchase', $liveStream->slug) }}">
+                        @csrf
+                        <button type="submit"
+                            class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-wider text-xs transition shadow-lg shadow-emerald-600/25 flex items-center space-x-2 cursor-pointer">
+                            <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            <span>{{ $isScheduled ? 'Watch Free on Event Day' : 'Watch Free Stream' }}</span>
+                        </button>
+                    </form>
+                @endif
+            @elseif($activePass && $activePass->isFreePass())
+                <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <span>{{ ($isScheduled || $isBlankFeed) ? 'Free Access Reserved · Ready for Broadcast' : 'Free Access Active' }}</span>
+                </div>
             @elseif($activePass && $isScheduled)
                 <div class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
@@ -546,21 +562,33 @@
                                     @endif
 
                                     @if(($isScheduled || $isBlankFeed) && $hasAccess)
-                                        <!-- Paid Pass Holder Waiting Room (Scheduled or Blank Feed) -->
+                                        <!-- Waiting Room (Scheduled or Blank Feed) -->
                                         <div class="bg-emerald-950/85 border border-emerald-500/40 rounded-2xl px-5 py-4 max-w-lg space-y-1.5 shadow-xl">
-                                            <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
-                                                ✓ Pass Confirmed &amp; Reserved
-                                            </div>
-                                            <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
-                                                @if($activePass)
-                                                    Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
-                                                    @if($activePass->expires_at)
-                                                        &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                            @if($activePass && $activePass->isFreePass())
+                                                <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
+                                                    ✓ Free Stream Access Ready
+                                                </div>
+                                                <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
+                                                    Free Broadcast · No payment required
+                                                    @if($scheduledFormatted)
+                                                        &middot; Starts <strong class="text-white">{{ $scheduledFormatted }}</strong>
                                                     @endif
-                                                @else
-                                                    Blank Feed Waiting Screen (Staff Preview)
-                                                @endif
-                                            </p>
+                                                </p>
+                                            @else
+                                                <div class="text-xs sm:text-sm font-black text-emerald-300 uppercase tracking-wider">
+                                                    ✓ Pass Confirmed &amp; Reserved
+                                                </div>
+                                                <p class="text-[11px] sm:text-xs text-emerald-100/90 leading-relaxed">
+                                                    @if($activePass)
+                                                        Pass Ref: <strong class="font-mono text-white">{{ $activePass->order_reference }}</strong>
+                                                        @if($activePass->expires_at)
+                                                            &middot; Valid until <strong class="text-white">{{ $activePass->expires_at->timezone('Africa/Nairobi')->format('M j, Y g:i A') }} EAT</strong>
+                                                        @endif
+                                                    @else
+                                                        Blank Feed Waiting Screen (Staff Preview)
+                                                    @endif
+                                                </p>
+                                            @endif
                                             <p class="text-[11px] text-slate-300">
                                                 Stay on this page or return when the countdown ends — the live video feed will unlock automatically as soon as the broadcast begins.
                                             </p>
@@ -583,7 +611,7 @@
                                                 }, 20000);
                                             })();
                                         </script>
-                                    @else
+                                    @elseif($price > 0)
                                         <!-- Primary Pay / Play CTA Button -->
                                         <button type="button" @click="paywallOpen = true"
                                             class="group relative inline-flex items-center space-x-3 px-7 py-3.5 sm:px-9 sm:py-4 rounded-full bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs sm:text-sm shadow-2xl shadow-red-600/40 ring-4 ring-red-500/20 hover:ring-red-500/40 transition-all duration-200 cursor-pointer">
@@ -594,13 +622,30 @@
                                                 <span class="block leading-none">{{ ($isScheduled || $hasCountdown) ? 'Pay & Reserve Pass' : 'Play / Stream Now' }}</span>
                                                 <span class="block text-[10px] font-bold text-red-100 mt-1 tracking-normal">
                                                     @if($isScheduled || $hasCountdown)
-                                                        {{ $price > 0 ? 'Pre-Pay '.$currency.' '.$formattedPrice.' · Watch on Event Day' : 'Reserve Free Pass' }}
+                                                        Pre-Pay {{ $currency }} {{ $formattedPrice }} · Watch on Event Day
                                                     @else
-                                                        {{ $price > 0 ? 'Unlock Pass for '.$currency.' '.$formattedPrice : 'Unlock Free Stream Pass' }}
+                                                        Unlock Pass for {{ $currency }} {{ $formattedPrice }}
                                                     @endif
                                                 </span>
                                             </span>
                                         </button>
+                                    @else
+                                        <!-- Free Stream 1-Click CTA Button (No Payment Modal) -->
+                                        <form method="POST" action="{{ route('sod.purchase', $liveStream->slug) }}">
+                                            @csrf
+                                            <button type="submit"
+                                                class="group relative inline-flex items-center space-x-3 px-7 py-3.5 sm:px-9 sm:py-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-wider text-xs sm:text-sm shadow-2xl shadow-emerald-600/35 ring-4 ring-emerald-500/20 hover:ring-emerald-500/40 transition-all duration-200 cursor-pointer">
+                                                <span class="w-9 h-9 rounded-full bg-white text-emerald-700 flex items-center justify-center shadow-inner group-hover:scale-105 transition">
+                                                    <svg class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                                </span>
+                                                <span class="text-left">
+                                                    <span class="block leading-none">{{ ($isScheduled || $hasCountdown) ? 'Access Free Stream' : 'Watch Free Stream' }}</span>
+                                                    <span class="block text-[10px] font-bold text-emerald-100 mt-1 tracking-normal">
+                                                        {{ ($isScheduled || $hasCountdown) ? 'Free Broadcast · Watch Live on Event Day' : 'Free to Watch · Play Now' }}
+                                                    </span>
+                                                </span>
+                                            </button>
+                                        </form>
                                     @endif
                                 </div>
                             </div>
@@ -627,7 +672,7 @@
                             @endif
 
                             <span class="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-black uppercase px-2.5 py-0.5 tracking-wider rounded">
-                                SOD · {{ $price > 0 ? $currency.' '.$formattedPrice : 'FREE PASS' }}
+                                {{ $price > 0 ? 'SOD · '.$currency.' '.$formattedPrice : 'FREE STREAM' }}
                             </span>
 
                             <span class="text-xs text-slate-400">
@@ -657,11 +702,27 @@
 
                     <div class="shrink-0">
                         @if(! $hasAccess)
-                            <button type="button" @click="paywallOpen = true"
-                                class="w-full md:w-auto px-5 py-2.5 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs transition flex items-center justify-center space-x-2 cursor-pointer">
-                                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                <span>Unlock &amp; Play Stream</span>
-                            </button>
+                            @if($price > 0)
+                                <button type="button" @click="paywallOpen = true"
+                                    class="w-full md:w-auto px-5 py-2.5 rounded-lg bg-[#d9252a] hover:bg-red-600 text-white font-black uppercase tracking-wider text-xs transition flex items-center justify-center space-x-2 cursor-pointer">
+                                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                    <span>Unlock &amp; Play Stream</span>
+                                </button>
+                            @else
+                                <form method="POST" action="{{ route('sod.purchase', $liveStream->slug) }}">
+                                    @csrf
+                                    <button type="submit"
+                                        class="w-full md:w-auto px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-black uppercase tracking-wider text-xs transition flex items-center justify-center space-x-2 cursor-pointer">
+                                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                                        <span>Watch Free Stream</span>
+                                    </button>
+                                </form>
+                            @endif
+                        @elseif($activePass && $activePass->isFreePass())
+                            <div class="text-xs text-slate-400 bg-slate-950/80 border border-slate-800 rounded-lg px-4 py-2.5">
+                                <span class="block text-[10px] font-black uppercase tracking-wider text-emerald-400">Free Broadcast</span>
+                                <span class="text-[11px] text-slate-300">Open Access · No Payment Required</span>
+                            </div>
                         @else
                             <div class="text-xs text-slate-400 bg-slate-950/80 border border-slate-800 rounded-lg px-4 py-2.5">
                                 <span class="block text-[10px] font-black uppercase tracking-wider text-emerald-400">Device-Locked Stream</span>
@@ -713,7 +774,7 @@
         <!-- ==================================================== -->
         <!-- SOD CHECKOUT MODAL (OPENS WHEN USER CLICKS PLAY)     -->
         <!-- ==================================================== -->
-        @if(! $hasAccess)
+        @if(! $hasAccess && $price > 0)
             <div x-show="paywallOpen" x-cloak style="display: none;"
                 @keydown.escape.window="paywallOpen = false"
                 class="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
