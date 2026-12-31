@@ -130,11 +130,13 @@ class MpesaTicketingAndSodCheckoutTest extends TestCase
             'gateway_code' => 'mpesa',
         ])->assertRedirect('https://checkout.paystack.com/no-mpesa-fallback');
 
-        $this->assertDatabaseHas('stream_access_passes', [
-            'live_stream_id' => $stream->id,
-            'buyer_email' => 'fallback@example.com',
-            'gateway_code' => 'paystack',
-        ]);
+        $this->assertDatabaseCount('stream_access_passes', 0);
+
+        Http::assertSent(function ($request) use ($stream): bool {
+            return $request->url() === 'https://api.paystack.co/transaction/initialize'
+                && ($request['email'] ?? null) === 'fallback@example.com'
+                && (int) ($request['metadata']['live_stream_id'] ?? 0) === $stream->id;
+        });
     }
 
     public function test_ticketing_mpesa_stk_push_and_daraja_callback_fulfill_order(): void

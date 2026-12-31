@@ -1240,17 +1240,22 @@ class LiveStreamController extends Controller
             }
         }
 
-        $pendingPasses = $liveStream->accessPasses()
+        $pendingRefs = $liveStream->accessPasses()
             ->where('status', 'pending')
             ->where('gateway_code', 'paystack')
-            ->get();
+            ->pluck('order_reference')
+            ->flip()
+            ->all();
 
         $confirmedCount = 0;
-        foreach ($pendingPasses as $pass) {
-            if (isset($txByReference[$pass->order_reference])) {
-                if ($sodController->markPaidFromPaystackPayload($pass, $txByReference[$pass->order_reference])) {
-                    $confirmedCount++;
-                }
+        foreach ($txByReference as $ref => $tx) {
+            $metaType = data_get($tx, 'metadata.type');
+            $metaStreamId = (int) data_get($tx, 'metadata.live_stream_id', 0);
+            $belongsToStream = isset($pendingRefs[$ref])
+                || ($metaType === 'sod_stream' && $metaStreamId === $liveStream->id);
+
+            if ($belongsToStream && $sodController->markPaidFromPaystackReference($ref, $tx, $liveStream)) {
+                $confirmedCount++;
             }
         }
 

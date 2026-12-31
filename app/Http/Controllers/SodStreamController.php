@@ -17,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -171,12 +172,22 @@ class SodStreamController extends Controller
             ? PaymentGateway::where('code', 'mpesa')->first()
             : (($amount > 0 && $gatewayCode !== '') ? PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first() : null);
 
-        $pass = StreamAccessPass::create([
+        $orderReference = StreamAccessPass::generateOrderReference();
+        $defaultExpiry = $liveStream->defaultPassExpiresAt();
+        $passMetadata = [
+            'pricing_country' => $countryCode,
+            'is_international_pricing' => $pricing['is_international'],
+            'buyer_ip' => $this->geoLocationService->resolveClientIp($request) ?? $request->ip(),
+            'user_agent' => Str::limit((string) $request->userAgent(), 220),
+            'initiated_at' => now()->toDateTimeString(),
+        ];
+
+        $passAttributes = [
             'live_stream_id' => $liveStream->id,
             'user_id' => auth()->id(),
             'payment_gateway_id' => $gateway?->id,
             'gateway_code' => $amount <= 0 ? 'free' : ($isMpesaCheckout ? 'mpesa' : ($gateway?->code ?? $gatewayCode)),
-            'order_reference' => StreamAccessPass::generateOrderReference(),
+            'order_reference' => $orderReference,
             'buyer_name' => $buyerName,
             'buyer_email' => $buyerEmail,
             'buyer_phone' => $normalizedPhone,
@@ -184,18 +195,14 @@ class SodStreamController extends Controller
             'currency' => $passCurrency,
             'status' => 'pending',
             'access_token' => StreamAccessPass::generateAccessToken(),
-            'expires_at' => $liveStream->defaultPassExpiresAt(),
-            'metadata' => [
-                'pricing_country' => $countryCode,
-                'is_international_pricing' => $pricing['is_international'],
-                'buyer_ip' => $this->geoLocationService->resolveClientIp($request) ?? $request->ip(),
-                'user_agent' => Str::limit((string) $request->userAgent(), 220),
-                'initiated_at' => now()->toDateTimeString(),
-            ],
-        ]);
+            'expires_at' => $defaultExpiry,
+            'metadata' => $passMetadata,
+        ];
 
-        // If price is 0, unlock immediately bound to this device
+        // If price is 0, create & unlock immediately bound to this device
         if ($amount <= 0) {
+            $pass = StreamAccessPass::create($passAttributes);
+
             return $this->bindPassToCurrentDeviceAndRedirect($request, $pass, 'FREE-SOD');
         }
 
@@ -205,6 +212,8 @@ class SodStreamController extends Controller
 
         // M-Pesa Daraja STK Push Checkout (SOD Only, KES only)
         if ($isMpesaCheckout) {
+            $pass = StreamAccessPass::create($passAttributes);
+
             if ($normalizedPhone) {
                 $stk = $this->mpesaService->initiateCheckoutStkPush(
                     phone: $normalizedPhone,
@@ -229,30 +238,40 @@ class SodStreamController extends Controller
             return redirect()->route('sod.checkout', $pass->order_reference);
         }
 
-        // Direct hosted Paystack checkout
+        // Store pending checkout attributes in cache instead of inserting unfinished pending rows into DB
+        $draftPayload = array_merge($passAttributes, [
+            'expires_at' => $defaultExpiry->toIso8601String(),
+        ]);
+
+        // Direct hosted Paystack checkout (no DB pass row saved until payment succeeds)
         if ($gateway && $gateway->code === 'paystack') {
             $callbackUrl = route('sod.callback', [
                 'gateway' => 'paystack',
-                'order' => $pass->order_reference,
+                'order' => $orderReference,
             ]);
 
             $init = $this->gatewayService->initializePaystackPayment(
                 gateway: $gateway,
                 amount: $amount,
                 email: $buyerEmail ?: 'sod@kisiitv.co.ke',
-                reference: $pass->order_reference,
+                reference: $orderReference,
                 callbackUrl: $callbackUrl,
                 metadata: [
                     'type' => 'sod_stream',
                     'live_stream_id' => $liveStream->id,
                     'stream_title' => $liveStream->title,
+                    'buyer_name' => $buyerName,
                     'buyer_phone' => $normalizedPhone,
+                    'buyer_email' => $buyerEmail,
                     'pricing_country' => $countryCode,
+                    'is_international_pricing' => $pricing['is_international'],
                 ],
                 currency: $passCurrency
             );
 
             if ($init['url']) {
+                Cache::put(self::pendingDraftCacheKey($orderReference), $draftPayload, now()->addDays(2));
+
                 return redirect()->away($init['url']);
             }
 
@@ -261,17 +280,17 @@ class SodStreamController extends Controller
             }
         }
 
-        // Direct hosted Flutterwave checkout
+        // Direct hosted Flutterwave checkout (no DB pass row saved until payment succeeds)
         if ($gateway && $gateway->code === 'flutterwave') {
             $callbackUrl = route('sod.callback', [
                 'gateway' => 'flutterwave',
-                'order' => $pass->order_reference,
+                'order' => $orderReference,
             ]);
 
             $init = $this->gatewayService->initializeFlutterwavePayment(
                 gateway: $gateway,
                 amount: $amount,
-                reference: $pass->order_reference,
+                reference: $orderReference,
                 callbackUrl: $callbackUrl,
                 customer: [
                     'name' => $buyerName,
@@ -284,6 +303,8 @@ class SodStreamController extends Controller
             );
 
             if ($init['url']) {
+                Cache::put(self::pendingDraftCacheKey($orderReference), $draftPayload, now()->addDays(2));
+
                 return redirect()->away($init['url']);
             }
 
@@ -291,6 +312,8 @@ class SodStreamController extends Controller
                 return back()->withInput()->with('error', $init['error']);
             }
         }
+
+        $pass = StreamAccessPass::create($passAttributes);
 
         return redirect()->route('sod.checkout', $pass->order_reference);
     }
@@ -539,19 +562,22 @@ class SodStreamController extends Controller
             ?? $request->query('order')
             ?? '');
 
-        $pass = StreamAccessPass::with('liveStream')->where('order_reference', $reference)->first();
+        $pass = $reference !== ''
+            ? StreamAccessPass::with('liveStream')->where('order_reference', $reference)->first()
+            : null;
+        $draft = $reference !== '' ? Cache::get(self::pendingDraftCacheKey($reference)) : null;
 
-        if (! $pass) {
+        if (! $pass && ! is_array($draft)) {
             return redirect()->route('live.index')->with('error', 'Stream pass order could not be found.');
         }
 
-        if ($pass->status === 'revoked') {
+        if ($pass?->status === 'revoked') {
             return redirect()->route('sod.show', $pass->liveStream->slug)
                 ->with('error', 'This stream pass has been revoked by the administrator.');
         }
 
         // Prevent link-sharing replay if pass was already bound to another device
-        if ($pass->isPaidAndActive() && $pass->device_fingerprint_hash !== null) {
+        if ($pass && $pass->isPaidAndActive() && $pass->device_fingerprint_hash !== null) {
             $cookieKey = $request->cookie(StreamAccessPass::deviceCookieName($pass->live_stream_id));
             if ($pass->matchesDeviceKey($cookieKey)) {
                 return redirect()->route('sod.show', $pass->liveStream->slug);
@@ -563,9 +589,10 @@ class SodStreamController extends Controller
 
         $gw = PaymentGateway::where('code', $gateway)->first();
         $verified = false;
+        $txData = null;
 
         // If a webhook already confirmed payment while browser was redirecting, unlock immediately
-        if ($pass->isPaidAndActive() && $pass->device_fingerprint_hash === null) {
+        if ($pass && $pass->isPaidAndActive() && $pass->device_fingerprint_hash === null) {
             $verified = true;
         }
 
@@ -573,39 +600,60 @@ class SodStreamController extends Controller
             $txData = $this->gatewayService->verifyPaystackTransaction($reference, $gw);
             if ($txData !== null) {
                 $verified = true;
-                $this->applyPaystackTransactionData($pass, $txData);
             }
         } elseif ($gw && $gateway === 'flutterwave') {
             $txId = (string) ($request->query('transaction_id') ?? '');
             $txData = $txId !== '' ? $this->gatewayService->verifyFlutterwaveTransaction($txId, $gw) : null;
             $verified = $txData !== null;
-
-            if ($verified && is_array($txData)) {
-                $meta = is_array($pass->metadata) ? $pass->metadata : [];
-                $meta['payment_details'] = array_filter([
-                    'provider' => 'flutterwave',
-                    'channel' => strtolower((string) ($txData['payment_type'] ?? 'card')),
-                    'method_label' => ucwords(str_replace('_', ' ', (string) ($txData['payment_type'] ?? 'Flutterwave'))),
-                    'gateway_status' => $txData['status'] ?? 'successful',
-                    'gateway_response' => $txData['processor_response'] ?? null,
-                    'transaction_id' => isset($txData['id']) ? (string) $txData['id'] : $txId,
-                    'receipt_number' => $txData['flw_ref'] ?? $reference,
-                    'brand' => data_get($txData, 'card.type'),
-                    'last4' => data_get($txData, 'card.last_4digits'),
-                    'bank' => data_get($txData, 'card.issuer'),
-                    'customer_email' => data_get($txData, 'customer.email'),
-                    'customer_phone' => data_get($txData, 'customer.phone_number'),
-                    'fees' => isset($txData['app_fee']) ? (float) $txData['app_fee'] : null,
-                    'synced_at' => now()->toDateTimeString(),
-                ], fn (mixed $v): bool => $v !== null && $v !== '');
-                $pass->update(['metadata' => $meta]);
-            }
         }
 
         if (! $verified) {
-            return redirect()->route('sod.checkout', $pass->order_reference)
-                ->with('error', 'Payment could not be verified yet. Reference: '.$pass->order_reference);
+            if ($pass) {
+                return redirect()->route('sod.checkout', $pass->order_reference)
+                    ->with('error', 'Payment could not be verified yet. Reference: '.$pass->order_reference);
+            }
+
+            $streamSlug = LiveStream::whereKey((int) ($draft['live_stream_id'] ?? 0))->value('slug');
+            if ($streamSlug) {
+                return redirect()->route('sod.show', $streamSlug)
+                    ->with('error', 'Payment was not completed or cancelled. Please complete checkout to watch.');
+            }
+
+            return redirect()->route('live.index')->with('error', 'Payment was not completed.');
         }
+
+        if (! $pass) {
+            $pass = $this->createPassFromDraftOrPayload($reference, $gateway, is_array($txData) ? $txData : []);
+            if (! $pass) {
+                return redirect()->route('live.index')->with('error', 'Unable to restore stream details after payment verification.');
+            }
+        }
+
+        if ($gateway === 'paystack' && is_array($txData)) {
+            $this->applyPaystackTransactionData($pass, $txData);
+        } elseif ($gateway === 'flutterwave' && is_array($txData)) {
+            $txId = (string) ($request->query('transaction_id') ?? '');
+            $meta = is_array($pass->metadata) ? $pass->metadata : [];
+            $meta['payment_details'] = array_filter([
+                'provider' => 'flutterwave',
+                'channel' => strtolower((string) ($txData['payment_type'] ?? 'card')),
+                'method_label' => ucwords(str_replace('_', ' ', (string) ($txData['payment_type'] ?? 'Flutterwave'))),
+                'gateway_status' => $txData['status'] ?? 'successful',
+                'gateway_response' => $txData['processor_response'] ?? null,
+                'transaction_id' => isset($txData['id']) ? (string) $txData['id'] : $txId,
+                'receipt_number' => $txData['flw_ref'] ?? $reference,
+                'brand' => data_get($txData, 'card.type'),
+                'last4' => data_get($txData, 'card.last_4digits'),
+                'bank' => data_get($txData, 'card.issuer'),
+                'customer_email' => data_get($txData, 'customer.email'),
+                'customer_phone' => data_get($txData, 'customer.phone_number'),
+                'fees' => isset($txData['app_fee']) ? (float) $txData['app_fee'] : null,
+                'synced_at' => now()->toDateTimeString(),
+            ], fn (mixed $v): bool => $v !== null && $v !== '');
+            $pass->update(['metadata' => $meta]);
+        }
+
+        Cache::forget(self::pendingDraftCacheKey($reference));
 
         return $this->bindPassToCurrentDeviceAndRedirect($request, $pass, $reference);
     }
@@ -991,6 +1039,111 @@ class SodStreamController extends Controller
             'last_watched_at' => now(),
             'metadata' => $meta,
         ]);
+    }
+
+    /**
+     * Cache key for deferred Paystack/Flutterwave SOD checkout drafts prior to confirmed payment.
+     */
+    public static function pendingDraftCacheKey(string $reference): string
+    {
+        return 'sod_pending_checkout:'.$reference;
+    }
+
+    /**
+     * Reconstruct and persist a StreamAccessPass from a cached checkout draft or verified Paystack payload.
+     * Ensures unfinished Paystack/Flutterwave checkouts never clutter stream_access_passes until paid.
+     *
+     * @param  array<string, mixed>  $txData
+     */
+    public function createPassFromDraftOrPayload(
+        string $reference,
+        string $gatewayCode,
+        array $txData = [],
+        ?LiveStream $forcedStream = null
+    ): ?StreamAccessPass {
+        $existing = StreamAccessPass::with('liveStream')->where('order_reference', $reference)->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $draft = Cache::get(self::pendingDraftCacheKey($reference));
+        $draftArr = is_array($draft) ? $draft : [];
+
+        $metaFromGateway = is_array(data_get($txData, 'metadata')) ? (array) data_get($txData, 'metadata') : [];
+        $streamId = (int) ($draftArr['live_stream_id'] ?? $metaFromGateway['live_stream_id'] ?? ($forcedStream?->id ?? 0));
+        $stream = $forcedStream ?? ($streamId > 0 ? LiveStream::find($streamId) : null);
+
+        if (! $stream || ! $stream->is_sod) {
+            return null;
+        }
+
+        $gatewayId = $draftArr['payment_gateway_id'] ?? PaymentGateway::where('code', $gatewayCode)->value('id');
+        $paidAmount = isset($txData['amount']) ? round(((float) $txData['amount']) / 100, 2) : null;
+        $expectedAmount = isset($draftArr['amount']) ? (float) $draftArr['amount'] : ($paidAmount ?? (float) $stream->sod_price);
+
+        if ($paidAmount !== null && $paidAmount + 0.01 < $expectedAmount) {
+            return null;
+        }
+
+        $expiresAt = isset($draftArr['expires_at'])
+            ? Carbon::parse((string) $draftArr['expires_at'])
+            : $stream->defaultPassExpiresAt();
+
+        $customerEmail = trim((string) ($draftArr['buyer_email'] ?? data_get($txData, 'customer.email', '')));
+        if ($customerEmail !== '' && str_ends_with(strtolower($customerEmail), '@kisiitv.co.ke')) {
+            $customerEmail = '';
+        }
+
+        $customerPhone = trim((string) ($draftArr['buyer_phone'] ?? ($metaFromGateway['buyer_phone'] ?? data_get($txData, 'customer.phone', ''))));
+        if ($customerPhone !== '') {
+            $customerPhone = $this->smsService->normalizePhone($customerPhone);
+        }
+
+        $customerName = trim((string) ($draftArr['buyer_name'] ?? ($metaFromGateway['buyer_name'] ?? (data_get($txData, 'customer.first_name', '').' '.data_get($txData, 'customer.last_name', '')))));
+
+        $passMeta = is_array($draftArr['metadata'] ?? null) ? $draftArr['metadata'] : array_filter([
+            'pricing_country' => $metaFromGateway['pricing_country'] ?? null,
+            'is_international_pricing' => $metaFromGateway['is_international_pricing'] ?? null,
+            'buyer_ip' => $txData['ip_address'] ?? null,
+            'initiated_at' => now()->toDateTimeString(),
+        ], fn (mixed $v): bool => $v !== null && $v !== '');
+
+        return StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'user_id' => $draftArr['user_id'] ?? null,
+            'payment_gateway_id' => $gatewayId,
+            'gateway_code' => $draftArr['gateway_code'] ?? $gatewayCode,
+            'order_reference' => $reference,
+            'buyer_name' => $customerName !== '' ? $customerName : 'SOD Viewer',
+            'buyer_email' => $customerEmail !== '' ? $customerEmail : null,
+            'buyer_phone' => $customerPhone !== '' ? $customerPhone : null,
+            'amount' => $paidAmount ?? $expectedAmount,
+            'currency' => strtoupper((string) ($draftArr['currency'] ?? ($txData['currency'] ?? ($stream->sod_currency ?: 'KES')))),
+            'status' => 'pending',
+            'access_token' => $draftArr['access_token'] ?? StreamAccessPass::generateAccessToken(),
+            'expires_at' => $expiresAt,
+            'metadata' => $passMeta,
+        ]);
+    }
+
+    /**
+     * Settle a Paystack SOD order by reference (creating the pass from draft/metadata if not saved yet).
+     *
+     * @param  array<string, mixed>  $txData
+     */
+    public function markPaidFromPaystackReference(
+        string $reference,
+        array $txData,
+        ?LiveStream $forcedStream = null
+    ): bool {
+        $pass = $this->createPassFromDraftOrPayload($reference, 'paystack', $txData, $forcedStream);
+        if (! $pass) {
+            return false;
+        }
+
+        Cache::forget(self::pendingDraftCacheKey($reference));
+
+        return $this->markPaidFromPaystackPayload($pass, $txData);
     }
 
     /**

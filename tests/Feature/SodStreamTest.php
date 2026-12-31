@@ -196,22 +196,24 @@ class SodStreamTest extends TestCase
 
         $purchase->assertRedirect('https://checkout.paystack.com/sod-test-session');
 
-        $pass = StreamAccessPass::where('live_stream_id', $sodStream->id)->firstOrFail();
-        $this->assertSame('pending', $pass->status);
-        $this->assertSame(250.0, (float) $pass->amount);
+        // Unfinished checkout must NOT insert a pending row into stream_access_passes
+        $reference = $this->lastPaystackReference();
+        $this->assertNotEmpty($reference);
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $reference]);
 
-        // 2. Paystack redirects back to callback -> binds pass to buyer's browser via HttpOnly cookie
+        // 2. Paystack redirects back to callback -> creates paid pass and binds to buyer's browser via HttpOnly cookie
         $cookieName = StreamAccessPass::deviceCookieName($sodStream->id);
         $callback = $this->get(route('sod.callback', [
             'gateway' => 'paystack',
-            'reference' => $pass->order_reference,
+            'reference' => $reference,
         ]));
 
         $callback->assertRedirect(route('sod.show', $sodStream->slug));
         $callback->assertCookie($cookieName);
 
-        $pass->refresh();
+        $pass = StreamAccessPass::where('order_reference', $reference)->firstOrFail();
         $this->assertSame('paid', $pass->status);
+        $this->assertSame(250.0, (float) $pass->amount);
         $this->assertNotNull($pass->device_fingerprint_hash);
 
         // Extract the plain device key from the queued response cookie to simulate buyer's browser
@@ -450,18 +452,19 @@ class SodStreamTest extends TestCase
         ]);
         $purchase->assertRedirect('https://checkout.paystack.com/scheduled-concert-session');
 
-        $pass = StreamAccessPass::where('live_stream_id', $stream->id)->firstOrFail();
+        $reference = $this->lastPaystackReference();
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $reference]);
         $cookieName = StreamAccessPass::deviceCookieName($stream->id);
 
         $callback = $this->get(route('sod.callback', [
             'gateway' => 'paystack',
-            'reference' => $pass->order_reference,
+            'reference' => $reference,
         ]));
         $callback->assertRedirect(route('sod.show', $stream->slug));
         $callback->assertCookie($cookieName);
 
         // Pass validity covers the full 10-day wait + event day + 24 hours!
-        $pass->refresh();
+        $pass = StreamAccessPass::where('order_reference', $reference)->firstOrFail();
         $this->assertSame('paid', $pass->status);
         $this->assertTrue($pass->expires_at->greaterThan($eventDate));
 
@@ -686,13 +689,16 @@ class SodStreamTest extends TestCase
             'gateway_code' => 'paystack',
         ])->assertRedirect('https://checkout.paystack.com/sod-notify-session');
 
-        $pass = StreamAccessPass::where('live_stream_id', $sodStream->id)->firstOrFail();
+        $reference = $this->lastPaystackReference();
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $reference]);
 
-        // 2. Paystack callback confirms payment -> sends both Email and SMS
+        // 2. Paystack callback confirms payment -> creates paid pass and sends both Email and SMS
         $this->get(route('sod.callback', [
             'gateway' => 'paystack',
-            'reference' => $pass->order_reference,
+            'reference' => $reference,
         ]))->assertRedirect(route('sod.show', $sodStream->slug));
+
+        $pass = StreamAccessPass::where('order_reference', $reference)->firstOrFail();
 
         Mail::assertSent(SodPassConfirmationMail::class, function (SodPassConfirmationMail $mail) use ($pass): bool {
             return $mail->hasTo('moraa@example.com') && $mail->pass->id === $pass->id;
@@ -916,16 +922,18 @@ class SodStreamTest extends TestCase
             'gateway_code' => 'paystack',
         ])->assertRedirect('https://checkout.paystack.com/sod-logout-test');
 
-        $pass = StreamAccessPass::where('live_stream_id', $sodStream->id)->firstOrFail();
+        $reference = $this->lastPaystackReference();
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $reference]);
         $cookieName = StreamAccessPass::deviceCookieName($sodStream->id);
 
         $callback = $this->actingAs($regularUser)->get(route('sod.callback', [
             'gateway' => 'paystack',
-            'reference' => $pass->order_reference,
+            'reference' => $reference,
         ]));
         $callback->assertRedirect(route('sod.show', $sodStream->slug));
         $callback->assertCookie($cookieName);
         $callback->assertSessionHas('sod_device_key');
+        $pass = StreamAccessPass::where('order_reference', $reference)->firstOrFail();
 
         $plainDeviceKey = session('sod_device_key');
         $deviceCookie = collect($callback->headers->getCookies())
@@ -1439,18 +1447,14 @@ class SodStreamTest extends TestCase
 
         $purchase->assertRedirect('https://checkout.paystack.com/sod-intl-session');
 
-        $this->assertDatabaseHas('stream_access_passes', [
-            'live_stream_id' => $sod->id,
-            'buyer_email' => 'diaspora@example.com',
-            'gateway_code' => 'paystack',
-            'amount' => 10.00,
-            'currency' => 'USD',
-        ]);
+        $reference = $this->lastPaystackReference();
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $reference]);
 
         Http::assertSent(function ($request): bool {
             return $request->url() === 'https://api.paystack.co/transaction/initialize'
                 && ($request['currency'] ?? null) === 'USD'
-                && ($request['amount'] ?? null) === 1000;
+                && ($request['amount'] ?? null) === 1000
+                && ($request['metadata']['buyer_email'] ?? null) === 'diaspora@example.com';
         });
     }
 
@@ -1647,17 +1651,16 @@ class SodStreamTest extends TestCase
             'gateway_code' => 'paystack',
         ])->assertRedirect('https://checkout.paystack.com/zero-friction-sod');
 
-        $pass = StreamAccessPass::where('live_stream_id', $stream->id)->firstOrFail();
-        $this->assertNull($pass->buyer_email);
-        $this->assertNull($pass->buyer_phone);
+        $reference = $this->lastPaystackReference();
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $reference]);
 
-        // Paystack callback verifies & backfills buyer info collected by Paystack
+        // Paystack callback verifies & creates paid pass with backfilled buyer info collected by Paystack
         $this->get(route('sod.callback', [
             'gateway' => 'paystack',
-            'reference' => $pass->order_reference,
+            'reference' => $reference,
         ]))->assertRedirect(route('sod.show', $stream->slug));
 
-        $pass->refresh();
+        $pass = StreamAccessPass::where('order_reference', $reference)->firstOrFail();
         $this->assertSame('paid', $pass->status);
         $this->assertSame('viewer@example.com', $pass->buyer_email);
         $this->assertSame('+254712345678', $pass->buyer_phone);
@@ -1878,14 +1881,17 @@ class SodStreamTest extends TestCase
         Mail::assertNothingSent();
         $this->assertCount(0, $smsMessages);
 
-        $paidPass = StreamAccessPass::where('buyer_email', 'payingfan@example.com')->firstOrFail();
-        $this->assertSame('pending', $paidPass->status);
+        $reference = $this->lastPaystackReference();
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $reference]);
 
-        // 3. Only once payment is verified via Paystack callback -> confirmation email and SMS ticket ARE sent
+        // 3. Only once payment is verified via Paystack callback -> pass is created paid and notifications ARE sent
         $this->get(route('sod.callback', [
             'gateway' => 'paystack',
-            'reference' => $paidPass->order_reference,
+            'reference' => $reference,
         ]))->assertRedirect(route('sod.show', $stream->slug));
+
+        $paidPass = StreamAccessPass::where('order_reference', $reference)->firstOrFail();
+        $this->assertSame('paid', $paidPass->status);
 
         Mail::assertSent(SodPassConfirmationMail::class, 1);
         $this->assertCount(1, $smsMessages);
@@ -2052,11 +2058,15 @@ class SodStreamTest extends TestCase
         $this->post(route('sod.purchase', $stream->slug), ['gateway_code' => 'paystack'])
             ->assertRedirect('https://checkout.paystack.com/details-card');
 
-        $cardPass = StreamAccessPass::where('live_stream_id', $stream->id)->latest('id')->firstOrFail();
+        $cardRef = $this->lastPaystackReference();
+        $this->assertDatabaseMissing('stream_access_passes', ['order_reference' => $cardRef]);
+
         $this->get(route('sod.callback', [
             'gateway' => 'paystack',
-            'reference' => $cardPass->order_reference,
+            'reference' => $cardRef,
         ]))->assertRedirect(route('sod.show', $stream->slug));
+
+        $cardPass = StreamAccessPass::where('order_reference', $cardRef)->firstOrFail();
 
         $cardPass->refresh();
         $this->assertSame('card', $cardPass->paymentDetails()['channel']);
@@ -2680,5 +2690,102 @@ class SodStreamTest extends TestCase
         $this->assertSame('paid', $batchPass->fresh()->status);
         $this->assertSame('Batch Buyer', $batchPass->fresh()->buyer_name);
         $this->assertSame('pending', $abandonedPass->fresh()->status);
+    }
+
+    public function test_abandoned_paystack_checkout_does_not_create_pending_pass_and_webhook_creates_paid_pass(): void
+    {
+        Mail::fake();
+
+        $gateway = PaymentGateway::updateOrCreate(
+            ['code' => 'paystack'],
+            [
+                'name' => 'Paystack',
+                'provider_label' => 'Paystack',
+                'is_active' => true,
+                'is_test_mode' => false,
+                'public_key' => 'pk_live_test_key',
+                'secret_key' => 'sk_live_test_secret',
+                'currency' => 'KES',
+                'display_order' => 1,
+            ]
+        );
+
+        $stream = LiveStream::create([
+            'title' => 'Zero Pending Concert',
+            'slug' => 'zero-pending-concert',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'is_active' => true,
+            'status' => 'live',
+            'is_sod' => true,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.com/deferred-123'],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => ['status' => 'abandoned'],
+            ], 200),
+        ]);
+
+        // 1. User initiates Paystack checkout -> zero pending rows in DB
+        $this->post(route('sod.purchase', $stream->slug), [
+            'buyer_name' => 'Deferred Buyer',
+            'buyer_email' => 'deferred@example.com',
+            'buyer_phone' => '0722999111',
+            'gateway_code' => 'paystack',
+        ])->assertRedirect('https://checkout.paystack.com/deferred-123');
+
+        $ref = $this->lastPaystackReference();
+        $this->assertNotEmpty($ref);
+        $this->assertDatabaseCount('stream_access_passes', 0);
+
+        // 2. If user abandons/cancels on Paystack callback, still ZERO rows created in stream_access_passes
+        $this->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => $ref,
+        ]))->assertRedirect(route('sod.show', $stream->slug));
+
+        $this->assertDatabaseCount('stream_access_passes', 0);
+
+        // 3. When user later pays and webhook confirms charge.success -> pass is created directly as paid
+        $payload = json_encode([
+            'event' => 'charge.success',
+            'data' => [
+                'reference' => $ref,
+                'status' => 'success',
+                'amount' => 50000,
+                'currency' => 'KES',
+                'channel' => 'mobile_money',
+                'authorization' => ['channel' => 'mobile_money', 'bank' => 'MPESA'],
+                'metadata' => ['type' => 'sod_stream', 'live_stream_id' => $stream->id],
+                'customer' => ['email' => 'deferred@example.com'],
+            ],
+        ]);
+        $sig = hash_hmac('sha512', (string) $payload, 'sk_live_test_secret');
+
+        $this->call('POST', route('paystack.webhook'), [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_PAYSTACK_SIGNATURE' => $sig,
+        ], (string) $payload)->assertOk();
+
+        $this->assertDatabaseHas('stream_access_passes', [
+            'order_reference' => $ref,
+            'status' => 'paid',
+            'buyer_name' => 'Deferred Buyer',
+        ]);
+    }
+
+    private function lastPaystackReference(): string
+    {
+        $recorded = Http::recorded(fn ($request): bool => $request->url() === 'https://api.paystack.co/transaction/initialize');
+
+        return (string) ($recorded->last()[0]['reference'] ?? '');
     }
 }

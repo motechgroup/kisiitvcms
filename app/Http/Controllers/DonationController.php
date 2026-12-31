@@ -10,7 +10,6 @@ use App\Models\EventTicketOrder;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
-use App\Models\StreamAccessPass;
 use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
 use App\Services\SecurityShieldService;
@@ -358,14 +357,11 @@ class DonationController extends Controller
                     ]);
                 }
 
-                // Settle SOD Stream Access Passes when Paystack charges via webhook (even if buyer closed tab after M-Pesa PIN)
-                $sodPass = StreamAccessPass::where('order_reference', $reference)->first();
-                if ($sodPass && $sodPass->status === 'pending') {
-                    app(SodStreamController::class)->markPaidFromPaystackPayload(
-                        $sodPass,
-                        (array) $request->input('data', [])
-                    );
-                }
+                // Settle SOD Stream Access Passes when Paystack charges via webhook (even if deferred or buyer closed tab after M-Pesa PIN)
+                app(SodStreamController::class)->markPaidFromPaystackReference(
+                    (string) $reference,
+                    (array) $request->input('data', [])
+                );
 
                 // Settle Event Ticket Orders on Paystack webhook as well
                 $ticketOrder = EventTicketOrder::where('order_reference', $reference)->first();

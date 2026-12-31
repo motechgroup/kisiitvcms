@@ -55,7 +55,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-            @if($pendingPasses->where('gateway_code', 'paystack')->isNotEmpty())
+            @if((float) $liveStream->sod_price > 0 || ($liveStream->sod_international_price !== null && (float) $liveStream->sod_international_price > 0))
                 <form method="POST" action="{{ route('admin.streams.sod.sync-pending', $liveStream) }}">
                     @csrf
                     <button type="submit"
