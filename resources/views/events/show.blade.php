@@ -531,7 +531,7 @@
                             @foreach($activeGateways as $gw)
                                 @php
                                     $label = match ($gw->code) {
-                                        'mpesa' => 'Instant STK Prompt',
+                                        'mpesa', 'payhero' => 'Instant STK Prompt',
                                         'paystack' => 'M-Pesa, Card & Apple Pay',
                                         default => $gw->currency,
                                     };
@@ -562,14 +562,14 @@
                         </div>
                     </div>
 
-                    <!-- 2A. M-Pesa Paid Ticket: Single phone field for STK Push + SMS ticket -->
-                    <div x-show="totalAmount > 0 && gateway === 'mpesa'" x-cloak class="space-y-2.5 p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl">
+                    <!-- 2A. M-Pesa / PayHero Paid Ticket: Single phone field for STK Push + SMS ticket -->
+                    <div x-show="totalAmount > 0 && (gateway === 'mpesa' || gateway === 'payhero')" x-cloak class="space-y-2.5 p-3.5 bg-emerald-50/60 border border-emerald-200 rounded-xl">
                         <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-900">
                             M-Pesa Phone Number (STK + SMS Ticket) *
                         </label>
                         <input type="tel" name="buyer_phone" x-model="buyerPhone" @input="scheduleLookup()"
-                            :disabled="totalAmount <= 0 || gateway !== 'mpesa'"
-                            :required="totalAmount > 0 && gateway === 'mpesa'"
+                            :disabled="totalAmount <= 0 || (gateway !== 'mpesa' && gateway !== 'payhero')"
+                            :required="totalAmount > 0 && (gateway === 'mpesa' || gateway === 'payhero')"
                             placeholder="e.g. 0712345678"
                             class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none">
                         <p x-show="recognizedName" x-cloak class="text-[11px] text-emerald-700 font-semibold">
@@ -578,40 +578,40 @@
                     </div>
 
                     <!-- 2B. Hosted Paid Gateways (Paystack / Flutterwave / PayPal): No duplicate phone prompt -->
-                    <div x-show="totalAmount > 0 && gateway !== 'mpesa'" x-cloak class="space-y-2.5">
+                    <div x-show="totalAmount > 0 && gateway !== 'mpesa' && gateway !== 'payhero'" x-cloak class="space-y-2.5">
                         <button type="button" @click="showOptionalDetails = !showOptionalDetails"
                             class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 cursor-pointer">
                             <span x-text="showOptionalDetails ? '− Hide optional delivery details' : '+ Add email, SMS phone, or name (optional)'"></span>
                         </button>
                         <div x-show="showOptionalDetails" x-cloak class="space-y-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
                             <input type="email" name="buyer_email" x-model="buyerEmail"
-                                :disabled="totalAmount <= 0 || gateway === 'mpesa'"
+                                :disabled="totalAmount <= 0 || gateway === 'mpesa' || gateway === 'payhero'"
                                 placeholder="Email Address for Ticket Copy (Optional)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
                             <input type="tel" name="buyer_phone" x-model="buyerPhone" @input="scheduleLookup()"
-                                :disabled="totalAmount <= 0 || gateway === 'mpesa'"
+                                :disabled="totalAmount <= 0 || gateway === 'mpesa' || gateway === 'payhero'"
                                 placeholder="Phone for SMS Ticket Copy (Optional)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs font-mono text-slate-900 focus:outline-none">
                             <input type="text" name="buyer_name" x-model="buyerName"
-                                :disabled="totalAmount <= 0 || gateway === 'mpesa'"
+                                :disabled="totalAmount <= 0 || gateway === 'mpesa' || gateway === 'payhero'"
                                 placeholder="Your Name (Optional — printed on pass)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
                         </div>
                     </div>
 
-                    <!-- Optional Email/Name for M-Pesa Paid Ticket -->
-                    <div x-show="totalAmount > 0 && gateway === 'mpesa'" x-cloak>
+                    <!-- Optional Email/Name for M-Pesa / PayHero Paid Ticket -->
+                    <div x-show="totalAmount > 0 && (gateway === 'mpesa' || gateway === 'payhero')" x-cloak>
                         <button type="button" @click="showOptionalDetails = !showOptionalDetails"
                             class="text-xs font-semibold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5 cursor-pointer">
                             <span x-text="showOptionalDetails ? '− Hide optional email/name' : '+ Add email or name for pass (optional)'"></span>
                         </button>
                         <div x-show="showOptionalDetails" x-cloak class="mt-2 space-y-2.5 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
                             <input type="email" name="buyer_email" x-model="buyerEmail"
-                                :disabled="totalAmount <= 0 || gateway !== 'mpesa'"
+                                :disabled="totalAmount <= 0 || (gateway !== 'mpesa' && gateway !== 'payhero')"
                                 placeholder="Email Address (Optional)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
                             <input type="text" name="buyer_name" x-model="buyerName"
-                                :disabled="totalAmount <= 0 || gateway !== 'mpesa'"
+                                :disabled="totalAmount <= 0 || (gateway !== 'mpesa' && gateway !== 'payhero')"
                                 placeholder="Your Name (Optional — printed on pass)"
                                 class="w-full bg-white border border-slate-300 focus:border-slate-900 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none">
                         </div>

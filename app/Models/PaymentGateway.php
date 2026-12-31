@@ -134,7 +134,7 @@ class PaymentGateway extends Model
     public function logoUrl(): ?string
     {
         return match ($this->code) {
-            'mpesa' => asset('images/gateways/mpesa.jpg'),
+            'mpesa', 'payhero' => asset('images/gateways/mpesa.jpg'),
             'paystack' => asset('images/gateways/visa-mastercard.png'),
             default => null,
         };
@@ -164,6 +164,19 @@ class PaymentGateway extends Model
                 'callback_url' => config('services.mpesa_checkout.callback_url', 'https://kisiitv.co.ke/mpesa/checkout/callback'),
                 'instructions' => 'Enter your M-Pesa phone number (07xx or 01xx) to receive an instant Lipa na M-Pesa STK push prompt on your phone.',
                 'display_order' => 1,
+            ],
+            [
+                'name' => 'PayHero (M-Pesa STK Push)',
+                'code' => 'payhero',
+                'provider_label' => 'PayHero M-Pesa (Instant STK)',
+                'description' => 'Instant mobile money M-Pesa STK Push powered by PayHero Kenya v2 API (KES).',
+                'is_active' => false,
+                'is_test_mode' => false,
+                'currency' => 'KES',
+                'account_reference' => config('services.payhero.provider', 'm-pesa'),
+                'callback_url' => config('services.payhero.callback_url', 'https://kisiitv.co.ke/payhero/callback'),
+                'instructions' => 'Enter your M-Pesa phone number (07xx or 01xx) to receive an instant Lipa na M-Pesa STK prompt via PayHero.',
+                'display_order' => 2,
             ],
             [
                 'name' => 'Paystack',

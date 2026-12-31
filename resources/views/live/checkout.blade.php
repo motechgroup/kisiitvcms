@@ -15,7 +15,7 @@
         externalRef: '{{ old('external_reference', $donation->external_reference) }}',
 
         init() {
-            @if($donation->gateway_code === 'mpesa' && $donation->status === 'pending')
+            @if(in_array($donation->gateway_code, ['mpesa', 'payhero'], true) && $donation->status === 'pending')
                 this.startPolling();
             @elseif($donation->gateway_code === 'paystack' && $donation->status === 'pending' && !empty($donation->paymentGateway?->public_key))
                 this.$nextTick(() => this.payWithPaystack());
@@ -188,7 +188,7 @@
                     </div>
                 @endif
 
-                @if($donation->gateway_code === 'mpesa')
+                @if(in_array($donation->gateway_code, ['mpesa', 'payhero'], true))
                     <!-- M-Pesa STK Waiting Card -->
                     <div class="bg-[#f7f7f7] border border-neutral-200 border-t-2 border-t-emerald-600 p-5 space-y-4 text-center">
                         <div class="w-11 h-11 bg-emerald-600 text-white flex items-center justify-center mx-auto">
@@ -211,17 +211,19 @@
                             </button>
                         </div>
 
-                        <!-- Manual Paybill Fallback -->
-                        <div class="grid grid-cols-2 gap-3 bg-white p-3.5 border border-neutral-200 text-xs text-left">
-                            <div>
-                                <span class="text-[10px] uppercase text-neutral-500 font-bold block">Paybill / Till</span>
-                                <span class="font-mono font-extrabold text-emerald-700 text-sm">{{ $donation->paymentGateway?->shortcode_or_merchant_id ?: '174379' }}</span>
+                        @if($donation->gateway_code === 'mpesa')
+                            <!-- Manual Paybill Fallback -->
+                            <div class="grid grid-cols-2 gap-3 bg-white p-3.5 border border-neutral-200 text-xs text-left">
+                                <div>
+                                    <span class="text-[10px] uppercase text-neutral-500 font-bold block">Paybill / Till</span>
+                                    <span class="font-mono font-extrabold text-emerald-700 text-sm">{{ $donation->paymentGateway?->shortcode_or_merchant_id ?: '174379' }}</span>
+                                </div>
+                                <div>
+                                    <span class="text-[10px] uppercase text-neutral-500 font-bold block">Account</span>
+                                    <span class="font-mono font-extrabold text-[#141414] text-sm">{{ $donation->paymentGateway?->account_reference ?: 'KISIITV' }}</span>
+                                </div>
                             </div>
-                            <div>
-                                <span class="text-[10px] uppercase text-neutral-500 font-bold block">Account</span>
-                                <span class="font-mono font-extrabold text-[#141414] text-sm">{{ $donation->paymentGateway?->account_reference ?: 'KISIITV' }}</span>
-                            </div>
-                        </div>
+                        @endif
                     </div>
 
                 @elseif($donation->gateway_code === 'paystack')
@@ -294,7 +296,7 @@
                         </a>
                         <button type="submit"
                             class="w-full sm:w-auto px-6 py-3 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer">
-                            {{ $donation->gateway_code === 'mpesa' ? "I've Paid — Confirm Now" : 'Confirm & Complete Payment' }}
+                            {{ in_array($donation->gateway_code, ['mpesa', 'payhero'], true) ? "I've Paid — Confirm Now" : 'Confirm & Complete Payment' }}
                         </button>
                     </div>
                 </form>

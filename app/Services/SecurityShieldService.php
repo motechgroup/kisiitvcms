@@ -24,6 +24,7 @@ class SecurityShieldService
             || $request->is('sod/webhook/*')
             || $request->is('paystack/webhook')
             || $request->is('mpesa/checkout/callback')
+            || $request->is('payhero/callback')
         ) {
             return null;
         }

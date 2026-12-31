@@ -1,0 +1,306 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PaymentGateway;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+class PayHeroService
+{
+    public const BASE_URL = 'https://backend.payhero.co.ke/api/v2';
+
+    /**
+     * Resolve the Basic Authorization token from gateway settings (supports either a pre-encoded
+     * Basic Auth Token in secret_key OR API Username + API Password in public_key + secret_key).
+     */
+    public function resolveBasicToken(?PaymentGateway $gateway = null): string
+    {
+        $gateway ??= PaymentGateway::where('code', 'payhero')->first();
+
+        $username = trim((string) ($gateway?->public_key ?: config('services.payhero.username', '')));
+        $secret = trim((string) ($gateway?->secret_key ?: config('services.payhero.password', config('services.payhero.basic_token', ''))));
+
+        if ($secret === '') {
+            return trim((string) config('services.payhero.basic_token', ''));
+        }
+
+        if (stripos($secret, 'Basic ') === 0) {
+            return trim(substr($secret, 6));
+        }
+
+        if ($username !== '') {
+            return base64_encode($username.':'.$secret);
+        }
+
+        return $secret;
+    }
+
+    /**
+     * Determine whether PayHero live API credentials and Channel ID are configured.
+     */
+    public function isConfigured(?PaymentGateway $gateway = null): bool
+    {
+        $gateway ??= PaymentGateway::where('code', 'payhero')->first();
+
+        $channelId = (int) ($gateway?->shortcode_or_merchant_id ?: config('services.payhero.channel_id', 0));
+
+        return $channelId > 0 && $this->resolveBasicToken($gateway) !== '';
+    }
+
+    /**
+     * Initiate a PayHero M-Pesa STK Push prompt (`POST /api/v2/payments`).
+     *
+     * @return array{success: bool, message: string, payhero_reference?: ?string, checkout_request_id?: ?string, phone?: string, is_simulation?: bool}
+     */
+    public function initiateStkPush(
+        string $phone,
+        float $amount,
+        string $externalReference,
+        ?PaymentGateway $gateway = null,
+        ?string $callbackUrl = null,
+        ?string $customerName = null
+    ): array {
+        $gateway ??= PaymentGateway::where('code', 'payhero')->first();
+
+        if (! $gateway) {
+            return [
+                'success' => false,
+                'message' => 'PayHero gateway configuration not found.',
+            ];
+        }
+
+        $formattedPhone = MpesaService::formatPhoneNumber($phone);
+        if (strlen($formattedPhone) < 12) {
+            return [
+                'success' => false,
+                'message' => 'Please enter a valid Safaricom phone number (e.g. 0712345678).',
+            ];
+        }
+
+        $channelId = (int) ($gateway->shortcode_or_merchant_id ?: config('services.payhero.channel_id', 0));
+        $basicToken = $this->resolveBasicToken($gateway);
+
+        if ($channelId <= 0 || $basicToken === '') {
+            if ($gateway->is_test_mode) {
+                $simulatedRef = 'PH-SIM-'.strtoupper(substr(md5($externalReference.microtime()), 0, 10));
+
+                return [
+                    'success' => true,
+                    'message' => "PayHero test prompt sent to {$formattedPhone}.",
+                    'payhero_reference' => $simulatedRef,
+                    'checkout_request_id' => $simulatedRef,
+                    'phone' => $formattedPhone,
+                    'is_simulation' => true,
+                ];
+            }
+
+            return [
+                'success' => false,
+                'message' => 'PayHero API credentials or Channel ID are not configured yet in Admin → Payment Gateways.',
+            ];
+        }
+
+        $resolvedCallback = trim((string) ($callbackUrl ?: $gateway->callback_url ?: config('services.payhero.callback_url')));
+        if ($resolvedCallback === '') {
+            $resolvedCallback = route('payhero.callback');
+        }
+
+        $provider = trim((string) ($gateway->account_reference ?: config('services.payhero.provider', 'm-pesa'))) ?: 'm-pesa';
+
+        try {
+            $response = Http::connectTimeout(5)
+                ->timeout(20)
+                ->withHeaders([
+                    'Authorization' => 'Basic '.$basicToken,
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                ])
+                ->post(self::BASE_URL.'/payments', [
+                    'amount' => (int) ceil($amount),
+                    'phone_number' => $formattedPhone,
+                    'channel_id' => $channelId,
+                    'provider' => $provider,
+                    'external_reference' => $externalReference,
+                    'customer_name' => $customerName ?: 'Kisii TV Customer',
+                    'callback_url' => $resolvedCallback,
+                ]);
+
+            $data = $response->json() ?? [];
+
+            if ($response->successful() && ((bool) ($data['success'] ?? false) || in_array(strtoupper((string) ($data['status'] ?? '')), ['QUEUED', 'SUCCESS'], true))) {
+                $ref = (string) ($data['reference'] ?? ($data['CheckoutRequestID'] ?? $externalReference));
+
+                return [
+                    'success' => true,
+                    'message' => "M-Pesa prompt sent to {$formattedPhone}. Enter your M-Pesa PIN on your phone to complete payment.",
+                    'payhero_reference' => $ref,
+                    'checkout_request_id' => (string) ($data['CheckoutRequestID'] ?? $ref),
+                    'phone' => $formattedPhone,
+                    'is_simulation' => false,
+                ];
+            }
+
+            $errorMessage = (string) ($data['error_message'] ?? $data['message'] ?? 'PayHero could not send the M-Pesa prompt. Please try again.');
+            Log::warning('PayHero STK push rejected', [
+                'status' => $response->status(),
+                'body' => $data,
+                'external_reference' => $externalReference,
+            ]);
+
+            return [
+                'success' => false,
+                'message' => $errorMessage,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('PayHero STK push exception', ['error' => $e->getMessage()]);
+
+            return [
+                'success' => false,
+                'message' => 'Could not connect to PayHero right now. Please try again shortly.',
+            ];
+        }
+    }
+
+    /**
+     * Query PayHero transaction status (`GET /api/v2/transaction-status?reference=...`).
+     *
+     * @return array{status: string, receipt: ?string, message: ?string, raw: array<string, mixed>}
+     */
+    public function queryTransactionStatus(string $reference, ?PaymentGateway $gateway = null): array
+    {
+        $gateway ??= PaymentGateway::where('code', 'payhero')->first();
+        $basicToken = $this->resolveBasicToken($gateway);
+
+        if ($basicToken === '' || trim($reference) === '') {
+            return ['status' => 'pending', 'receipt' => null, 'message' => null, 'raw' => []];
+        }
+
+        try {
+            $response = Http::connectTimeout(3)
+                ->timeout(12)
+                ->withHeaders([
+                    'Authorization' => 'Basic '.$basicToken,
+                    'Accept' => 'application/json',
+                ])
+                ->get(self::BASE_URL.'/transaction-status', [
+                    'reference' => $reference,
+                ]);
+
+            $data = $response->json() ?? [];
+            if (! $response->successful() || ! is_array($data)) {
+                return ['status' => 'pending', 'receipt' => null, 'message' => null, 'raw' => []];
+            }
+
+            $status = strtoupper(trim((string) ($data['status'] ?? '')));
+            $receipt = trim((string) ($data['provider_reference'] ?? ($data['third_party_reference'] ?? ($data['reference'] ?? ''))));
+
+            if ($status === 'SUCCESS') {
+                return [
+                    'status' => 'paid',
+                    'receipt' => $receipt !== '' ? $receipt : $reference,
+                    'message' => 'Payment confirmed via PayHero.',
+                    'raw' => $data,
+                ];
+            }
+
+            if (in_array($status, ['FAILED', 'CANCELLED', 'TIMEOUT'], true)) {
+                return [
+                    'status' => 'failed',
+                    'receipt' => null,
+                    'message' => (string) ($data['message'] ?? 'M-Pesa payment was cancelled or failed.'),
+                    'raw' => $data,
+                ];
+            }
+
+            return [
+                'status' => 'pending',
+                'receipt' => null,
+                'message' => null,
+                'raw' => $data,
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('PayHero transaction status exception', [
+                'reference' => $reference,
+                'error' => $e->getMessage(),
+            ]);
+
+            return ['status' => 'pending', 'receipt' => null, 'message' => null, 'raw' => []];
+        }
+    }
+
+    /**
+     * Parse PayHero API v2 callback/webhook JSON payload.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return ?array{success: bool, external_reference: string, receipt_number: ?string, checkout_request_id: ?string, phone: ?string, amount: ?float, fees: ?float, message: string, raw: array<string, mixed>}
+     */
+    public static function parseCallback(array $payload): ?array
+    {
+        $response = is_array($payload['response'] ?? null) ? (array) $payload['response'] : $payload;
+
+        $externalRef = trim((string) ($response['User_Reference']
+            ?? $response['external_reference']
+            ?? $payload['external_reference']
+            ?? ''));
+
+        if ($externalRef === '') {
+            return null;
+        }
+
+        $rawStatus = $payload['status'] ?? ($response['status'] ?? null);
+        $isSuccess = $rawStatus === true
+            || $rawStatus === 1
+            || $rawStatus === 'true'
+            || strtoupper((string) $rawStatus) === 'SUCCESS'
+            || (int) ($response['ResultCode'] ?? -1) === 0;
+
+        $receipt = trim((string) ($response['MPESA_Reference']
+            ?? $response['MpesaReceiptNumber']
+            ?? $response['Transaction_Reference']
+            ?? $response['provider_reference']
+            ?? ''));
+
+        $phone = trim((string) ($response['Source'] ?? ($response['Phone'] ?? ($response['phone_number'] ?? ''))));
+        $amount = isset($response['Amount']) ? (float) $response['Amount'] : (isset($response['amount']) ? (float) $response['amount'] : null);
+        $fees = isset($response['fee']) ? (float) $response['fee'] : null;
+
+        return [
+            'success' => $isSuccess,
+            'external_reference' => $externalRef,
+            'receipt_number' => $receipt !== '' ? $receipt : null,
+            'checkout_request_id' => isset($response['CheckoutRequestID']) ? (string) $response['CheckoutRequestID'] : null,
+            'phone' => $phone !== '' ? $phone : null,
+            'amount' => $amount,
+            'fees' => $fees,
+            'message' => (string) ($response['ResultDesc'] ?? ($payload['message'] ?? ($isSuccess ? 'Payment confirmed via PayHero.' : 'M-Pesa payment was cancelled or failed.'))),
+            'raw' => $payload,
+        ];
+    }
+
+    /**
+     * Build structured audit details for Admin transaction inspection modal.
+     *
+     * @param  array<string, mixed>  $sourceData
+     * @return array<string, mixed>
+     */
+    public static function buildPaymentDetails(array $sourceData, ?string $fallbackPhone = null, ?string $fallbackReceipt = null): array
+    {
+        $receipt = $sourceData['receipt_number'] ?? ($sourceData['provider_reference'] ?? ($sourceData['third_party_reference'] ?? $fallbackReceipt));
+        $phone = $sourceData['phone'] ?? ($sourceData['phone_number'] ?? $fallbackPhone);
+
+        return array_filter([
+            'provider' => 'payhero',
+            'channel' => 'mobile_money',
+            'method_label' => 'PayHero (M-Pesa STK)',
+            'bank' => 'M-PESA',
+            'transaction_id' => $sourceData['checkout_request_id'] ?? ($sourceData['reference'] ?? null),
+            'receipt_number' => $receipt,
+            'mobile_money_number' => $phone,
+            'gateway_status' => 'success',
+            'gateway_response' => $sourceData['message'] ?? 'Confirmed via PayHero M-Pesa',
+            'fees' => $sourceData['fees'] ?? null,
+            'synced_at' => now()->toDateTimeString(),
+        ], fn (mixed $v): bool => $v !== null && $v !== '');
+    }
+}

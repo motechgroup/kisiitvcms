@@ -9,6 +9,7 @@ use App\Models\PaymentGateway;
 use App\Models\StreamAccessPass;
 use App\Services\GeoLocationService;
 use App\Services\MpesaService;
+use App\Services\PayHeroService;
 use App\Services\PaymentGatewayService;
 use App\Services\SecurityShieldService;
 use App\Services\SmsService;
@@ -32,7 +33,8 @@ class SodStreamController extends Controller
         protected PaymentGatewayService $gatewayService,
         protected SmsService $smsService,
         protected MpesaService $mpesaService,
-        protected GeoLocationService $geoLocationService
+        protected GeoLocationService $geoLocationService,
+        protected PayHeroService $payHeroService
     ) {}
 
     /**
@@ -162,8 +164,9 @@ class SodStreamController extends Controller
             ?: $availableGateways->first()?->code
             ?: ($passCurrency === 'KES' ? 'paystack' : '');
         $isMpesaCheckout = $mpesaAllowed && $gatewayCode === 'mpesa';
+        $isPayHeroCheckout = $passCurrency === 'KES' && $gatewayCode === 'payhero';
 
-        if ($amount > 0 && $isMpesaCheckout && blank($normalizedPhone)) {
+        if ($amount > 0 && ($isMpesaCheckout || $isPayHeroCheckout) && blank($normalizedPhone)) {
             return back()->withInput()->withErrors([
                 'buyer_phone' => 'Enter your M-Pesa phone number to receive the payment prompt.',
             ]);
@@ -243,6 +246,31 @@ class SodStreamController extends Controller
             'expires_at' => $defaultExpiry->toIso8601String(),
         ]);
 
+        // PayHero M-Pesa STK Push Checkout (Cache-backed until confirmed successful — zero pending DB rows)
+        if ($isPayHeroCheckout && $gateway) {
+            $stk = $this->payHeroService->initiateStkPush(
+                phone: (string) $normalizedPhone,
+                amount: $amount,
+                externalReference: $orderReference,
+                gateway: $gateway,
+                customerName: $buyerName
+            );
+
+            $draftPayload['checkout_request_id'] = $stk['payhero_reference'] ?? ($stk['checkout_request_id'] ?? null);
+            $meta = is_array($draftPayload['metadata'] ?? null) ? $draftPayload['metadata'] : [];
+            $meta['payhero_reference'] = $stk['payhero_reference'] ?? null;
+            $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber((string) $normalizedPhone);
+            $meta['stk_message'] = $stk['message'];
+            $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
+            $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
+            $meta['stk_sent_at'] = now()->toDateTimeString();
+            $draftPayload['metadata'] = $meta;
+
+            Cache::put(self::pendingDraftCacheKey($orderReference), $draftPayload, now()->addHours(12));
+
+            return redirect()->route('sod.checkout', $orderReference);
+        }
+
         // Direct hosted Paystack checkout (no DB pass row saved until payment succeeds)
         if ($gateway && $gateway->code === 'paystack') {
             $callbackUrl = route('sod.callback', [
@@ -319,18 +347,29 @@ class SodStreamController extends Controller
     }
 
     /**
-     * Fallback manual/test checkout page for SOD when gateway is not hosted-redirect.
+     * Fallback / STK checkout page for SOD (supports DB passes and deferred Cache-backed PayHero sessions).
      */
-    public function checkout(Request $request, StreamAccessPass $pass): View|RedirectResponse|Response
+    public function checkout(Request $request, string $reference): View|RedirectResponse|Response
     {
-        $pass->load(['liveStream', 'paymentGateway']);
+        $pass = StreamAccessPass::with(['liveStream', 'paymentGateway'])->where('order_reference', $reference)->first();
+        $draft = ! $pass ? Cache::get(self::pendingDraftCacheKey($reference)) : null;
+
+        if (! $pass && is_array($draft)) {
+            $pass = new StreamAccessPass($draft);
+            $pass->setRelation('liveStream', LiveStream::find((int) ($draft['live_stream_id'] ?? 0)));
+            $pass->setRelation('paymentGateway', PaymentGateway::find((int) ($draft['payment_gateway_id'] ?? 0)));
+        }
+
+        if (! $pass || ! $pass->liveStream) {
+            return redirect()->route('live.index')->with('error', 'Checkout session was not found or has expired.');
+        }
 
         if ($pass->status === 'revoked') {
             return redirect()->route('sod.show', $pass->liveStream->slug)
                 ->with('error', 'This stream pass has been revoked by the administrator.');
         }
 
-        if ($pass->isPaidAndActive()) {
+        if ($pass->exists && $pass->isPaidAndActive()) {
             if ($pass->device_fingerprint_hash === null) {
                 return $this->bindPassToCurrentDeviceAndRedirect($request, $pass, $pass->external_reference ?: $pass->order_reference);
             }
@@ -353,7 +392,8 @@ class SodStreamController extends Controller
         }
 
         $navCategories = Category::cachedNavCategories();
-        $isMpesaCheckout = $pass->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $isMpesaCheckout = ($pass->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured())
+            || $pass->gateway_code === 'payhero';
 
         return response()
             ->view('live.sod-checkout', compact('pass', 'navCategories', 'isMpesaCheckout', 'isLiveExternalGateway'))
@@ -363,11 +403,12 @@ class SodStreamController extends Controller
     }
 
     /**
-     * Initiate or retry an M-Pesa STK Push for a pending SOD pass.
+     * Initiate or retry an M-Pesa / PayHero STK Push for a pending SOD pass or draft.
      */
-    public function initiateStkPush(Request $request, StreamAccessPass $pass): JsonResponse
+    public function initiateStkPush(Request $request, string $reference): JsonResponse
     {
-        if ($pass->status === 'paid') {
+        $pass = StreamAccessPass::where('order_reference', $reference)->first();
+        if ($pass && $pass->status === 'paid') {
             return response()->json([
                 'success' => true,
                 'already_paid' => true,
@@ -381,14 +422,64 @@ class SodStreamController extends Controller
         ]);
 
         $normalizedPhone = $this->smsService->normalizePhone($validated['phone']);
+
+        $draftKey = self::pendingDraftCacheKey($reference);
+        $draft = ! $pass ? Cache::get($draftKey) : null;
+
+        if (! $pass && is_array($draft) && ($draft['gateway_code'] ?? '') === 'payhero') {
+            $gateway = PaymentGateway::where('code', 'payhero')->first();
+            $stk = $this->payHeroService->initiateStkPush(
+                phone: $normalizedPhone,
+                amount: (float) ($draft['amount'] ?? 0),
+                externalReference: $reference,
+                gateway: $gateway,
+                customerName: (string) ($draft['buyer_name'] ?? 'SOD Viewer')
+            );
+
+            $draft['buyer_phone'] = $normalizedPhone;
+            $draft['checkout_request_id'] = $stk['payhero_reference'] ?? ($draft['checkout_request_id'] ?? null);
+            $meta = is_array($draft['metadata'] ?? null) ? $draft['metadata'] : [];
+            $meta['payhero_reference'] = $stk['payhero_reference'] ?? ($meta['payhero_reference'] ?? null);
+            $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
+            $meta['stk_message'] = $stk['message'];
+            $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
+            $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
+            $meta['stk_sent_at'] = now()->toDateTimeString();
+            unset($meta['stk_last_queried_at']);
+            $draft['metadata'] = $meta;
+            Cache::put($draftKey, $draft, now()->addHours(12));
+
+            return response()->json($stk, $stk['success'] ? 200 : 422);
+        }
+
+        if (! $pass) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Checkout session expired. Please refresh and start again.',
+            ], 404);
+        }
+
         $pass->update(['buyer_phone' => $normalizedPhone]);
 
-        $stk = $this->mpesaService->initiateCheckoutStkPush(
-            phone: $normalizedPhone,
-            amount: (float) $pass->amount,
-            accountReference: $pass->order_reference,
-            transactionDesc: 'KisiiTV SOD'
-        );
+        if ($pass->gateway_code === 'payhero') {
+            $gateway = $pass->paymentGateway ?? PaymentGateway::where('code', 'payhero')->first();
+            $stk = $this->payHeroService->initiateStkPush(
+                phone: $normalizedPhone,
+                amount: (float) $pass->amount,
+                externalReference: $pass->order_reference,
+                gateway: $gateway,
+                customerName: $pass->buyer_name
+            );
+            $checkoutReqId = $stk['payhero_reference'] ?? ($stk['checkout_request_id'] ?? $pass->checkout_request_id);
+        } else {
+            $stk = $this->mpesaService->initiateCheckoutStkPush(
+                phone: $normalizedPhone,
+                amount: (float) $pass->amount,
+                accountReference: $pass->order_reference,
+                transactionDesc: 'KisiiTV SOD'
+            );
+            $checkoutReqId = $stk['checkout_request_id'] ?? $pass->checkout_request_id;
+        }
 
         $meta = $pass->metadata ?? [];
         $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
@@ -399,7 +490,7 @@ class SodStreamController extends Controller
         unset($meta['stk_last_queried_at']);
 
         $pass->update([
-            'checkout_request_id' => $stk['checkout_request_id'] ?? $pass->checkout_request_id,
+            'checkout_request_id' => $checkoutReqId,
             'metadata' => $meta,
         ]);
 
@@ -407,11 +498,12 @@ class SodStreamController extends Controller
     }
 
     /**
-     * Poll SOD pass payment status (with Safaricom STK query fallback for M-Pesa).
+     * Poll SOD pass payment status (with Daraja / PayHero status query fallback).
      */
-    public function status(StreamAccessPass $pass): JsonResponse
+    public function status(string $reference): JsonResponse
     {
-        if ($pass->status === 'paid') {
+        $pass = StreamAccessPass::where('order_reference', $reference)->first();
+        if ($pass && $pass->status === 'paid') {
             return response()->json([
                 'status' => 'paid',
                 'is_paid' => true,
@@ -420,19 +512,78 @@ class SodStreamController extends Controller
             ]);
         }
 
+        $draftKey = self::pendingDraftCacheKey($reference);
+        $draft = ! $pass ? Cache::get($draftKey) : null;
+
+        if (! $pass && is_array($draft) && ($draft['gateway_code'] ?? '') === 'payhero') {
+            $meta = is_array($draft['metadata'] ?? null) ? $draft['metadata'] : [];
+            $stkStatus = $meta['stk_status'] ?? 'pending';
+            $stkError = $meta['stk_error'] ?? null;
+            $lookupRef = (string) ($meta['payhero_reference'] ?? ($draft['checkout_request_id'] ?? ''));
+
+            if ($lookupRef !== '' && $stkStatus !== 'failed') {
+                $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
+                if ((now()->timestamp - $lastQueriedAt) >= 4) {
+                    $gateway = PaymentGateway::where('code', 'payhero')->first();
+                    $query = $this->payHeroService->queryTransactionStatus($lookupRef, $gateway);
+                    $meta['stk_last_queried_at'] = now()->toDateTimeString();
+
+                    if ($query['status'] === 'paid') {
+                        $paidPass = $this->markPaidFromPayHeroPayload($reference, $query['raw'], $query['receipt']);
+
+                        return response()->json([
+                            'status' => 'paid',
+                            'is_paid' => true,
+                            'receipt' => $paidPass?->external_reference ?? $query['receipt'],
+                            'redirect_url' => route('sod.unlock', $reference),
+                        ]);
+                    }
+
+                    if ($query['status'] === 'failed') {
+                        $stkStatus = 'failed';
+                        $stkError = $query['message'] ?: 'M-Pesa payment was cancelled or failed.';
+                        $meta['stk_status'] = 'failed';
+                        $meta['stk_error'] = $stkError;
+                    }
+
+                    $draft['metadata'] = $meta;
+                    Cache::put($draftKey, $draft, now()->addHours(12));
+                }
+            }
+
+            return response()->json([
+                'status' => $stkStatus === 'failed' ? 'failed' : 'pending',
+                'is_paid' => false,
+                'error' => $stkError,
+                'message' => $meta['stk_message'] ?? null,
+            ]);
+        }
+
+        if (! $pass) {
+            return response()->json([
+                'status' => 'failed',
+                'is_paid' => false,
+                'error' => 'Checkout session expired. Please try again.',
+            ], 404);
+        }
+
         $meta = $pass->metadata ?? [];
         $stkStatus = $meta['stk_status'] ?? 'pending';
         $stkError = $meta['stk_error'] ?? null;
 
         if (
             $pass->status === 'pending'
-            && $pass->gateway_code === 'mpesa'
+            && in_array($pass->gateway_code, ['mpesa', 'payhero'], true)
             && filled($pass->checkout_request_id)
             && $stkStatus !== 'failed'
         ) {
             $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
-            if ((time() - $lastQueriedAt) >= 5) {
-                $query = $this->mpesaService->queryCheckoutStkStatus((string) $pass->checkout_request_id);
+            if ((now()->timestamp - $lastQueriedAt) >= 5) {
+                if ($pass->gateway_code === 'payhero') {
+                    $query = $this->payHeroService->queryTransactionStatus((string) $pass->checkout_request_id, $pass->paymentGateway);
+                } else {
+                    $query = $this->mpesaService->queryCheckoutStkStatus((string) $pass->checkout_request_id);
+                }
                 $meta['stk_last_queried_at'] = now()->toDateTimeString();
 
                 if ($query['status'] === 'paid') {
@@ -440,8 +591,12 @@ class SodStreamController extends Controller
                     $meta['stk_error'] = null;
                     $pass->update(['metadata' => $meta]);
 
-                    $receipt = $pass->external_reference ?: ('MPESA-'.strtoupper(substr((string) $pass->checkout_request_id, -8)));
-                    $this->markPaidFromMpesa($pass, $receipt);
+                    if ($pass->gateway_code === 'payhero') {
+                        $this->markPaidFromPayHeroPayload($pass->order_reference, $query['raw'] ?? [], $query['receipt'] ?? null);
+                    } else {
+                        $receipt = $pass->external_reference ?: ('MPESA-'.strtoupper(substr((string) $pass->checkout_request_id, -8)));
+                        $this->markPaidFromMpesa($pass, $receipt);
+                    }
 
                     return response()->json([
                         'status' => 'paid',
@@ -453,9 +608,9 @@ class SodStreamController extends Controller
 
                 if ($query['status'] === 'failed') {
                     $stkStatus = 'failed';
-                    $stkError = $query['result_desc'] ?: 'M-Pesa payment was cancelled or failed.';
+                    $stkError = ($query['result_desc'] ?? ($query['message'] ?? null)) ?: 'M-Pesa payment was cancelled or failed.';
                     $meta['stk_status'] = 'failed';
-                    $meta['stk_result_code'] = $query['result_code'];
+                    $meta['stk_result_code'] = $query['result_code'] ?? null;
                     $meta['stk_error'] = $stkError;
                 }
 
@@ -469,6 +624,75 @@ class SodStreamController extends Controller
             'error' => $stkError,
             'message' => $meta['stk_message'] ?? null,
         ]);
+    }
+
+    /**
+     * Create/confirm a paid SOD pass from a PayHero callback or status verification (no pending DB row required).
+     *
+     * @param  array<string, mixed>  $sourceData
+     */
+    public function markPaidFromPayHeroPayload(string $reference, array $sourceData = [], ?string $receipt = null): ?StreamAccessPass
+    {
+        $pass = $this->createPassFromDraftOrPayload($reference, 'payhero', $sourceData);
+        if (! $pass) {
+            return null;
+        }
+
+        $pass->loadMissing('liveStream');
+        $stream = $pass->liveStream;
+        if (! $stream || $pass->status === 'revoked') {
+            return null;
+        }
+
+        $resolvedReceipt = trim((string) ($receipt
+            ?? ($sourceData['receipt_number'] ?? null)
+            ?? ($sourceData['provider_reference'] ?? null)
+            ?? ($sourceData['third_party_reference'] ?? null)
+            ?? ('PH-'.strtoupper(substr(md5($reference), 0, 8)))));
+
+        $shouldNotify = false;
+
+        DB::transaction(function () use ($pass, $stream, $sourceData, $resolvedReceipt, &$shouldNotify): void {
+            /** @var StreamAccessPass $lockedPass */
+            $lockedPass = StreamAccessPass::whereKey($pass->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedPass->status === 'revoked') {
+                return;
+            }
+
+            $meta = is_array($lockedPass->metadata) ? $lockedPass->metadata : [];
+            $meta['payment_details'] = array_merge(
+                is_array($meta['payment_details'] ?? null) ? $meta['payment_details'] : [],
+                PayHeroService::buildPaymentDetails($sourceData, $meta['stk_phone'] ?? $lockedPass->buyer_phone, $resolvedReceipt)
+            );
+            $meta['stk_status'] = 'paid';
+            $meta['stk_error'] = null;
+
+            $wasPaid = $lockedPass->status === 'paid';
+            $defaultExpiry = $stream->defaultPassExpiresAt();
+            $expiresAt = ($lockedPass->expires_at && $lockedPass->expires_at->greaterThan($defaultExpiry))
+                ? $lockedPass->expires_at
+                : $defaultExpiry;
+
+            $lockedPass->update([
+                'status' => 'paid',
+                'paid_at' => $lockedPass->paid_at ?? now(),
+                'external_reference' => $lockedPass->external_reference ?: $resolvedReceipt,
+                'expires_at' => $expiresAt,
+                'metadata' => $meta,
+            ]);
+
+            $shouldNotify = ! $wasPaid && ! $lockedPass->isFreePass();
+        });
+
+        Cache::forget(self::pendingDraftCacheKey($reference));
+
+        $fresh = $pass->fresh();
+        if ($shouldNotify && $fresh) {
+            $this->sendConfirmationNotifications($fresh);
+        }
+
+        return $fresh;
     }
 
     /**
@@ -517,11 +741,21 @@ class SodStreamController extends Controller
     }
 
     /**
-     * Bind a server-confirmed M-Pesa paid pass to the buyer's current browser/device and unlock playback.
+     * Bind a server-confirmed M-Pesa / PayHero paid pass to the buyer's current browser/device and unlock playback.
      */
-    public function unlock(Request $request, StreamAccessPass $pass): RedirectResponse
+    public function unlock(Request $request, string $reference): RedirectResponse
     {
-        $pass->loadMissing('liveStream');
+        $pass = StreamAccessPass::with('liveStream')->where('order_reference', $reference)->first();
+        if (! $pass) {
+            $draft = Cache::get(self::pendingDraftCacheKey($reference));
+            $streamSlug = is_array($draft) ? LiveStream::whereKey((int) ($draft['live_stream_id'] ?? 0))->value('slug') : null;
+            if ($streamSlug) {
+                return redirect()->route('sod.checkout', $reference)
+                    ->with('error', 'Payment has not been confirmed yet. Please complete the M-Pesa prompt on your phone.');
+            }
+
+            return redirect()->route('live.index')->with('error', 'Stream pass order could not be found.');
+        }
 
         if ($pass->status === 'revoked') {
             return redirect()->route('sod.show', $pass->liveStream->slug)
@@ -1078,7 +1312,9 @@ class SodStreamController extends Controller
         }
 
         $gatewayId = $draftArr['payment_gateway_id'] ?? PaymentGateway::where('code', $gatewayCode)->value('id');
-        $paidAmount = isset($txData['amount']) ? round(((float) $txData['amount']) / 100, 2) : null;
+        $paidAmount = isset($txData['amount'])
+            ? round($gatewayCode === 'paystack' ? ((float) $txData['amount']) / 100 : (float) $txData['amount'], 2)
+            : null;
         $expectedAmount = isset($draftArr['amount']) ? (float) $draftArr['amount'] : ($paidAmount ?? (float) $stream->sod_price);
 
         if ($paidAmount !== null && $paidAmount + 0.01 < $expectedAmount) {

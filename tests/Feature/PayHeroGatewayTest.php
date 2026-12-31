@@ -1,0 +1,362 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\EventTicketMail;
+use App\Mail\SodPassConfirmationMail;
+use App\Models\Donation;
+use App\Models\Event;
+use App\Models\EventTicketOrder;
+use App\Models\EventTicketType;
+use App\Models\LiveStream;
+use App\Models\PaymentGateway;
+use App\Models\Role;
+use App\Models\StreamAccessPass;
+use App\Models\User;
+use App\Services\MpesaService;
+use Database\Seeders\RoleAndPermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class PayHeroGatewayTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::flush();
+        PaymentGateway::ensureDefaultsExist();
+
+        PaymentGateway::where('code', 'payhero')->update([
+            'is_active' => true,
+            'is_test_mode' => false,
+            'currency' => 'KES',
+            'shortcode_or_merchant_id' => '4567',
+            'account_reference' => 'm-pesa',
+            'public_key' => 'payhero_user',
+            'secret_key' => 'payhero_pass',
+            'callback_url' => 'https://kisiitv.co.ke/payhero/callback',
+        ]);
+    }
+
+    public function test_payhero_gateway_is_seeded_disabled_by_default_and_excluded_for_usd_checkouts(): void
+    {
+        PaymentGateway::where('code', 'payhero')->delete();
+        PaymentGateway::ensureDefaultsExist();
+
+        $seeded = PaymentGateway::where('code', 'payhero')->firstOrFail();
+        $this->assertFalse($seeded->is_active);
+        $this->assertSame('KES', $seeded->currency);
+        $this->assertSame('https://kisiitv.co.ke/payhero/callback', $seeded->callback_url);
+
+        $seeded->update([
+            'is_active' => true,
+            'shortcode_or_merchant_id' => '4567',
+            'secret_key' => 'BasicTestToken',
+        ]);
+
+        $kesCodes = MpesaService::gatewaysForTicketingAndSod('KES')->pluck('code')->all();
+        $usdCodes = MpesaService::gatewaysForTicketingAndSod('USD')->pluck('code')->all();
+
+        $this->assertContains('payhero', $kesCodes);
+        $this->assertNotContains('payhero', $usdCodes);
+    }
+
+    public function test_admin_can_configure_and_activate_payhero_gateway(): void
+    {
+        $this->seed([RoleAndPermissionSeeder::class]);
+
+        $admin = User::factory()->create(['is_active' => true]);
+        $role = Role::where('slug', 'super-admin')->firstOrFail();
+        $admin->roles()->attach($role->id);
+
+        $payhero = PaymentGateway::where('code', 'payhero')->firstOrFail();
+
+        $response = $this->actingAs($admin)->put(route('admin.payment-gateways.update', $payhero), [
+            'name' => 'PayHero M-Pesa',
+            'currency' => 'KES',
+            'provider_label' => 'M-Pesa Express (PayHero)',
+            'shortcode_or_merchant_id' => '9988',
+            'account_reference' => 'm-pesa',
+            'public_key' => 'api_user_99',
+            'secret_key' => 'api_pass_99',
+            'callback_url' => 'https://kisiitv.co.ke/payhero/callback',
+            'is_active' => '1',
+        ]);
+
+        $response->assertRedirect();
+
+        $payhero->refresh();
+        $this->assertTrue($payhero->is_active);
+        $this->assertFalse($payhero->is_test_mode);
+        $this->assertSame('9988', $payhero->shortcode_or_merchant_id);
+        $this->assertSame('api_user_99', $payhero->public_key);
+        $this->assertSame('api_pass_99', $payhero->secret_key);
+    }
+
+    public function test_sod_payhero_checkout_avoids_pending_db_rows_and_unlocks_on_status_success(): void
+    {
+        Mail::fake();
+
+        Http::fake([
+            'https://backend.payhero.co.ke/api/v2/payments' => Http::response([
+                'success' => true,
+                'status' => 'QUEUED',
+                'reference' => 'PH-REF-SOD-001',
+                'CheckoutRequestID' => 'ws_CO_PH_SOD_001',
+            ], 200),
+            'https://backend.payhero.co.ke/api/v2/transaction-status*' => Http::sequence()
+                ->push([
+                    'status' => 'QUEUED',
+                    'reference' => 'PH-REF-SOD-001',
+                ], 200)
+                ->push([
+                    'status' => 'SUCCESS',
+                    'reference' => 'PH-REF-SOD-001',
+                    'provider_reference' => 'UAB9X87654',
+                ], 200),
+        ]);
+
+        $stream = LiveStream::create([
+            'title' => 'Gusii Championship SOD',
+            'slug' => 'gusii-championship-sod',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        $purchaseResponse = $this->post(route('sod.purchase', $stream->slug), [
+            'gateway_code' => 'payhero',
+            'buyer_phone' => '0712345678',
+            'buyer_email' => 'viewer@example.com',
+        ]);
+
+        // Pending draft must not write unfinished pending rows to stream_access_passes
+        $this->assertSame(0, StreamAccessPass::count());
+
+        $redirectUrl = $purchaseResponse->headers->get('Location');
+        $this->assertNotNull($redirectUrl);
+        $this->assertStringContainsString('/sod/checkout/', $redirectUrl);
+
+        $orderRef = basename(parse_url($redirectUrl, PHP_URL_PATH));
+        $this->assertNotNull(Cache::get('sod_pending_checkout:'.$orderRef));
+
+        $this->get($redirectUrl)
+            ->assertOk()
+            ->assertSee('Lipa na M-Pesa Checkout')
+            ->assertSee($orderRef);
+
+        // Poll #1: still queued -> remains pending, still 0 DB rows
+        $this->getJson(route('sod.status', $orderRef))
+            ->assertOk()
+            ->assertJson([
+                'status' => 'pending',
+                'is_paid' => false,
+            ]);
+
+        $this->assertSame(0, StreamAccessPass::count());
+
+        // Poll #2 after cooldown: PayHero returns SUCCESS -> pass created directly as paid
+        $this->travel(5)->seconds();
+
+        $statusResponse = $this->getJson(route('sod.status', $orderRef))
+            ->assertOk()
+            ->assertJson([
+                'status' => 'paid',
+                'is_paid' => true,
+                'receipt' => 'UAB9X87654',
+            ]);
+
+        $pass = StreamAccessPass::where('order_reference', $orderRef)->firstOrFail();
+        $this->assertSame('paid', $pass->status);
+        $this->assertSame('payhero', $pass->gateway_code);
+        $this->assertSame('UAB9X87654', $pass->external_reference);
+        $this->assertSame('payhero', $pass->metadata['payment_details']['provider'] ?? null);
+        $this->assertSame('mobile_money', $pass->metadata['payment_details']['channel'] ?? null);
+
+        $unlockUrl = $statusResponse->json('redirect_url');
+        $this->assertNotEmpty($unlockUrl);
+        $this->get($unlockUrl)->assertRedirect(route('sod.show', $stream->slug));
+
+        Mail::assertSent(SodPassConfirmationMail::class);
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://backend.payhero.co.ke/api/v2/payments'
+                && (int) $request['channel_id'] === 4567
+                && (int) $request['amount'] === 300
+                && $request['phone_number'] === '254712345678';
+        });
+    }
+
+    public function test_payhero_callback_promotes_cached_sod_draft_to_paid_pass(): void
+    {
+        Http::fake([
+            'https://backend.payhero.co.ke/api/v2/payments' => Http::response([
+                'success' => true,
+                'status' => 'QUEUED',
+                'reference' => 'PH-REF-SOD-CB',
+                'CheckoutRequestID' => 'ws_CO_PH_CB',
+            ], 200),
+        ]);
+
+        $stream = LiveStream::create([
+            'title' => 'Callback SOD Stream',
+            'slug' => 'callback-sod-stream',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 250,
+            'sod_currency' => 'KES',
+        ]);
+
+        $purchaseResponse = $this->post(route('sod.purchase', $stream->slug), [
+            'gateway_code' => 'payhero',
+            'buyer_phone' => '0712345678',
+        ]);
+
+        $orderRef = basename(parse_url((string) $purchaseResponse->headers->get('Location'), PHP_URL_PATH));
+        $this->assertSame(0, StreamAccessPass::count());
+
+        $this->postJson(route('payhero.callback'), [
+            'status' => true,
+            'response' => [
+                'Amount' => 250,
+                'MPESA_Reference' => 'UBC1234567',
+                'User_Reference' => $orderRef,
+                'Source' => '254712345678',
+                'CheckoutRequestID' => 'ws_CO_PH_CB',
+                'ResultDesc' => 'The service request is processed successfully.',
+                'ResultCode' => 0,
+            ],
+        ])->assertOk()->assertJson(['status' => true]);
+
+        $pass = StreamAccessPass::where('order_reference', $orderRef)->firstOrFail();
+        $this->assertSame('paid', $pass->status);
+        $this->assertSame('UBC1234567', $pass->external_reference);
+        $this->assertNull(Cache::get('sod_pending_checkout:'.$orderRef));
+    }
+
+    public function test_event_ticket_payhero_checkout_and_callback_issues_paid_ticket(): void
+    {
+        Mail::fake();
+
+        Http::fake([
+            'https://backend.payhero.co.ke/api/v2/payments' => Http::response([
+                'success' => true,
+                'status' => 'QUEUED',
+                'reference' => 'PH-EVT-REF-1',
+                'CheckoutRequestID' => 'ws_CO_EVT_PH1',
+            ], 200),
+        ]);
+
+        $event = Event::create([
+            'title' => 'Kisii Music Festival',
+            'slug' => 'kisii-music-festival',
+            'venue' => 'Gusii Stadium',
+            'city' => 'Kisii',
+            'starts_at' => now()->addDays(5),
+            'currency' => 'KES',
+            'is_published' => true,
+        ]);
+
+        $ticketType = EventTicketType::create([
+            'event_id' => $event->id,
+            'name' => 'VIP Pass',
+            'price' => 1000,
+            'is_active' => true,
+        ]);
+
+        $response = $this->post(route('events.purchase', $event->slug), [
+            'event_ticket_type_id' => $ticketType->id,
+            'quantity' => 1,
+            'gateway_code' => 'payhero',
+            'buyer_phone' => '0712345678',
+            'buyer_email' => 'fan@example.com',
+            'buyer_name' => 'Kisii Fan',
+        ]);
+
+        $order = EventTicketOrder::firstOrFail();
+        $response->assertRedirect(route('events.checkout', $order->order_reference));
+        $this->assertSame('payhero', $order->gateway_code);
+        $this->assertSame('PH-EVT-REF-1', $order->checkout_request_id);
+
+        $this->postJson(route('payhero.callback'), [
+            'status' => true,
+            'response' => [
+                'Amount' => 1000,
+                'MPESA_Reference' => 'UBD7654321',
+                'User_Reference' => $order->order_reference,
+                'Source' => '254712345678',
+                'ResultDesc' => 'Success',
+                'ResultCode' => 0,
+            ],
+        ])->assertOk();
+
+        $order->refresh();
+        $this->assertSame('paid', $order->status);
+        $this->assertSame('UBD7654321', $order->external_reference);
+        $this->assertSame(1, $order->tickets()->count());
+
+        $this->getJson(route('events.checkout.status', $order->order_reference))
+            ->assertOk()
+            ->assertJson([
+                'status' => 'paid',
+                'is_paid' => true,
+            ]);
+
+        Mail::assertSent(EventTicketMail::class);
+    }
+
+    public function test_donation_payhero_checkout_and_status_polling_completes_contribution(): void
+    {
+        Http::fake([
+            'https://backend.payhero.co.ke/api/v2/payments' => Http::response([
+                'success' => true,
+                'status' => 'QUEUED',
+                'reference' => 'PH-DON-REF-1',
+                'CheckoutRequestID' => 'ws_CO_DON_PH1',
+            ], 200),
+            'https://backend.payhero.co.ke/api/v2/transaction-status*' => Http::response([
+                'status' => 'SUCCESS',
+                'reference' => 'PH-DON-REF-1',
+                'provider_reference' => 'UBE1122334',
+            ], 200),
+        ]);
+
+        $response = $this->post(route('donations.store'), [
+            'gateway_code' => 'payhero',
+            'amount' => 500,
+            'donor_phone' => '0712345678',
+            'donor_name' => 'Generous Supporter',
+        ]);
+
+        $donation = Donation::firstOrFail();
+        $response->assertRedirect(route('donations.checkout', $donation->transaction_reference));
+        $this->assertSame('payhero', $donation->gateway_code);
+        $this->assertSame('254712345678', $donation->metadata['stk_phone'] ?? null);
+        $this->assertSame('PH-DON-REF-1', $donation->metadata['payhero_reference'] ?? null);
+
+        $this->getJson(route('donations.status', $donation->transaction_reference))
+            ->assertOk()
+            ->assertJson([
+                'status' => 'completed',
+                'is_completed' => true,
+                'external_reference' => 'UBE1122334',
+            ]);
+
+        $donation->refresh();
+        $this->assertSame('completed', $donation->status);
+        $this->assertSame('UBE1122334', $donation->external_reference);
+    }
+}

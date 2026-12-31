@@ -10,6 +10,7 @@ use App\Models\EventTicketType;
 use App\Models\PaymentGateway;
 use App\Models\User;
 use App\Services\MpesaService;
+use App\Services\PayHeroService;
 use App\Services\PaymentGatewayService;
 use App\Services\SecurityShieldService;
 use App\Services\SmsService;
@@ -27,7 +28,8 @@ class EventController extends Controller
         protected PaymentGatewayService $gatewayService,
         protected TicketFulfillmentService $fulfillmentService,
         protected SmsService $smsService,
-        protected MpesaService $mpesaService
+        protected MpesaService $mpesaService,
+        protected PayHeroService $payHeroService
     ) {}
 
     /**
@@ -175,6 +177,7 @@ class EventController extends Controller
         }
         $gatewayCode = $requestedGateway ?: $availableGateways->first()?->code;
         $isMpesaCheckout = $totalAmount > 0 && $mpesaAllowed && $gatewayCode === 'mpesa';
+        $isPayHeroCheckout = $totalAmount > 0 && $gatewayCode === 'payhero';
 
         if ($totalAmount <= 0 && blank($normalizedPhone) && blank($buyerEmail)) {
             return back()->withInput()->withErrors([
@@ -182,7 +185,7 @@ class EventController extends Controller
             ]);
         }
 
-        if ($isMpesaCheckout && blank($normalizedPhone)) {
+        if (($isMpesaCheckout || $isPayHeroCheckout) && blank($normalizedPhone)) {
             return back()->withInput()->withErrors([
                 'buyer_phone' => 'Please enter your M-Pesa phone number to receive the payment prompt.',
             ]);
@@ -242,15 +245,23 @@ class EventController extends Controller
             'status' => 'pending',
         ]);
 
-        // M-Pesa Daraja STK Push Checkout (Ticketing Only)
-        if ($isMpesaCheckout) {
+        // M-Pesa Daraja or PayHero STK Push Checkout (Ticketing)
+        if ($isMpesaCheckout || $isPayHeroCheckout) {
             if ($normalizedPhone) {
-                $stk = $this->mpesaService->initiateCheckoutStkPush(
-                    phone: $normalizedPhone,
-                    amount: $totalAmount,
-                    accountReference: $order->order_reference,
-                    transactionDesc: 'KisiiTV Tkt'
-                );
+                $stk = $isPayHeroCheckout
+                    ? $this->payHeroService->initiateStkPush(
+                        phone: $normalizedPhone,
+                        amount: $totalAmount,
+                        externalReference: $order->order_reference,
+                        gateway: $gateway,
+                        customerName: $order->buyer_name
+                    )
+                    : $this->mpesaService->initiateCheckoutStkPush(
+                        phone: $normalizedPhone,
+                        amount: $totalAmount,
+                        accountReference: $order->order_reference,
+                        transactionDesc: 'KisiiTV Tkt'
+                    );
 
                 $meta = $order->metadata ?? [];
                 $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
@@ -259,8 +270,12 @@ class EventController extends Controller
                 $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
                 $meta['stk_sent_at'] = now()->toDateTimeString();
 
+                $checkoutRef = $isPayHeroCheckout
+                    ? ($stk['payhero_reference'] ?? ($stk['checkout_request_id'] ?? $order->checkout_request_id))
+                    : ($stk['checkout_request_id'] ?? $order->checkout_request_id);
+
                 $order->update([
-                    'checkout_request_id' => $stk['checkout_request_id'] ?? $order->checkout_request_id,
+                    'checkout_request_id' => $checkoutRef,
                     'metadata' => $meta,
                 ]);
             }
@@ -388,7 +403,8 @@ class EventController extends Controller
         }
 
         $navCategories = Category::cachedNavCategories();
-        $isMpesaCheckout = $order->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
+        $isMpesaCheckout = ($order->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured())
+            || $order->gateway_code === 'payhero';
 
         return view('events.checkout', compact('order', 'navCategories', 'isMpesaCheckout'));
     }
@@ -416,12 +432,20 @@ class EventController extends Controller
         $normalizedPhone = $this->smsService->normalizePhone($validated['phone']);
         $order->update(['buyer_phone' => $normalizedPhone]);
 
-        $stk = $this->mpesaService->initiateCheckoutStkPush(
-            phone: $normalizedPhone,
-            amount: (float) $order->total_amount,
-            accountReference: $order->order_reference,
-            transactionDesc: 'KisiiTV Tkt'
-        );
+        $stk = $order->gateway_code === 'payhero'
+            ? $this->payHeroService->initiateStkPush(
+                phone: $normalizedPhone,
+                amount: (float) $order->total_amount,
+                externalReference: $order->order_reference,
+                gateway: $order->paymentGateway,
+                customerName: $order->buyer_name
+            )
+            : $this->mpesaService->initiateCheckoutStkPush(
+                phone: $normalizedPhone,
+                amount: (float) $order->total_amount,
+                accountReference: $order->order_reference,
+                transactionDesc: 'KisiiTV Tkt'
+            );
 
         $meta = $order->metadata ?? [];
         $meta['stk_phone'] = $stk['phone'] ?? MpesaService::formatPhoneNumber($normalizedPhone);
@@ -431,8 +455,12 @@ class EventController extends Controller
         $meta['stk_sent_at'] = now()->toDateTimeString();
         unset($meta['stk_last_queried_at']);
 
+        $checkoutRef = $order->gateway_code === 'payhero'
+            ? ($stk['payhero_reference'] ?? ($stk['checkout_request_id'] ?? $order->checkout_request_id))
+            : ($stk['checkout_request_id'] ?? $order->checkout_request_id);
+
         $order->update([
-            'checkout_request_id' => $stk['checkout_request_id'] ?? $order->checkout_request_id,
+            'checkout_request_id' => $checkoutRef,
             'metadata' => $meta,
         ]);
 
@@ -461,13 +489,15 @@ class EventController extends Controller
 
         if (
             $order->status === 'pending'
-            && $order->gateway_code === 'mpesa'
+            && in_array($order->gateway_code, ['mpesa', 'payhero'], true)
             && filled($order->checkout_request_id)
             && $stkStatus !== 'failed'
         ) {
             $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
-            if ((time() - $lastQueriedAt) >= 5) {
-                $query = $this->mpesaService->queryCheckoutStkStatus((string) $order->checkout_request_id);
+            if ((now()->timestamp - $lastQueriedAt) >= 5) {
+                $query = $order->gateway_code === 'payhero'
+                    ? $this->payHeroService->queryTransactionStatus((string) $order->checkout_request_id, $order->paymentGateway)
+                    : $this->mpesaService->queryCheckoutStkStatus((string) $order->checkout_request_id);
                 $meta['stk_last_queried_at'] = now()->toDateTimeString();
 
                 if ($query['status'] === 'paid') {
@@ -475,7 +505,8 @@ class EventController extends Controller
                     $meta['stk_error'] = null;
                     $order->update(['metadata' => $meta]);
 
-                    $receipt = $order->external_reference ?: ('MPESA-'.strtoupper(substr((string) $order->checkout_request_id, -8)));
+                    $prefix = $order->gateway_code === 'payhero' ? 'PH-' : 'MPESA-';
+                    $receipt = $order->external_reference ?: ($query['receipt'] ?? ($prefix.strtoupper(substr((string) $order->checkout_request_id, -8))));
                     $order = $this->fulfillmentService->fulfillOrder($order, $receipt);
 
                     return response()->json([
@@ -488,9 +519,9 @@ class EventController extends Controller
 
                 if ($query['status'] === 'failed') {
                     $stkStatus = 'failed';
-                    $stkError = $query['result_desc'] ?: 'M-Pesa payment was cancelled or failed.';
+                    $stkError = ($query['result_desc'] ?? ($query['message'] ?? null)) ?: 'M-Pesa payment was cancelled or failed.';
                     $meta['stk_status'] = 'failed';
-                    $meta['stk_result_code'] = $query['result_code'];
+                    $meta['stk_result_code'] = $query['result_code'] ?? null;
                     $meta['stk_error'] = $stkError;
                 }
 

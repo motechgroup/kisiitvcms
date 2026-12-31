@@ -11,6 +11,7 @@ use App\Models\SiteSetting;
 use App\Models\SodReportPin;
 use App\Models\StreamAccessPass;
 use App\Services\MpesaService;
+use App\Services\PayHeroService;
 use App\Services\PaymentGatewayService;
 use App\Services\SmsService;
 use App\Services\SodReportExportService;
@@ -785,6 +786,7 @@ class LiveStreamController extends Controller
         StreamAccessPass $pass,
         PaymentGatewayService $gatewayService,
         MpesaService $mpesaService,
+        PayHeroService $payHeroService,
         SmsService $smsService
     ): RedirectResponse {
         abort_unless($pass->live_stream_id === $liveStream->id, 404);
@@ -862,9 +864,25 @@ class LiveStreamController extends Controller
                 ->with('success', "Synced M-Pesa status for {$pass->order_reference}.");
         }
 
+        if ($pass->gateway_code === 'payhero' && filled($pass->checkout_request_id)) {
+            $gateway = $pass->paymentGateway ?? PaymentGateway::where('code', 'payhero')->first();
+            $query = $payHeroService->queryTransactionStatus((string) $pass->checkout_request_id, $gateway);
+            $meta = is_array($pass->metadata) ? $pass->metadata : [];
+            $meta['payment_details'] = PayHeroService::buildPaymentDetails(
+                array_merge($query['raw'] ?? [], ['gateway_response' => $query['message'] ?? null]),
+                $meta['stk_phone'] ?? $pass->buyer_phone,
+                $query['receipt'] ?? $pass->external_reference
+            );
+            $pass->update(['metadata' => $meta]);
+
+            return redirect()->back()
+                ->with('open_pass_id', $pass->id)
+                ->with('success', "Synced PayHero status for {$pass->order_reference}.");
+        }
+
         return redirect()->back()
             ->with('open_pass_id', $pass->id)
-            ->with('error', 'Live gateway sync is currently supported for Paystack and M-Pesa STK transactions.');
+            ->with('error', 'Live gateway sync is currently supported for Paystack, PayHero, and M-Pesa STK transactions.');
     }
 
     /**

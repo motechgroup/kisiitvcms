@@ -28,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'sod/webhook/*',
             'paystack/webhook',
             'mpesa/checkout/callback',
+            'payhero/callback',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

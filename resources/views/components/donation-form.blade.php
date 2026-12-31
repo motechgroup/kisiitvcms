@@ -63,7 +63,7 @@
             @foreach($gateways as $gw)
                 @php
                     $methodTagline = match ($gw->code) {
-                        'mpesa' => 'Mobile Money',
+                        'mpesa', 'payhero' => 'Mobile Money (STK Push)',
                         'paystack' => strtoupper($currency) === 'KES' ? 'M-Pesa, Card & Apple Pay' : 'Card, Apple Pay & More',
                         'flutterwave' => 'Card, Mobile Money & Bank',
                         'paypal' => 'Cards & PayPal Balance',
@@ -86,7 +86,7 @@
                                 <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="h-8 w-auto object-contain">
                             @endif
                         @elseif($gwLogo = $gw->logoUrl())
-                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ $gw->code === 'mpesa' ? 'object-cover' : 'object-contain' }}">
+                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ in_array($gw->code, ['mpesa', 'payhero'], true) ? 'object-cover' : 'object-contain' }}">
                         @else
                             <div class="p-2 text-center">
                                 <span class="text-sm font-extrabold uppercase tracking-wider text-[#141414] block">
@@ -115,12 +115,12 @@
     </div>
 
     <!-- 3. Streamlined Gateway Input -->
-    <div x-show="{{ $gatewayModel }} === 'mpesa'" x-cloak class="bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-emerald-600 p-3.5 space-y-2">
+    <div x-show="{{ $gatewayModel }} === 'mpesa' || {{ $gatewayModel }} === 'payhero'" x-cloak class="bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-emerald-600 p-3.5 space-y-2">
         <label class="block text-[11px] font-bold uppercase tracking-wider text-emerald-800">
             M-Pesa Phone Number *
         </label>
         <input type="tel" name="donor_phone" value="{{ old('donor_phone') }}"
-            :required="{{ $gatewayModel }} === 'mpesa'"
+            :required="{{ $gatewayModel }} === 'mpesa' || {{ $gatewayModel }} === 'payhero'"
             placeholder="e.g. 0712345678"
             class="w-full bg-white border border-neutral-300 focus:border-[#141414] px-3.5 py-2.5 text-sm font-mono font-bold text-[#141414] placeholder-neutral-400 transition focus:outline-none">
     </div>
@@ -172,7 +172,7 @@
 
         <button type="submit"
             class="{{ $cancelAction ? 'flex-1' : 'w-full' }} py-3 px-5 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer flex items-center justify-center gap-2">
-            <span x-show="{{ $gatewayModel }} === 'mpesa'">Pay with M-Pesa &rarr;</span>
+            <span x-show="{{ $gatewayModel }} === 'mpesa' || {{ $gatewayModel }} === 'payhero'">Pay with M-Pesa &rarr;</span>
             <span x-show="{{ $gatewayModel }} === 'paystack'" x-cloak>Continue to Paystack &rarr;</span>
             <span x-show="{{ $gatewayModel }} === 'flutterwave'" x-cloak>Continue to Flutterwave &rarr;</span>
             <span x-show="{{ $gatewayModel }} === 'paypal'" x-cloak>Continue to PayPal &rarr;</span>

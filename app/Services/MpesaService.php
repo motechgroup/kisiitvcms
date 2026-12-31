@@ -246,7 +246,7 @@ class MpesaService
 
         if (! $allowsMpesa) {
             return $gateways
-                ->filter(fn (PaymentGateway $gw): bool => $gw->code !== 'mpesa')
+                ->filter(fn (PaymentGateway $gw): bool => ! in_array($gw->code, ['mpesa', 'payhero'], true))
                 ->values();
         }
 

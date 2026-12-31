@@ -44,7 +44,7 @@
                                 <span class="px-2 py-0.5 rounded bg-slate-800 text-blue-300 font-mono text-[10px] uppercase">
                                     {{ $gateway->code }}
                                 </span>
-                                @if($gateway->code === 'mpesa')
+                                @if(in_array($gateway->code, ['mpesa', 'payhero'], true))
                                     <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold uppercase tracking-wider">
                                         Ticketing &amp; SOD
                                     </span>
@@ -87,10 +87,10 @@
                         </div>
                         <div>
                             <span class="text-[10px] font-bold uppercase text-slate-400 block">
-                                {{ $gateway->code === 'mpesa' ? 'Paybill / Till' : 'Credentials' }}
+                                {{ $gateway->code === 'mpesa' ? 'Paybill / Till' : ($gateway->code === 'payhero' ? 'Channel ID' : 'Credentials') }}
                             </span>
                             <span class="font-mono font-bold text-slate-800 text-xs truncate block mt-0.5">
-                                @if($gateway->code === 'mpesa')
+                                @if(in_array($gateway->code, ['mpesa', 'payhero'], true))
                                     {{ $gateway->shortcode_or_merchant_id ?: 'Not Set' }}
                                 @else
                                     {{ $gateway->public_key ? 'API Keys Saved' : 'Default / Test' }}
@@ -140,7 +140,7 @@
                                 <span class="px-2 py-0.5 rounded bg-slate-800 text-blue-300 font-mono text-[10px] uppercase">
                                     {{ $gateway->code }}
                                 </span>
-                                @if($gateway->code === 'mpesa')
+                                @if(in_array($gateway->code, ['mpesa', 'payhero'], true))
                                     <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold uppercase tracking-wider">
                                         Ticketing &amp; SOD
                                     </span>
@@ -195,6 +195,21 @@
                                         class="w-full border border-slate-300 rounded px-3 py-2 font-mono bg-white focus:outline-none focus:border-[#1b52bc]">
                                 </div>
                             </div>
+                        @elseif($gateway->code === 'payhero')
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded border border-slate-200">
+                                <div>
+                                    <label class="block font-bold uppercase text-slate-700 mb-1">PayHero Payment Channel ID</label>
+                                    <input type="text" name="shortcode_or_merchant_id" value="{{ $gateway->shortcode_or_merchant_id }}"
+                                        placeholder="e.g. 1234"
+                                        class="w-full border border-slate-300 rounded px-3 py-2 font-mono bg-white focus:outline-none focus:border-[#1b52bc]">
+                                </div>
+                                <div>
+                                    <label class="block font-bold uppercase text-slate-700 mb-1">Provider Slug</label>
+                                    <input type="text" name="account_reference" value="{{ $gateway->account_reference ?: 'm-pesa' }}"
+                                        placeholder="m-pesa"
+                                        class="w-full border border-slate-300 rounded px-3 py-2 font-mono bg-white focus:outline-none focus:border-[#1b52bc]">
+                                </div>
+                            </div>
                         @else
                             <div>
                                 <label class="block font-bold uppercase text-slate-700 mb-1">Merchant ID / Business Email (Optional)</label>
@@ -207,11 +222,11 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label class="block font-bold uppercase text-slate-700 mb-1">
-                                    {{ $gateway->code === 'mpesa' ? 'Daraja Consumer Key' : ($gateway->code === 'paypal' ? 'PayPal Client ID' : 'Public Key') }}
+                                    {{ $gateway->code === 'mpesa' ? 'Daraja Consumer Key' : ($gateway->code === 'payhero' ? 'API Username (or leave blank if using Basic Token)' : ($gateway->code === 'paypal' ? 'PayPal Client ID' : 'Public Key')) }}
                                 </label>
                                 <div class="relative">
                                     <input :type="showPublic ? 'text' : 'password'" name="public_key" value="{{ $gateway->public_key }}"
-                                        placeholder="Enter public / client key..."
+                                        placeholder="{{ $gateway->code === 'payhero' ? 'PayHero API Username (optional)...' : 'Enter public / client key...' }}"
                                         class="w-full border border-slate-300 rounded pl-3 pr-9 py-2 font-mono text-[11px] focus:outline-none focus:border-[#1b52bc]">
                                     <button type="button" @click="showPublic = !showPublic"
                                         class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
@@ -223,12 +238,12 @@
                             </div>
                             <div>
                                 <label class="block font-bold uppercase text-slate-700 mb-1 flex items-center justify-between">
-                                    <span>{{ $gateway->code === 'mpesa' ? 'Daraja Consumer Secret' : ($gateway->code === 'paypal' ? 'PayPal Client Secret' : 'Secret Key') }}</span>
+                                    <span>{{ $gateway->code === 'mpesa' ? 'Daraja Consumer Secret' : ($gateway->code === 'payhero' ? 'API Password or Basic Auth Token' : ($gateway->code === 'paypal' ? 'PayPal Client Secret' : 'Secret Key')) }}</span>
                                     <span class="text-[9px] font-semibold text-emerald-600 normal-case">Encrypted</span>
                                 </label>
                                 <div class="relative">
                                     <input :type="showSecret ? 'text' : 'password'" name="secret_key" value="{{ $gateway->secret_key }}"
-                                        placeholder="Enter secret key..."
+                                        placeholder="{{ $gateway->code === 'payhero' ? 'Basic token or API Password...' : 'Enter secret key...' }}"
                                         class="w-full border border-slate-300 rounded pl-3 pr-9 py-2 font-mono text-[11px] focus:outline-none focus:border-[#1b52bc]">
                                     <button type="button" @click="showSecret = !showSecret"
                                         class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-700 cursor-pointer"
@@ -263,7 +278,7 @@
                                     Callback / Webhook URL (Optional)
                                 </label>
                                 <input type="url" name="callback_url" value="{{ $gateway->callback_url }}"
-                                    placeholder="{{ route('donations.webhook', $gateway->code) }}"
+                                    placeholder="{{ $gateway->code === 'payhero' ? route('payhero.callback') : route('donations.webhook', $gateway->code) }}"
                                     class="w-full border border-slate-300 rounded px-3 py-2 font-mono text-[11px] focus:outline-none focus:border-[#1b52bc]">
                             </div>
                         </div>

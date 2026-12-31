@@ -856,7 +856,7 @@
                                     @foreach($activeGateways as $gw)
                                         @php
                                             $gwSubtitle = match ($gw->code) {
-                                                'mpesa' => 'Instant STK Prompt',
+                                                'mpesa', 'payhero' => 'Instant STK Prompt',
                                                 'paystack' => $currency === 'KES' ? 'M-Pesa, Card & Apple Pay' : 'Card & Apple Pay',
                                                 'flutterwave' => 'Card, Mobile Money & Bank',
                                                 'paypal' => 'PayPal & Cards',
@@ -894,14 +894,14 @@
                                 </div>
                             </div>
 
-                            <!-- Direct M-Pesa STK Push: Only M-Pesa phone number required -->
-                            <div x-show="gateway === 'mpesa'" x-cloak class="p-3.5 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-emerald-600 space-y-1.5">
+                            <!-- Direct M-Pesa / PayHero STK Push: Only M-Pesa phone number required -->
+                            <div x-show="gateway === 'mpesa' || gateway === 'payhero'" x-cloak class="p-3.5 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-emerald-600 space-y-1.5">
                                 <label class="block text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-800">
                                     M-Pesa Phone Number *
                                 </label>
                                 <input type="tel" name="buyer_phone" value="{{ old('buyer_phone') }}"
-                                    :disabled="gateway !== 'mpesa'"
-                                    :required="gateway === 'mpesa'"
+                                    :disabled="gateway !== 'mpesa' && gateway !== 'payhero'"
+                                    :required="gateway === 'mpesa' || gateway === 'payhero'"
                                     placeholder="e.g. 0712345678"
                                     class="w-full px-3.5 py-2.5 bg-white border border-neutral-300 focus:border-[#0151d6] text-[#141414] text-sm font-mono font-bold placeholder-neutral-400 outline-none transition">
                                 <p class="text-[11px] text-neutral-600">Enter your number once to receive the M-Pesa PIN prompt.</p>
@@ -916,12 +916,12 @@
                             </button>
 
                             <div x-show="showOptionalDetails" x-cloak class="mt-3 space-y-3 p-3.5 bg-[#f7f7f7] border border-neutral-200">
-                                <div x-show="{{ $price <= 0 ? 'true' : 'false' }} || gateway !== 'mpesa'">
+                                <div x-show="{{ $price <= 0 ? 'true' : 'false' }} || (gateway !== 'mpesa' && gateway !== 'payhero')">
                                     <label class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500 mb-1">
                                         Phone Number (Optional)
                                     </label>
                                     <input type="tel" name="buyer_phone" value="{{ old('buyer_phone') }}"
-                                        :disabled="{{ $price > 0 ? 'true' : 'false' }} && gateway === 'mpesa'"
+                                        :disabled="{{ $price > 0 ? 'true' : 'false' }} && (gateway === 'mpesa' || gateway === 'payhero')"
                                         placeholder="{{ $currency === 'KES' ? 'e.g. 0712345678' : 'e.g. +14155550123' }}"
                                         class="w-full px-3 py-2 bg-white border border-neutral-300 focus:border-[#0151d6] text-[#141414] text-xs placeholder-neutral-400 outline-none">
                                 </div>
@@ -951,8 +951,8 @@
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                             <span>
                                 @if($price > 0)
-                                    <span x-show="gateway === 'mpesa'" x-cloak>Pay {{ $currency }} {{ $formattedPrice }} via M-Pesa</span>
-                                    <span x-show="gateway !== 'mpesa'">Pay {{ $currency }} {{ $formattedPrice }}</span>
+                                    <span x-show="gateway === 'mpesa' || gateway === 'payhero'" x-cloak>Pay {{ $currency }} {{ $formattedPrice }} via M-Pesa</span>
+                                    <span x-show="gateway !== 'mpesa' && gateway !== 'payhero'">Pay {{ $currency }} {{ $formattedPrice }}</span>
                                 @else
                                     Unlock Free Stream Now
                                 @endif

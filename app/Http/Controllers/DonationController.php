@@ -11,6 +11,7 @@ use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
 use App\Services\MpesaService;
+use App\Services\PayHeroService;
 use App\Services\PaymentGatewayService;
 use App\Services\SecurityShieldService;
 use App\Services\TicketFulfillmentService;
@@ -50,11 +51,11 @@ class DonationController extends Controller
         $validated = $request->validate([
             'live_stream_id' => ['nullable', 'exists:live_streams,id'],
             'campaign_id' => ['nullable', 'exists:donation_campaigns,id'],
-            'gateway_code' => ['required', 'string', 'in:mpesa,paystack,paypal,flutterwave'],
+            'gateway_code' => ['required', 'string', 'in:mpesa,payhero,paystack,paypal,flutterwave'],
             'amount' => ['required', 'numeric', 'min:10', 'max:10000000'],
             'donor_name' => ['nullable', 'string', 'max:120'],
             'donor_email' => ['nullable', 'email', 'max:150'],
-            'donor_phone' => ['nullable', 'string', 'max:30', 'required_if:gateway_code,mpesa'],
+            'donor_phone' => ['nullable', 'string', 'max:30', 'required_if:gateway_code,mpesa,payhero'],
             'message' => ['nullable', 'string', 'max:500'],
             'is_anonymous' => ['nullable', 'boolean'],
         ]);
@@ -124,6 +125,26 @@ class DonationController extends Controller
 
         if ($gateway->code === 'mpesa') {
             $stkResult = $mpesaService->initiateStkPush($donation, $gateway);
+
+            return redirect()->route('donations.checkout', $donation->transaction_reference)
+                ->with('stk_result', $stkResult);
+        }
+
+        if ($gateway->code === 'payhero') {
+            $stkResult = app(PayHeroService::class)->initiateStkPush(
+                phone: (string) $donation->donor_phone,
+                amount: (float) $donation->amount,
+                externalReference: $donation->transaction_reference,
+                gateway: $gateway,
+                customerName: $donation->displayName()
+            );
+
+            $meta = is_array($donation->metadata) ? $donation->metadata : [];
+            $meta['payhero_reference'] = $stkResult['payhero_reference'] ?? null;
+            $meta['stk_phone'] = $stkResult['phone'] ?? $donation->donor_phone;
+            $meta['stk_status'] = $stkResult['success'] ? 'sent' : 'failed';
+            $meta['stk_message'] = $stkResult['message'];
+            $donation->update(['metadata' => $meta]);
 
             return redirect()->route('donations.checkout', $donation->transaction_reference)
                 ->with('stk_result', $stkResult);
@@ -222,12 +243,12 @@ class DonationController extends Controller
     /**
      * Trigger an instant Safaricom M-Pesa STK Push prompt to the donor's phone.
      */
-    public function initiateStkPush(Request $request, Donation $donation, MpesaService $mpesaService): JsonResponse
+    public function initiateStkPush(Request $request, Donation $donation, MpesaService $mpesaService, PayHeroService $payHeroService): JsonResponse
     {
-        if ($donation->gateway_code !== 'mpesa') {
+        if (! in_array($donation->gateway_code, ['mpesa', 'payhero'], true)) {
             return response()->json([
                 'success' => false,
-                'message' => 'STK push is only supported for M-Pesa donations.',
+                'message' => 'STK push is only supported for M-Pesa / PayHero donations.',
             ], 422);
         }
 
@@ -239,6 +260,24 @@ class DonationController extends Controller
             $donation->update(['donor_phone' => trim($validated['phone'])]);
         }
 
+        if ($donation->gateway_code === 'payhero') {
+            $gateway = $donation->paymentGateway ?? PaymentGateway::where('code', 'payhero')->first();
+            $result = $payHeroService->initiateStkPush(
+                phone: (string) $donation->donor_phone,
+                amount: (float) $donation->amount,
+                externalReference: $donation->transaction_reference,
+                gateway: $gateway,
+                customerName: $donation->displayName()
+            );
+            $meta = is_array($donation->metadata) ? $donation->metadata : [];
+            $meta['payhero_reference'] = $result['payhero_reference'] ?? ($meta['payhero_reference'] ?? null);
+            $meta['stk_status'] = $result['success'] ? 'sent' : 'failed';
+            $meta['stk_message'] = $result['message'];
+            $donation->update(['metadata' => $meta]);
+
+            return response()->json($result, $result['success'] ? 200 : 422);
+        }
+
         $result = $mpesaService->initiateStkPush($donation);
 
         return response()->json($result);
@@ -247,8 +286,31 @@ class DonationController extends Controller
     /**
      * Check current donation payment status (useful for client polling while waiting for STK PIN or webhook).
      */
-    public function status(Donation $donation): JsonResponse
+    public function status(Donation $donation, PayHeroService $payHeroService): JsonResponse
     {
+        if ($donation->status === 'pending' && $donation->gateway_code === 'payhero') {
+            $meta = is_array($donation->metadata) ? $donation->metadata : [];
+            $payheroRef = (string) ($meta['payhero_reference'] ?? '');
+            $lastChecked = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
+            if ($payheroRef !== '' && (now()->timestamp - $lastChecked) >= 4) {
+                $gateway = $donation->paymentGateway ?? PaymentGateway::where('code', 'payhero')->first();
+                $query = $payHeroService->queryTransactionStatus($payheroRef, $gateway);
+                $meta['stk_last_queried_at'] = now()->toDateTimeString();
+
+                if ($query['status'] === 'paid') {
+                    $meta['stk_status'] = 'paid';
+                    $donation->update([
+                        'status' => 'completed',
+                        'external_reference' => $query['receipt'] ?: $payheroRef,
+                        'paid_at' => now(),
+                        'metadata' => $meta,
+                    ]);
+                } else {
+                    $donation->update(['metadata' => $meta]);
+                }
+            }
+        }
+
         return response()->json([
             'status' => $donation->status,
             'is_completed' => $donation->status === 'completed',
