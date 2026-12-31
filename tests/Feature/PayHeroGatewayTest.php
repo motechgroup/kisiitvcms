@@ -415,4 +415,49 @@ class PayHeroGatewayTest extends TestCase
             app(PayHeroService::class)->resolveBasicToken($payhero)
         );
     }
+
+    public function test_checkout_shows_payhero_and_paystack_without_mobile_money_on_paystack(): void
+    {
+        PaymentGateway::where('code', 'paystack')->update([
+            'is_active' => true,
+            'public_key' => 'pk_test_123',
+            'secret_key' => 'sk_test_123',
+            'display_order' => 2,
+        ]);
+
+        $stream = LiveStream::create([
+            'title' => 'Dual Gateway SOD',
+            'slug' => 'dual-gateway-sod',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        $this->get(route('sod.show', $stream->slug))
+            ->assertOk()
+            ->assertSee('PayHero (M-Pesa)')
+            ->assertSee('Paystack')
+            ->assertSee('Card &amp; Apple Pay', false)
+            ->assertDontSee('M-Pesa, Card &amp; Apple Pay', false);
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.com/card-only-test'],
+            ], 200),
+        ]);
+
+        $this->post(route('sod.purchase', $stream->slug), [
+            'gateway_code' => 'paystack',
+        ])->assertRedirect('https://checkout.paystack.com/card-only-test');
+
+        Http::assertSent(function ($request): bool {
+            return $request->url() === 'https://api.paystack.co/transaction/initialize'
+                && ($request['channels'] ?? null) === ['card', 'apple_pay'];
+        });
+    }
 }

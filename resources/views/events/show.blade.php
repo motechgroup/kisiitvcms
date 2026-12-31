@@ -530,9 +530,14 @@
                         <div class="grid gap-2.5 {{ $activeGateways->count() === 1 ? 'grid-cols-1 max-w-[240px] mx-auto' : 'grid-cols-2' }}">
                             @foreach($activeGateways as $gw)
                                 @php
+                                    $gwTitle = match ($gw->code) {
+                                        'payhero' => 'PayHero (M-Pesa)',
+                                        'paystack' => 'Paystack',
+                                        default => $gw->name,
+                                    };
                                     $label = match ($gw->code) {
                                         'mpesa', 'payhero' => 'Instant STK Prompt',
-                                        'paystack' => 'M-Pesa, Card & Apple Pay',
+                                        'paystack' => 'Card & Apple Pay',
                                         default => $gw->currency,
                                     };
                                 @endphp
@@ -548,7 +553,8 @@
                                         @endif
                                     </div>
                                     <div class="px-2 py-1.5 text-center border-t border-slate-100 bg-slate-50">
-                                        <span class="text-[10px] font-semibold text-slate-700 block truncate">{{ $label }}</span>
+                                        <span class="text-[11px] font-extrabold text-slate-900 uppercase tracking-wider block truncate">{{ $gwTitle }}</span>
+                                        <span class="text-[10px] font-semibold text-slate-600 block truncate">{{ $label }}</span>
                                     </div>
                                 </label>
                             @endforeach

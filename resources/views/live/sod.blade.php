@@ -855,9 +855,14 @@
                                 <div class="{{ $activeGateways->count() === 1 ? 'flex justify-center' : 'grid grid-cols-2 gap-2.5' }}">
                                     @foreach($activeGateways as $gw)
                                         @php
+                                            $gwTitle = match ($gw->code) {
+                                                'payhero' => 'PayHero (M-Pesa)',
+                                                'paystack' => 'Paystack',
+                                                default => $gw->provider_label ?: $gw->name,
+                                            };
                                             $gwSubtitle = match ($gw->code) {
                                                 'mpesa', 'payhero' => 'Instant STK Prompt',
-                                                'paystack' => $currency === 'KES' ? 'M-Pesa, Card & Apple Pay' : 'Card & Apple Pay',
+                                                'paystack' => 'Card & Apple Pay',
                                                 'flutterwave' => 'Card, Mobile Money & Bank',
                                                 'paypal' => 'PayPal & Cards',
                                                 default => $gw->provider_label ?: $gw->name,
@@ -877,7 +882,7 @@
                                                         <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-full max-w-full object-contain">
                                                     </div>
                                                 @endif
-                                                <span class="block text-[11px] font-bold text-[#141414] uppercase tracking-wider">{{ $gw->provider_label ?: $gw->name }}</span>
+                                                <span class="block text-[11px] font-bold text-[#141414] uppercase tracking-wider">{{ $gwTitle }}</span>
                                                 <span class="block text-[10px] text-neutral-500 mt-0.5">{{ $gwSubtitle }}</span>
                                             </div>
                                         </label>

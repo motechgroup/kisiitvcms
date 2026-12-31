@@ -93,6 +93,7 @@
                     amount: Math.round({{ $donation->amount }} * 100),
                     currency: '{{ $donation->currency ?: "KES" }}',
                     ref: '{{ $donation->transaction_reference }}',
+                    channels: ['card', 'apple_pay'],
                     metadata: {
                         donor_name: '{{ addslashes($donation->donor_name) }}',
                         donor_phone: '{{ $donation->donor_phone }}'

@@ -62,9 +62,14 @@
         <div class="grid gap-3 {{ $gateways->count() === 1 ? 'grid-cols-1 max-w-[260px] mx-auto' : 'grid-cols-2' }}">
             @foreach($gateways as $gw)
                 @php
+                    $gwTitle = match ($gw->code) {
+                        'payhero' => 'PayHero (M-Pesa)',
+                        'paystack' => 'Paystack',
+                        default => $gw->name,
+                    };
                     $methodTagline = match ($gw->code) {
                         'mpesa', 'payhero' => 'Mobile Money (STK Push)',
-                        'paystack' => strtoupper($currency) === 'KES' ? 'M-Pesa, Card & Apple Pay' : 'Card, Apple Pay & More',
+                        'paystack' => 'Card & Apple Pay',
                         'flutterwave' => 'Card, Mobile Money & Bank',
                         'paypal' => 'Cards & PayPal Balance',
                         default => $gw->currency,
@@ -90,7 +95,10 @@
                     </div>
 
                     <div class="px-2.5 py-2 bg-white border-t border-neutral-200 text-center">
-                        <span class="text-[11px] font-semibold tracking-tight text-neutral-700 block truncate">
+                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-[#141414] block truncate">
+                            {{ $gwTitle }}
+                        </span>
+                        <span class="text-[10px] font-semibold tracking-tight text-neutral-600 block truncate mt-0.5">
                             {{ $methodTagline }}
                         </span>
                     </div>

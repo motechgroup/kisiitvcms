@@ -37,6 +37,7 @@ class PaymentGatewayService
                     'currency' => $gateway->currency ?: 'KES',
                     'reference' => $donation->transaction_reference,
                     'callback_url' => $callbackUrl,
+                    'channels' => ['card', 'apple_pay'],
                     'metadata' => [
                         'donor_name' => $donation->donor_name,
                         'donor_phone' => $donation->donor_phone,
@@ -143,6 +144,7 @@ class PaymentGatewayService
                     'currency' => $requestedCurrency,
                     'reference' => $reference,
                     'callback_url' => $callbackUrl,
+                    'channels' => ['card', 'apple_pay'],
                     'metadata' => $metadata,
                 ]);
 
