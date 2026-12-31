@@ -324,6 +324,152 @@
         </div>
     </div>
 
+    <!-- Live Active Devices Watching vs Payment Audit Analytics -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-[#0a1c3d] text-white p-4 border border-slate-800 shadow-sm">
+            <span class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                <span class="relative flex h-2.5 w-2.5">
+                    @if($watchingNowCount > 0)
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+                    @else
+                        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-slate-500"></span>
+                    @endif
+                </span>
+                Active Devices Watching Now
+            </span>
+            <span class="text-2xl font-black text-white mt-1.5 block font-mono">{{ $watchingNowCount }}</span>
+            <span class="text-[11px] text-slate-300 mt-0.5 block">
+                {{ $paidWatchingNowCount }} paid verified
+                @if($unpaidOrFreeWatchingCount > 0)
+                    &middot; <span class="text-rose-300 font-bold">{{ $unpaidOrFreeWatchingCount }} free/unpaid</span>
+                @endif
+            </span>
+        </div>
+
+        <div class="bg-white p-4 border border-slate-200 border-t-2 border-t-[#0151d6] shadow-sm">
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Payment vs Device Audit</span>
+            <span class="text-2xl font-black mt-1.5 block font-mono {{ $unpaidOrFreeWatchingCount > 0 ? 'text-rose-600' : 'text-emerald-700' }}">
+                {{ number_format($paymentCoveragePercent, 1) }}% Paid
+            </span>
+            <span class="text-[11px] text-slate-500 mt-0.5 block">
+                {{ $boundDevicesCount }} / {{ $activeSubscribersCount }} paid passes device-locked
+                @if($locationMismatchCount > 0)
+                    &middot; <span class="text-amber-700 font-bold">{{ $locationMismatchCount }} region shift</span>
+                @endif
+            </span>
+        </div>
+
+        <div class="bg-white p-4 border border-slate-200 shadow-sm">
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Recent Watch Activity</span>
+            <span class="text-2xl font-black text-slate-900 mt-1.5 block font-mono">{{ $watchedLast15mCount }}</span>
+            <span class="text-[11px] text-slate-500 mt-0.5 block">Watched in last 15 min &middot; {{ $watchedEverCount }} total</span>
+        </div>
+
+        <div class="bg-white p-4 border border-slate-200 shadow-sm">
+            <span class="text-[10px] font-bold uppercase text-slate-400 block">Active Countries</span>
+            <span class="text-2xl font-black text-[#1b52bc] mt-1.5 block font-mono">{{ $locationAnalytics->count() }}</span>
+            <span class="text-[11px] text-slate-500 mt-0.5 block">
+                Top: {{ $locationAnalytics->first()['country_label'] ?? 'None yet' }}
+            </span>
+        </div>
+    </div>
+
+    <!-- Audience Locations & Device Breakdown Analytics -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Location Breakdown -->
+        <div class="bg-white border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 font-headline">
+                    Locations &amp; Regional Audit (Watching vs Paid)
+                </h3>
+                <span class="text-[10px] font-bold uppercase text-slate-400">GeoIP + Checkout</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold border-b border-slate-200">
+                        <tr>
+                            <th class="py-2.5 px-4">Location</th>
+                            <th class="py-2.5 px-3 text-center">Live Now</th>
+                            <th class="py-2.5 px-3 text-center">Paid</th>
+                            <th class="py-2.5 px-3 text-center">Locked Devices</th>
+                            <th class="py-2.5 px-4 text-right">Paid Revenue</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse($locationAnalytics as $loc)
+                            <tr>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">{{ $loc['country_label'] }}</td>
+                                <td class="py-2.5 px-3 text-center">
+                                    @if($loc['watching_now'] > 0)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-[10px]">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                                            {{ $loc['watching_now'] }}
+                                        </span>
+                                    @else
+                                        <span class="text-slate-400">0</span>
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 text-center font-bold text-emerald-700">{{ $loc['paid_active'] }}</td>
+                                <td class="py-2.5 px-3 text-center text-slate-700">{{ $loc['bound_devices'] }}</td>
+                                <td class="py-2.5 px-4 text-right font-mono font-bold text-slate-900">{{ $loc['revenue_label'] }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="py-6 text-center text-slate-400">No viewer location telemetry recorded yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Device / Browser Breakdown -->
+        <div class="bg-white border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 font-headline">
+                    Active Devices &amp; Playback Engagement
+                </h3>
+                <span class="text-[10px] font-bold uppercase text-slate-400">OS / Browser</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-100 text-slate-600 uppercase text-[10px] font-bold border-b border-slate-200">
+                        <tr>
+                            <th class="py-2.5 px-4">Device / Browser</th>
+                            <th class="py-2.5 px-3 text-center">Live Now</th>
+                            <th class="py-2.5 px-3 text-center">Paid Passes</th>
+                            <th class="py-2.5 px-4 text-right">Heartbeats</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse($deviceAnalytics as $dev)
+                            <tr>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">{{ $dev['device'] }}</td>
+                                <td class="py-2.5 px-3 text-center">
+                                    @if($dev['watching_now'] > 0)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-black text-[10px]">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                                            {{ $dev['watching_now'] }}
+                                        </span>
+                                    @else
+                                        <span class="text-slate-400">0</span>
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 text-center font-bold text-emerald-700">{{ $dev['paid_count'] }}</td>
+                                <td class="py-2.5 px-4 text-right font-mono text-slate-600">{{ number_format($dev['total_pings']) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" class="py-6 text-center text-slate-400">No active device playback sessions yet.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- Financial Breakdown: By Gateway & By Day -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Gateway Breakdown -->
@@ -466,6 +612,7 @@
                     <select name="status" class="px-3 py-1.5 text-xs border border-slate-300 rounded bg-white focus:border-[#1b52bc] outline-none">
                         <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All Statuses</option>
                         <option value="paid" {{ $statusFilter === 'paid' ? 'selected' : '' }}>Paid / Active</option>
+                        <option value="watching" {{ $statusFilter === 'watching' ? 'selected' : '' }}>Watching Now (Live)</option>
                         <option value="pending" {{ $statusFilter === 'pending' ? 'selected' : '' }}>Pending</option>
                         <option value="expired" {{ $statusFilter === 'expired' ? 'selected' : '' }}>Expired</option>
                         <option value="revoked" {{ $statusFilter === 'revoked' ? 'selected' : '' }}>Revoked</option>
@@ -491,6 +638,10 @@
                 <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'paid', 'search' => $search]) }}"
                     class="px-2.5 py-1 rounded font-bold border transition {{ $statusFilter === 'paid' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-emerald-700 border-emerald-200 hover:border-emerald-400' }}">
                     Paid / Active ({{ $activeSubscribersCount }})
+                </a>
+                <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'watching', 'search' => $search]) }}"
+                    class="px-2.5 py-1 rounded font-bold border transition {{ $statusFilter === 'watching' ? 'bg-[#0151d6] text-white border-[#0151d6]' : 'bg-white text-[#0151d6] border-blue-200 hover:border-blue-400' }}">
+                    Watching Now ({{ $watchingNowCount }})
                 </a>
                 <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'pending', 'search' => $search]) }}"
                     class="px-2.5 py-1 rounded font-bold border transition {{ $statusFilter === 'pending' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-amber-800 border-amber-200 hover:border-amber-400' }}">
@@ -579,7 +730,13 @@
                             </td>
 
                             <td class="py-3 px-4 text-[11px] text-slate-600 space-y-0.5">
-                                <div>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @if($pass->isWatchingNow(2))
+                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                                            Watching
+                                        </span>
+                                    @endif
                                     @if($pass->device_fingerprint_hash)
                                         <span class="text-emerald-700 font-semibold">Device Locked</span>
                                     @else
@@ -587,9 +744,13 @@
                                     @endif
                                 </div>
                                 <div class="text-[10px] text-slate-400">
-                                    Paid: {{ $pass->paid_at ? $pass->paid_at->timezone('Africa/Nairobi')->format('M d, H:i') : '—' }}
+                                    {{ $pass->paymentDetails()['country_label'] ?? 'KE' }}
+                                    @if(($pass->paymentDetails()['watch_pings'] ?? 0) > 0)
+                                        &middot; {{ $pass->paymentDetails()['watch_pings'] }} pings
+                                    @endif
+                                    &middot; Paid: {{ $pass->paid_at ? $pass->paid_at->timezone('Africa/Nairobi')->format('M d, H:i') : '—' }}
                                     @if($pass->last_watched_at)
-                                        &middot; Watched: {{ $pass->last_watched_at->diffForHumans() }}
+                                        &middot; Seen: {{ $pass->last_watched_at->diffForHumans() }}
                                     @endif
                                 </div>
                             </td>
@@ -715,13 +876,15 @@
                                     <div><span class="text-slate-400">Name:</span> <strong class="text-slate-900" x-text="activePass.buyer_name"></strong></div>
                                     <div><span class="text-slate-400">Phone / M-Pesa No:</span> <strong class="text-slate-900 font-mono" x-text="activePass.buyer_phone || '—'"></strong></div>
                                     <div><span class="text-slate-400">Email:</span> <strong class="text-slate-900" x-text="activePass.buyer_email || '—'"></strong></div>
-                                    <div><span class="text-slate-400">Location:</span> <strong class="text-slate-900" x-text="activePass.details.country_label || 'Kenya (KE)'"></strong></div>
+                                    <div><span class="text-slate-400">Checkout Location:</span> <strong class="text-slate-900" x-text="activePass.details.country_label || 'Kenya (KE)'"></strong></div>
+                                    <div><span class="text-slate-400">Watching Location:</span> <strong :class="activePass.details.location_mismatch ? 'text-amber-700' : 'text-slate-900'" x-text="(activePass.details.watch_country_label || activePass.details.country_label || 'Kenya (KE)') + (activePass.details.location_mismatch ? ' (Region Shift!)' : '')"></strong></div>
                                     <div><span class="text-slate-400">Pricing Tier:</span> <strong class="text-slate-900" x-text="activePass.details.pricing_tier || 'Standard'"></strong></div>
-                                    <div><span class="text-slate-400">IP Address:</span> <strong class="text-slate-900 font-mono" x-text="activePass.details.ip_address || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Checkout / Watch IP:</span> <strong class="text-slate-900 font-mono" x-text="(activePass.details.watch_ip || activePass.details.ip_address || '—')"></strong></div>
                                 </div>
                                 <div class="p-3.5 space-y-2">
                                     <div><span class="text-slate-400">Device Lock:</span> <strong :class="activePass.device_bound ? 'text-emerald-700' : 'text-slate-500'" x-text="activePass.device_bound ? 'Locked to Buyer Browser' : 'Not Bound Yet'"></strong></div>
                                     <div><span class="text-slate-400">Browser / OS:</span> <strong class="text-slate-900" x-text="activePass.details.device_summary || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Watch Heartbeats:</span> <strong class="text-slate-900 font-mono" x-text="(activePass.details.watch_pings || 0) + ' ping(s)' + (activePass.details.is_watching_now ? ' · WATCHING NOW' : '')"></strong></div>
                                     <div><span class="text-slate-400">Initiated (EAT):</span> <strong class="text-slate-900" x-text="activePass.created_at_eat"></strong></div>
                                     <div><span class="text-slate-400">Paid At (EAT):</span> <strong class="text-slate-900" x-text="activePass.paid_at_eat"></strong></div>
                                     <div><span class="text-slate-400">Last Watched (EAT):</span> <strong class="text-slate-900" x-text="activePass.last_watched_eat"></strong></div>

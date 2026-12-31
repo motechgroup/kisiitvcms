@@ -503,9 +503,75 @@ class LiveStreamController extends Controller
         $grossPaidRevenue = (float) $paidPasses->sum('amount');
         $pendingAmount = (float) $pendingPasses->sum('amount');
         $revokedAmount = (float) $revokedPasses->sum('amount');
-        $activeSubscribersCount = $paidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive())->count();
+        $activePaidPasses = $paidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive());
+        $activeSubscribersCount = $activePaidPasses->count();
+        $boundDevicesCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => filled($pass->device_fingerprint_hash))->count();
+
+        $liveCutoff = now()->subMinutes(2);
+        $recentCutoff = now()->subMinutes(15);
+
+        $watchingNowPasses = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isWatchingNow(2));
+        $watchingNowCount = $watchingNowPasses->count();
+        $paidWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive() && ! $pass->isFreePass())->count();
+        $unpaidOrFreeWatchingCount = $watchingNowCount - $paidWatchingNowCount;
+        $watchedLast15mCount = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null && $pass->last_watched_at->greaterThanOrEqualTo($recentCutoff))->count();
+        $watchedEverCount = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null)->count();
+        $paymentCoveragePercent = $watchingNowCount > 0 ? round(($paidWatchingNowCount / $watchingNowCount) * 100, 1) : 100.0;
+        $locationMismatchCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => (bool) ($pass->paymentDetails()['location_mismatch'] ?? false))->count();
+
         $totalAttempts = $allPasses->count();
         $conversionRate = $totalAttempts > 0 ? round(($paidPasses->count() / $totalAttempts) * 100, 1) : 0.0;
+
+        $locationAnalytics = $allPasses
+            ->groupBy(function (StreamAccessPass $pass): string {
+                $details = $pass->paymentDetails();
+
+                return (string) ($details['watch_country'] ?: ($details['pricing_country'] ?: 'KE'));
+            })
+            ->map(function ($group, string $code): array {
+                $sampleDetails = $group->first()?->paymentDetails() ?? [];
+                $paid = $group->where('status', 'paid');
+                $revenueByCurrency = $paid
+                    ->groupBy(fn (StreamAccessPass $p): string => strtoupper((string) ($p->currency ?: 'KES')))
+                    ->map(fn ($curGroup, string $cur): string => $cur.' '.number_format((float) $curGroup->sum('amount'), 2))
+                    ->values()
+                    ->implode(' + ');
+
+                return [
+                    'country_code' => $code,
+                    'country_label' => $sampleDetails['watch_country_label'] ?? $code,
+                    'watching_now' => $group->filter(fn (StreamAccessPass $p): bool => $p->isWatchingNow(2))->count(),
+                    'paid_active' => $paid->filter(fn (StreamAccessPass $p): bool => $p->isPaidAndActive() && ! $p->isFreePass())->count(),
+                    'bound_devices' => $paid->filter(fn (StreamAccessPass $p): bool => filled($p->device_fingerprint_hash))->count(),
+                    'pending_count' => $group->where('status', 'pending')->count(),
+                    'revoked_count' => $group->where('status', 'revoked')->count(),
+                    'revenue_label' => $revenueByCurrency !== '' ? $revenueByCurrency : '—',
+                ];
+            })
+            ->sortByDesc('watching_now')
+            ->sortByDesc('paid_active')
+            ->values();
+
+        $deviceAnalytics = $allPasses
+            ->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive() || $pass->last_watched_at !== null)
+            ->groupBy(fn (StreamAccessPass $pass): string => (string) ($pass->paymentDetails()['device_summary'] ?: 'Not recorded'))
+            ->map(function ($group, string $deviceLabel): array {
+                return [
+                    'device' => $deviceLabel,
+                    'watching_now' => $group->filter(fn (StreamAccessPass $p): bool => $p->isWatchingNow(2))->count(),
+                    'paid_count' => $group->filter(fn (StreamAccessPass $p): bool => $p->isPaidAndActive() && ! $p->isFreePass())->count(),
+                    'total_pings' => (int) $group->sum(fn (StreamAccessPass $p): int => (int) ($p->paymentDetails()['watch_pings'] ?? 0)),
+                ];
+            })
+            ->sortByDesc('watching_now')
+            ->sortByDesc('paid_count')
+            ->values();
+
+        $liveDevices = $allPasses
+            ->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null || filled($pass->device_fingerprint_hash))
+            ->sortByDesc(fn (StreamAccessPass $pass): int => $pass->last_watched_at?->timestamp ?? ($pass->paid_at?->timestamp ?? $pass->id))
+            ->take(20)
+            ->values();
 
         $gatewayBreakdown = $allPasses
             ->groupBy(fn (StreamAccessPass $pass): string => strtoupper((string) ($pass->gateway_code ?: 'DIRECT')))
@@ -556,6 +622,9 @@ class LiveStreamController extends Controller
                     $query->whereNull('expires_at')
                         ->orWhere('expires_at', '>', now());
                 });
+        } elseif ($statusFilter === 'watching') {
+            $passesQuery->whereNotNull('last_watched_at')
+                ->where('last_watched_at', '>=', $liveCutoff);
         } elseif ($statusFilter === 'pending') {
             $passesQuery->where('status', 'pending');
         } elseif ($statusFilter === 'revoked') {
@@ -587,6 +656,17 @@ class LiveStreamController extends Controller
             'pendingAmount',
             'revokedAmount',
             'activeSubscribersCount',
+            'boundDevicesCount',
+            'watchingNowCount',
+            'paidWatchingNowCount',
+            'unpaidOrFreeWatchingCount',
+            'watchedLast15mCount',
+            'watchedEverCount',
+            'paymentCoveragePercent',
+            'locationMismatchCount',
+            'locationAnalytics',
+            'deviceAnalytics',
+            'liveDevices',
             'totalAttempts',
             'conversionRate',
             'paidPasses',

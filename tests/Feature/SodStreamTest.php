@@ -2211,4 +2211,99 @@ class SodStreamTest extends TestCase
             ->assertSee('KTV-SOD-EXPIRED02')
             ->assertDontSee('KTV-SOD-ACTIVE001');
     }
+
+    public function test_sod_analytics_tracks_active_devices_watching_locations_and_payment_audit(): void
+    {
+        $stream = LiveStream::factory()->create([
+            'title' => 'Live Device Analytics Show',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=analytics99',
+            'embed_url' => 'https://www.youtube.com/embed/analytics99',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        $keKey = 'kenya_active_viewer_key_1234567890abcd';
+        $kePass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-WATCHKE1',
+            'buyer_name' => 'Faith Kemunto',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', $keKey),
+            'paid_at' => now()->subMinutes(10),
+            'expires_at' => now()->addDay(),
+            'metadata' => [
+                'pricing_country' => 'KE',
+                'is_international_pricing' => false,
+                'buyer_ip' => '41.90.10.22',
+            ],
+        ]);
+
+        $idlePass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-IDLEPASS2',
+            'buyer_name' => 'Idle Subscriber',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', 'idle_viewer_key_1234567890abcdef123'),
+            'paid_at' => now()->subHours(5),
+            'expires_at' => now()->addDay(),
+            'last_watched_at' => now()->subHour(),
+            'metadata' => [
+                'pricing_country' => 'KE',
+            ],
+        ]);
+
+        $cookieName = StreamAccessPass::deviceCookieName($stream->id);
+
+        // Viewer watches & sends heartbeat from Kenya on Android Chrome -> telemetry updated
+        $this->withCookie($cookieName, $keKey)
+            ->withHeaders([
+                'CF-IPCountry' => 'KE',
+                'User-Agent' => 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+            ])
+            ->get(route('sod.show', $stream->slug))
+            ->assertOk();
+
+        $this->withCredentials()
+            ->withCookie($cookieName, $keKey)
+            ->withHeaders(['CF-IPCountry' => 'KE'])
+            ->getJson(route('sod.heartbeat', $stream->slug))
+            ->assertOk();
+
+        $kePass->refresh();
+        $details = $kePass->paymentDetails();
+        $this->assertTrue($kePass->isWatchingNow());
+        $this->assertSame('KE', $details['watch_country']);
+        $this->assertSame('Chrome on Android', $details['device_summary']);
+        $this->assertSame(2, $details['watch_pings']);
+
+        // Admin report renders live watching analytics, 100.0% Paid coverage, location & device tables
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.sod', $stream))
+            ->assertOk()
+            ->assertSee('Active Devices Watching Now')
+            ->assertSee('100.0% Paid')
+            ->assertSee('Locations &amp; Regional Audit (Watching vs Paid)', false)
+            ->assertSee('Kenya (KE)')
+            ->assertSee('Chrome on Android')
+            ->assertSee('Watching Now (1)');
+
+        // status=watching filters strictly to currently watching devices
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.sod', ['liveStream' => $stream, 'status' => 'watching']))
+            ->assertOk()
+            ->assertSee('KTV-SOD-WATCHKE1')
+            ->assertDontSee('KTV-SOD-IDLEPASS2');
+    }
 }

@@ -143,10 +143,18 @@ class StreamAccessPass extends Model
 
         $countryCode = strtoupper(trim((string) ($meta['pricing_country'] ?? ($stored['country_code'] ?? 'KE')))) ?: 'KE';
         $countryName = self::resolveCountryName($countryCode);
+        $watchCountry = strtoupper(trim((string) ($meta['watch_country'] ?? $countryCode))) ?: $countryCode;
+        $watchCountryName = self::resolveCountryName($watchCountry);
         $isIntl = (bool) ($meta['is_international_pricing'] ?? false);
         $pricingTier = $this->isFreePass()
             ? 'Free Access'
             : ($isIntl ? 'International Rate' : 'Kenya Local Rate');
+
+        $isWatchingNow = $this->last_watched_at !== null
+            && $this->last_watched_at->greaterThanOrEqualTo(now()->subMinutes(2));
+        $locationMismatch = filled($meta['pricing_country'] ?? null)
+            && filled($meta['watch_country'] ?? null)
+            && strtoupper((string) $meta['pricing_country']) !== strtoupper((string) $meta['watch_country']);
 
         return array_merge([
             'provider' => $this->gateway_code,
@@ -160,14 +168,30 @@ class StreamAccessPass extends Model
             'customer_email' => $stored['customer_email'] ?? $this->buyer_email,
             'pricing_country' => $countryCode,
             'country_label' => $countryName !== '' ? "{$countryName} ({$countryCode})" : $countryCode,
+            'watch_country' => $watchCountry,
+            'watch_country_label' => $watchCountryName !== '' ? "{$watchCountryName} ({$watchCountry})" : $watchCountry,
+            'location_mismatch' => $locationMismatch,
             'is_international_pricing' => $isIntl,
             'pricing_tier' => $pricingTier,
             'ip_address' => $stored['ip_address'] ?? ($meta['buyer_ip'] ?? null),
-            'device_summary' => self::summarizeUserAgent((string) ($meta['user_agent'] ?? '')),
+            'watch_ip' => $meta['watch_ip'] ?? ($meta['buyer_ip'] ?? ($stored['ip_address'] ?? null)),
+            'device_summary' => self::summarizeUserAgent((string) ($meta['watch_user_agent'] ?? ($meta['user_agent'] ?? ''))),
+            'watch_pings' => (int) ($meta['watch_pings'] ?? 0),
+            'first_watched_at' => $meta['first_watched_at'] ?? null,
+            'is_watching_now' => $isWatchingNow,
             'initiated_at' => $meta['initiated_at'] ?? null,
             'fees' => $stored['fees'] ?? null,
             'net_amount' => $stored['net_amount'] ?? null,
         ], $stored);
+    }
+
+    /**
+     * Whether this device pass pinged playback/heartbeat within the live window.
+     */
+    public function isWatchingNow(int $windowMinutes = 2): bool
+    {
+        return $this->last_watched_at !== null
+            && $this->last_watched_at->greaterThanOrEqualTo(now()->subMinutes($windowMinutes));
     }
 
     protected static function resolveCountryName(string $code): string

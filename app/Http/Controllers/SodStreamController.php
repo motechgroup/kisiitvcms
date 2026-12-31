@@ -60,7 +60,7 @@ class SodStreamController extends Controller
         $canPlayStream = $hasAccess && ! $isBlankFeed && (! $isScheduled || $isStaffPreview);
 
         if ($activePass) {
-            $activePass->update(['last_watched_at' => now()]);
+            $this->recordWatchTelemetry($request, $activePass, $countryCode);
         }
 
         if ($canPlayStream) {
@@ -673,7 +673,7 @@ class SodStreamController extends Controller
             ], 403);
         }
 
-        $pass->update(['last_watched_at' => now()]);
+        $this->recordWatchTelemetry($request, $pass);
 
         return response()->json([
             'authorized' => true,
@@ -725,9 +725,38 @@ class SodStreamController extends Controller
             sameSite: 'lax'
         );
 
-        $pass->update(['last_watched_at' => now()]);
+        $this->recordWatchTelemetry($request, $pass);
 
         return response()->json(['restored' => true])->withCookie($cookie);
+    }
+
+    /**
+     * Record active playback telemetry (last_watched_at, watch IP, location, device agent, ping count) for admin audit.
+     */
+    protected function recordWatchTelemetry(Request $request, StreamAccessPass $pass, ?string $resolvedCountry = null): void
+    {
+        $meta = is_array($pass->metadata) ? $pass->metadata : [];
+        $currentIp = $this->geoLocationService->resolveClientIp($request) ?? $request->ip();
+        $previousWatchIp = $meta['watch_ip'] ?? null;
+
+        if ($resolvedCountry !== null && $resolvedCountry !== '') {
+            $watchCountry = strtoupper($resolvedCountry);
+        } elseif (blank($meta['watch_country'] ?? null) || ($currentIp && $currentIp !== $previousWatchIp)) {
+            $watchCountry = $this->geoLocationService->resolveCountryCode($request);
+        } else {
+            $watchCountry = (string) $meta['watch_country'];
+        }
+
+        $meta['watch_ip'] = $currentIp;
+        $meta['watch_country'] = $watchCountry;
+        $meta['watch_user_agent'] = Str::limit((string) $request->userAgent(), 220);
+        $meta['first_watched_at'] = $meta['first_watched_at'] ?? now()->toDateTimeString();
+        $meta['watch_pings'] = ((int) ($meta['watch_pings'] ?? 0)) + 1;
+
+        $pass->update([
+            'last_watched_at' => now(),
+            'metadata' => $meta,
+        ]);
     }
 
     /**
