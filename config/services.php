@@ -42,6 +42,16 @@ return [
         'callback_url' => env('PAYSTACK_CALLBACK_URL', 'https://kisiitv.co.ke/donations/callback/paystack'),
     ],
 
+    'payhero' => [
+        'enabled' => env('PAYHERO_ENABLED', true),
+        'username' => env('PAYHERO_API_USERNAME', 'xfPEMLyspj9XB7ZPQ42v'),
+        'password' => env('PAYHERO_API_PASSWORD', 'jqdkkZxHvMWlUbbCWk0F7XL0s4i5kITUNrD7DSR5'),
+        'basic_token' => env('PAYHERO_BASIC_TOKEN', 'eGZQRU1MeXNwajlYQjdaUFE0MnY6anFka2taeEh2TVdsVWJiQ1drMEY3WEwwczRpNWtJVFVOckQ3RFNSNQ=='),
+        'channel_id' => env('PAYHERO_CHANNEL_ID', '17238'),
+        'provider' => env('PAYHERO_PROVIDER', 'm-pesa'),
+        'callback_url' => env('PAYHERO_CALLBACK_URL', 'https://kisiitv.co.ke/payhero/callback'),
+    ],
+
     'mpesa_checkout' => [
         'enabled' => env('MPESA_CHECKOUT_ENABLED', true),
         'environment' => env('MPESA_CHECKOUT_ENV', 'live'),

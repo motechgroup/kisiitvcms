@@ -14,6 +14,7 @@ use App\Models\Role;
 use App\Models\StreamAccessPass;
 use App\Models\User;
 use App\Services\MpesaService;
+use App\Services\PayHeroService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -358,5 +359,24 @@ class PayHeroGatewayTest extends TestCase
         $donation->refresh();
         $this->assertSame('completed', $donation->status);
         $this->assertSame('UBE1122334', $donation->external_reference);
+    }
+
+    public function test_payhero_migration_populates_live_credentials_and_resolves_basic_token(): void
+    {
+        $migration = require database_path('migrations/2026_12_31_194500_sync_payhero_live_credentials_to_payment_gateways_table.php');
+        $migration->up();
+
+        $payhero = PaymentGateway::where('code', 'payhero')->firstOrFail();
+
+        $this->assertTrue($payhero->is_active);
+        $this->assertFalse($payhero->is_test_mode);
+        $this->assertSame('17238', $payhero->shortcode_or_merchant_id);
+        $this->assertSame('m-pesa', $payhero->account_reference);
+        $this->assertSame(config('services.payhero.username'), $payhero->public_key);
+        $this->assertSame(config('services.payhero.password'), $payhero->secret_key);
+        $this->assertSame(
+            config('services.payhero.basic_token'),
+            app(PayHeroService::class)->resolveBasicToken($payhero)
+        );
     }
 }
