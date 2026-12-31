@@ -78,6 +78,35 @@ class StreamAccessPass extends Model
         return true;
     }
 
+    /**
+     * Whether this pass was issued without payment (e.g. while the stream was temporarily free).
+     */
+    public function isFreePass(): bool
+    {
+        return (float) $this->amount <= 0
+            || $this->external_reference === 'FREE-SOD'
+            || $this->gateway_code === 'free';
+    }
+
+    /**
+     * Verify this pass authorizes playback for the stream's current pricing.
+     * Prevents free passes granted while a stream was free from bypassing a reactivated paywall.
+     *
+     * @param  array{price: float, currency: string, is_international: bool, country_code: string}  $pricing
+     */
+    public function isValidForStreamPricing(array $pricing): bool
+    {
+        if (! $this->isPaidAndActive()) {
+            return false;
+        }
+
+        if ((float) ($pricing['price'] ?? 0) > 0 && $this->isFreePass()) {
+            return false;
+        }
+
+        return true;
+    }
+
     public function matchesDeviceKey(?string $plainDeviceKey): bool
     {
         if (! $plainDeviceKey || ! $this->device_fingerprint_hash) {

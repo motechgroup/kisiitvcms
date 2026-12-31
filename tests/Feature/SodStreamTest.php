@@ -1663,4 +1663,106 @@ class SodStreamTest extends TestCase
         $this->assertSame('+254712345678', $pass->buyer_phone);
         $this->assertSame('Amina Kerubo', $pass->buyer_name);
     }
+
+    public function test_reactivating_payment_on_previously_free_sod_stream_blocks_free_passes_and_keeps_paid_passes(): void
+    {
+        // 1. Stream is temporarily set to Free (sod_price = 0)
+        $stream = LiveStream::factory()->create([
+            'title' => 'Free Then Paid Broadcast',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=freeToPaid7',
+            'embed_url' => 'https://www.youtube.com/embed/freeToPaid7',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 0,
+            'sod_currency' => 'KES',
+        ]);
+
+        // Also seed a prior genuine paid pass from before it was made free
+        $paidKey = 'genuine_paid_viewer_key_1234567890abcdef';
+        $genuinePaidPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-PAIDKEEP1',
+            'external_reference' => 'KTV-SOD-PAIDKEEP1',
+            'buyer_name' => 'Paid Supporter',
+            'amount' => 500,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', $paidKey),
+            'paid_at' => now()->subHour(),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        // 2. Unpaid viewer unlocks while stream is free
+        $freePurchase = $this->post(route('sod.purchase', $stream->slug), [
+            'buyer_email' => 'freeviewer@example.com',
+        ]);
+        $freePurchase->assertRedirect(route('sod.show', $stream->slug));
+
+        $freePass = StreamAccessPass::where('buyer_email', 'freeviewer@example.com')->firstOrFail();
+        $this->assertSame('paid', $freePass->status);
+        $this->assertSame(0.0, (float) $freePass->amount);
+        $this->assertSame('free', $freePass->gateway_code);
+
+        $cookieName = StreamAccessPass::deviceCookieName($stream->id);
+        $freeDeviceKey = (string) session('sod_device_key');
+        $this->assertNotEmpty($freeDeviceKey);
+
+        // While stream is free, the viewer can watch and heartbeat succeeds
+        $this->withCookie($cookieName, $freeDeviceKey)
+            ->get(route('sod.show', $stream->slug))
+            ->assertOk()
+            ->assertSee('freeToPaid7');
+        $this->withCredentials()
+            ->withCookie($cookieName, $freeDeviceKey)
+            ->getJson(route('sod.heartbeat', $stream->slug))
+            ->assertOk()
+            ->assertJson(['authorized' => true]);
+
+        // 3. Admin reactivates payment (KES 500)
+        $this->actingAs($this->superAdmin)->put(route('admin.streams.update', $stream), [
+            'title' => 'Free Then Paid Broadcast',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=freeToPaid7',
+            'embed_url' => 'https://www.youtube.com/embed/freeToPaid7',
+            'status' => 'live',
+            'is_active' => 1,
+            'is_sod' => 1,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+        ])->assertRedirect(route('admin.streams.index'));
+
+        $freePass->refresh();
+        $genuinePaidPass->refresh();
+        $this->assertSame('revoked', $freePass->status);
+        $this->assertSame('paid', $genuinePaidPass->status);
+
+        // 4. Previously-free viewer is now blocked on page load, heartbeat, AND localStorage syncDevice
+        auth()->logout();
+        $blockedShow = $this->withCookie($cookieName, $freeDeviceKey)
+            ->get(route('sod.show', $stream->slug));
+        $blockedShow->assertOk()
+            ->assertSee('KES 500')
+            ->assertDontSee('freeToPaid7')
+            ->assertDontSee('<iframe', false);
+
+        $this->withCredentials()
+            ->withCookie($cookieName, $freeDeviceKey)
+            ->getJson(route('sod.heartbeat', $stream->slug))
+            ->assertStatus(403)
+            ->assertJson(['authorized' => false]);
+
+        $this->postJson(route('sod.sync-device', $stream->slug), [
+            'device_key' => $freeDeviceKey,
+        ])->assertStatus(403)->assertJson(['restored' => false]);
+
+        // 5. Genuine paid buyer still keeps uninterrupted access
+        $this->withCookie($cookieName, $paidKey)
+            ->get(route('sod.show', $stream->slug))
+            ->assertOk()
+            ->assertSee('freeToPaid7');
+    }
 }

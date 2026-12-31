@@ -85,7 +85,10 @@ class SodStreamController extends Controller
         $canonicalUrl = $liveStream->sodUrl();
         $ogUrl = $request->fullUrl();
 
-        return response()
+        $cookieName = StreamAccessPass::deviceCookieName($liveStream->id);
+        $staleCookie = $activePass === null && $request->hasCookie($cookieName);
+
+        $response = response()
             ->view('live.sod', compact(
                 'liveStream',
                 'hasAccess',
@@ -108,6 +111,12 @@ class SodStreamController extends Controller
             ))
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
             ->header('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code, Cookie');
+
+        if ($staleCookie) {
+            $response->withCookie(Cookie::forget($cookieName, '/', config('session.domain')));
+        }
+
+        return $response;
     }
 
     /**
@@ -155,15 +164,15 @@ class SodStreamController extends Controller
                 'buyer_phone' => 'Enter your M-Pesa phone number to receive the payment prompt.',
             ]);
         }
-        $gateway = $isMpesaCheckout
+        $gateway = ($amount > 0 && $isMpesaCheckout)
             ? PaymentGateway::where('code', 'mpesa')->first()
-            : ($gatewayCode !== '' ? PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first() : null);
+            : (($amount > 0 && $gatewayCode !== '') ? PaymentGateway::where('code', $gatewayCode)->where('is_active', true)->first() : null);
 
         $pass = StreamAccessPass::create([
             'live_stream_id' => $liveStream->id,
             'user_id' => auth()->id(),
             'payment_gateway_id' => $gateway?->id,
-            'gateway_code' => $isMpesaCheckout ? 'mpesa' : ($gateway?->code ?? $gatewayCode),
+            'gateway_code' => $amount <= 0 ? 'free' : ($isMpesaCheckout ? 'mpesa' : ($gateway?->code ?? $gatewayCode)),
             'order_reference' => StreamAccessPass::generateOrderReference(),
             'buyer_name' => $buyerName,
             'buyer_email' => $buyerEmail,
@@ -649,7 +658,9 @@ class SodStreamController extends Controller
             ->where('device_fingerprint_hash', $hash)
             ->first();
 
-        if (! $pass || ! $pass->isPaidAndActive()) {
+        $pricing = $liveStream->resolveSodPricing($this->geoLocationService->resolveCountryCode($request));
+
+        if (! $pass || ! $pass->isValidForStreamPricing($pricing)) {
             return response()->json(['restored' => false], 403);
         }
 
@@ -797,7 +808,9 @@ class SodStreamController extends Controller
             ->where('device_fingerprint_hash', $hash)
             ->first();
 
-        if (! $pass || ! $pass->isPaidAndActive()) {
+        $pricing = $liveStream->resolveSodPricing($this->geoLocationService->resolveCountryCode($request));
+
+        if (! $pass || ! $pass->isValidForStreamPricing($pricing)) {
             return null;
         }
 

@@ -314,6 +314,29 @@ class LiveStreamController extends Controller
             'ended_at' => $endedAt,
         ]);
 
+        // Revoke stale free passes if payment has been (re)activated for this stream
+        if ($isSod && ((float) $liveStream->sod_price > 0 || ($liveStream->sod_international_price !== null && (float) $liveStream->sod_international_price > 0))) {
+            $freePassQuery = $liveStream->accessPasses()
+                ->where('status', 'paid')
+                ->where(function ($query): void {
+                    $query->where('amount', '<=', 0)
+                        ->orWhere('external_reference', 'FREE-SOD')
+                        ->orWhere('gateway_code', 'free');
+                });
+
+            if ((float) $liveStream->sod_price > 0 && ($liveStream->sod_international_price === null || (float) $liveStream->sod_international_price > 0)) {
+                $freePassQuery->update(['status' => 'revoked']);
+            } elseif ((float) $liveStream->sod_price > 0) {
+                // Only local KES requires payment; revoke non-international free passes
+                $freePassQuery->where('currency', strtoupper((string) ($liveStream->sod_currency ?: 'KES')))
+                    ->update(['status' => 'revoked']);
+            } else {
+                // Only international region requires payment; revoke international free passes
+                $freePassQuery->where('currency', strtoupper((string) ($liveStream->sod_international_currency ?: 'USD')))
+                    ->update(['status' => 'revoked']);
+            }
+        }
+
         return redirect()->route('admin.streams.index')
             ->with('success', "Live stream '{$liveStream->title}' updated successfully.");
     }
