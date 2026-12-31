@@ -65,10 +65,24 @@
                         receipt: '',
                         sending: false,
                         pollTimer: null,
+                        resendCooldown: @js($initialStkStatus === 'sent' && filled($order->checkout_request_id) ? 20 : 0),
+                        cooldownTimer: null,
                         init() {
                             if (this.status === 'waiting') {
                                 this.startPolling();
+                                this.startCooldown();
                             }
+                        },
+                        startCooldown(seconds = 20) {
+                            if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+                            this.resendCooldown = seconds;
+                            this.cooldownTimer = setInterval(() => {
+                                if (this.resendCooldown > 0) {
+                                    this.resendCooldown--;
+                                } else {
+                                    clearInterval(this.cooldownTimer);
+                                }
+                            }, 1000);
                         },
                         async sendPrompt() {
                             if (!this.phone || this.phone.trim().length < 9) {
@@ -101,6 +115,7 @@
                                     this.message = data.message || 'Check your phone and enter your M-Pesa PIN.';
                                     this.error = '';
                                     this.startPolling();
+                                    this.startCooldown(20);
                                 } else {
                                     this.status = 'failed';
                                     this.error = data.message || 'Could not send M-Pesa prompt. Please try again.';
@@ -130,6 +145,8 @@
                                     setTimeout(() => { window.location.href = data.redirect_url; }, 900);
                                 } else if (data.status === 'failed') {
                                     clearInterval(this.pollTimer);
+                                    if (this.cooldownTimer) clearInterval(this.cooldownTimer);
+                                    this.resendCooldown = 0;
                                     this.status = 'failed';
                                     this.error = data.error || 'M-Pesa payment was cancelled or failed. You can retry below.';
                                 }
@@ -178,10 +195,11 @@
                                 class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-emerald-500">
                         </div>
 
-                        <button type="button" @click="sendPrompt()" :disabled="sending"
+                        <button type="button" @click="sendPrompt()" :disabled="sending || (status === 'waiting' && resendCooldown > 0)"
                             class="w-full py-3.5 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-black uppercase tracking-wider rounded-xl transition cursor-pointer">
                             <span x-show="sending">Sending M-Pesa Prompt...</span>
-                            <span x-show="!sending && status === 'waiting'">Resend M-Pesa Prompt</span>
+                            <span x-show="!sending && status === 'waiting' && resendCooldown > 0" x-text="'Enter PIN on Phone (' + resendCooldown + 's)'"></span>
+                            <span x-show="!sending && status === 'waiting' && resendCooldown <= 0">Resend M-Pesa Prompt</span>
                             <span x-show="!sending && status === 'failed'">Retry M-Pesa Payment &rarr;</span>
                             <span x-show="!sending && status === 'idle'">Send M-Pesa Prompt ({{ $order->currency }} {{ number_format((float) $order->total_amount, 0) }}) &rarr;</span>
                         </button>

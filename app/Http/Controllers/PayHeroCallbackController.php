@@ -37,11 +37,13 @@ class PayHeroCallbackController extends Controller
         }
 
         $externalRef = $parsed['external_reference'];
+        $checkoutReqId = $parsed['checkout_request_id'];
         $receipt = $parsed['receipt_number'] ?: ('PH-'.strtoupper(substr(md5($externalRef), 0, 8)));
 
         // 1. Check Event Ticket Orders (ORD-...)
         $ticketOrder = EventTicketOrder::where('order_reference', $externalRef)
             ->orWhere('checkout_request_id', $externalRef)
+            ->when(filled($checkoutReqId), fn ($q) => $q->orWhere('checkout_request_id', $checkoutReqId))
             ->first();
 
         if ($ticketOrder) {
@@ -65,7 +67,9 @@ class PayHeroCallbackController extends Controller
         }
 
         // 2. Check Donations (KTV-DON-...)
-        $donation = Donation::where('transaction_reference', $externalRef)->first();
+        $donation = Donation::where('transaction_reference', $externalRef)
+            ->when(filled($checkoutReqId), fn ($q) => $q->orWhere('metadata->payhero_reference', $checkoutReqId))
+            ->first();
 
         if ($donation) {
             $meta = is_array($donation->metadata) ? $donation->metadata : [];

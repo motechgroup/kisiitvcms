@@ -144,6 +144,8 @@ class DonationController extends Controller
             $meta['stk_phone'] = $stkResult['phone'] ?? $donation->donor_phone;
             $meta['stk_status'] = $stkResult['success'] ? 'sent' : 'failed';
             $meta['stk_message'] = $stkResult['message'];
+            $meta['stk_error'] = $stkResult['success'] ? null : $stkResult['message'];
+            $meta['stk_last_queried_at'] = now()->toDateTimeString();
             $donation->update(['metadata' => $meta]);
 
             return redirect()->route('donations.checkout', $donation->transaction_reference)
@@ -273,6 +275,8 @@ class DonationController extends Controller
             $meta['payhero_reference'] = $result['payhero_reference'] ?? ($meta['payhero_reference'] ?? null);
             $meta['stk_status'] = $result['success'] ? 'sent' : 'failed';
             $meta['stk_message'] = $result['message'];
+            $meta['stk_error'] = $result['success'] ? null : $result['message'];
+            $meta['stk_last_queried_at'] = now()->toDateTimeString();
             $donation->update(['metadata' => $meta]);
 
             return response()->json($result, $result['success'] ? 200 : 422);
@@ -299,20 +303,29 @@ class DonationController extends Controller
 
                 if ($query['status'] === 'paid') {
                     $meta['stk_status'] = 'paid';
+                    $meta['stk_error'] = null;
                     $donation->update([
                         'status' => 'completed',
                         'external_reference' => $query['receipt'] ?: $payheroRef,
                         'paid_at' => now(),
                         'metadata' => $meta,
                     ]);
+                } elseif ($query['status'] === 'failed') {
+                    $meta['stk_status'] = 'failed';
+                    $meta['stk_error'] = $query['message'] ?: 'M-Pesa payment was cancelled or failed.';
+                    $donation->update(['metadata' => $meta]);
                 } else {
                     $donation->update(['metadata' => $meta]);
                 }
             }
         }
 
+        $meta = is_array($donation->metadata) ? $donation->metadata : [];
+
         return response()->json([
             'status' => $donation->status,
+            'stk_status' => $meta['stk_status'] ?? 'pending',
+            'error' => $meta['stk_error'] ?? null,
             'is_completed' => $donation->status === 'completed',
             'external_reference' => $donation->external_reference,
             'redirect_url' => $donation->campaign

@@ -264,6 +264,7 @@ class SodStreamController extends Controller
             $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
             $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
             $meta['stk_sent_at'] = now()->toDateTimeString();
+            $meta['stk_last_queried_at'] = now()->toDateTimeString();
             $draftPayload['metadata'] = $meta;
 
             Cache::put(self::pendingDraftCacheKey($orderReference), $draftPayload, now()->addHours(12));
@@ -445,7 +446,7 @@ class SodStreamController extends Controller
             $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
             $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
             $meta['stk_sent_at'] = now()->toDateTimeString();
-            unset($meta['stk_last_queried_at']);
+            $meta['stk_last_queried_at'] = now()->toDateTimeString();
             $draft['metadata'] = $meta;
             Cache::put($draftKey, $draft, now()->addHours(12));
 

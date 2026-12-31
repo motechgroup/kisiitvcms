@@ -61,7 +61,7 @@
             let attempts = 0;
             this.pollingTimer = setInterval(() => {
                 attempts++;
-                if (attempts > 30) {
+                if (attempts > 60) {
                     clearInterval(this.pollingTimer);
                     return;
                 }
@@ -74,6 +74,11 @@
                     if (data.is_completed) {
                         clearInterval(this.pollingTimer);
                         window.location.href = data.redirect_url;
+                    } else if (data.stk_status === 'failed') {
+                        clearInterval(this.pollingTimer);
+                        this.stkSent = true;
+                        this.stkSuccess = false;
+                        this.stkMessage = data.error || 'M-Pesa payment was cancelled or failed. Click Resend Prompt to try again.';
                     }
                 })
                 .catch(() => {});

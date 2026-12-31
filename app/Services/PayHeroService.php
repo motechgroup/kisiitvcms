@@ -37,6 +37,24 @@ class PayHeroService
     }
 
     /**
+     * Format a Kenyan phone number into PayHero's documented 10-digit local format (07XXXXXXXX / 01XXXXXXXX).
+     */
+    public static function formatLocalPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+
+        if (str_starts_with($digits, '254') && strlen($digits) === 12) {
+            return '0'.substr($digits, 3);
+        }
+
+        if (strlen($digits) === 9 && (str_starts_with($digits, '7') || str_starts_with($digits, '1'))) {
+            return '0'.$digits;
+        }
+
+        return $digits;
+    }
+
+    /**
      * Determine whether PayHero live API credentials and Channel ID are configured.
      */
     public function isConfigured(?PaymentGateway $gateway = null): bool
@@ -71,10 +89,11 @@ class PayHeroService
         }
 
         $formattedPhone = MpesaService::formatPhoneNumber($phone);
-        if (strlen($formattedPhone) < 12) {
+        $localPhone = self::formatLocalPhone($formattedPhone);
+        if (strlen($formattedPhone) < 12 || strlen($localPhone) !== 10) {
             return [
                 'success' => false,
-                'message' => 'Please enter a valid Safaricom phone number (e.g. 0712345678).',
+                'message' => 'Please enter a valid Kenyan mobile number (e.g. 0712345678).',
             ];
         }
 
@@ -107,6 +126,7 @@ class PayHeroService
         }
 
         $provider = trim((string) ($gateway->account_reference ?: config('services.payhero.provider', 'm-pesa'))) ?: 'm-pesa';
+        $cleanCustomerName = substr(trim((string) preg_replace('/[^\p{L}\p{N}\s\-_.]/u', '', (string) ($customerName ?: 'Kisii TV Customer'))), 0, 40) ?: 'Kisii TV Customer';
 
         try {
             $response = Http::connectTimeout(5)
@@ -118,11 +138,11 @@ class PayHeroService
                 ])
                 ->post(self::BASE_URL.'/payments', [
                     'amount' => (int) ceil($amount),
-                    'phone_number' => $formattedPhone,
+                    'phone_number' => $localPhone,
                     'channel_id' => $channelId,
                     'provider' => $provider,
                     'external_reference' => $externalReference,
-                    'customer_name' => $customerName ?: 'Kisii TV Customer',
+                    'customer_name' => $cleanCustomerName,
                     'callback_url' => $resolvedCallback,
                 ]);
 
@@ -130,6 +150,13 @@ class PayHeroService
 
             if ($response->successful() && ((bool) ($data['success'] ?? false) || in_array(strtoupper((string) ($data['status'] ?? '')), ['QUEUED', 'SUCCESS'], true))) {
                 $ref = (string) ($data['reference'] ?? ($data['CheckoutRequestID'] ?? $externalReference));
+
+                Log::info('PayHero STK push queued', [
+                    'external_reference' => $externalReference,
+                    'payhero_reference' => $ref,
+                    'channel_id' => $channelId,
+                    'status' => $data['status'] ?? null,
+                ]);
 
                 return [
                     'success' => true,
@@ -205,10 +232,18 @@ class PayHeroService
             }
 
             if (in_array($status, ['FAILED', 'CANCELLED', 'TIMEOUT'], true)) {
+                $failureReason = trim((string) ($data['ResultDesc'] ?? ($data['error_message'] ?? ($data['message'] ?? ''))));
+
+                Log::warning('PayHero transaction returned failure status', [
+                    'reference' => $reference,
+                    'status' => $status,
+                    'response' => $data,
+                ]);
+
                 return [
                     'status' => 'failed',
                     'receipt' => null,
-                    'message' => (string) ($data['message'] ?? 'M-Pesa payment was cancelled or failed.'),
+                    'message' => $failureReason !== '' ? $failureReason : 'M-Pesa payment was cancelled or timed out. You can retry below.',
                     'raw' => $data,
                 ];
             }
@@ -240,7 +275,10 @@ class PayHeroService
         $response = is_array($payload['response'] ?? null) ? (array) $payload['response'] : $payload;
 
         $externalRef = trim((string) ($response['User_Reference']
+            ?? $response['ExternalReference']
             ?? $response['external_reference']
+            ?? $response['BillRefNumber']
+            ?? $payload['ExternalReference']
             ?? $payload['external_reference']
             ?? ''));
 
@@ -248,20 +286,29 @@ class PayHeroService
             return null;
         }
 
-        $rawStatus = $payload['status'] ?? ($response['status'] ?? null);
+        $rawStatus = $payload['status'] ?? ($response['status'] ?? ($response['Status'] ?? null));
+        $resultCode = $response['ResultCode'] ?? null;
+        $hasNumericResultCode = $resultCode !== null && $resultCode !== '' && is_numeric($resultCode);
+
         $isSuccess = $rawStatus === true
             || $rawStatus === 1
             || $rawStatus === 'true'
             || strtoupper((string) $rawStatus) === 'SUCCESS'
-            || (int) ($response['ResultCode'] ?? -1) === 0;
+            || ($hasNumericResultCode && (int) $resultCode === 0);
 
         $receipt = trim((string) ($response['MPESA_Reference']
             ?? $response['MpesaReceiptNumber']
+            ?? $response['TransID']
             ?? $response['Transaction_Reference']
             ?? $response['provider_reference']
             ?? ''));
 
-        $phone = trim((string) ($response['Source'] ?? ($response['Phone'] ?? ($response['phone_number'] ?? ''))));
+        $phone = trim((string) ($response['Source']
+            ?? $response['Phone']
+            ?? $response['Phone_Number']
+            ?? $response['phone_number']
+            ?? $response['MSISDN']
+            ?? ''));
         $amount = isset($response['Amount']) ? (float) $response['Amount'] : (isset($response['amount']) ? (float) $response['amount'] : null);
         $fees = isset($response['fee']) ? (float) $response['fee'] : null;
 

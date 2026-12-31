@@ -269,6 +269,9 @@ class EventController extends Controller
                 $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
                 $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
                 $meta['stk_sent_at'] = now()->toDateTimeString();
+                if ($isPayHeroCheckout) {
+                    $meta['stk_last_queried_at'] = now()->toDateTimeString();
+                }
 
                 $checkoutRef = $isPayHeroCheckout
                     ? ($stk['payhero_reference'] ?? ($stk['checkout_request_id'] ?? $order->checkout_request_id))
@@ -453,7 +456,11 @@ class EventController extends Controller
         $meta['stk_status'] = $stk['success'] ? 'sent' : 'failed';
         $meta['stk_error'] = $stk['success'] ? null : $stk['message'];
         $meta['stk_sent_at'] = now()->toDateTimeString();
-        unset($meta['stk_last_queried_at']);
+        if ($order->gateway_code === 'payhero') {
+            $meta['stk_last_queried_at'] = now()->toDateTimeString();
+        } else {
+            unset($meta['stk_last_queried_at']);
+        }
 
         $checkoutRef = $order->gateway_code === 'payhero'
             ? ($stk['payhero_reference'] ?? ($stk['checkout_request_id'] ?? $order->checkout_request_id))

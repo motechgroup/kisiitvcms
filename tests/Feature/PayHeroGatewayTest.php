@@ -156,7 +156,8 @@ class PayHeroGatewayTest extends TestCase
             ->assertSee('Lipa na M-Pesa Checkout')
             ->assertSee($orderRef);
 
-        // Poll #1: still queued -> remains pending, still 0 DB rows
+        // Poll #1 after initial 5s settlement head-start: still queued -> remains pending, still 0 DB rows
+        $this->travel(5)->seconds();
         $this->getJson(route('sod.status', $orderRef))
             ->assertOk()
             ->assertJson([
@@ -194,7 +195,7 @@ class PayHeroGatewayTest extends TestCase
             return $request->url() === 'https://backend.payhero.co.ke/api/v2/payments'
                 && (int) $request['channel_id'] === 4567
                 && (int) $request['amount'] === 300
-                && $request['phone_number'] === '254712345678';
+                && $request['phone_number'] === '0712345678';
         });
     }
 
@@ -348,6 +349,8 @@ class PayHeroGatewayTest extends TestCase
         $this->assertSame('254712345678', $donation->metadata['stk_phone'] ?? null);
         $this->assertSame('PH-DON-REF-1', $donation->metadata['payhero_reference'] ?? null);
 
+        $this->travel(5)->seconds();
+
         $this->getJson(route('donations.status', $donation->transaction_reference))
             ->assertOk()
             ->assertJson([
@@ -359,6 +362,39 @@ class PayHeroGatewayTest extends TestCase
         $donation->refresh();
         $this->assertSame('completed', $donation->status);
         $this->assertSame('UBE1122334', $donation->external_reference);
+    }
+
+    public function test_payhero_callback_parses_pascal_case_external_reference_and_rejects_empty_result_code_failures(): void
+    {
+        $failed = PayHeroService::parseCallback([
+            'status' => false,
+            'response' => [
+                'ExternalReference' => 'KTV-SOD-FAIL01',
+                'ResultCode' => '',
+                'ResultDesc' => 'Request cancelled by user',
+            ],
+        ]);
+
+        $this->assertNotNull($failed);
+        $this->assertFalse($failed['success']);
+        $this->assertSame('KTV-SOD-FAIL01', $failed['external_reference']);
+        $this->assertSame('Request cancelled by user', $failed['message']);
+
+        $succeeded = PayHeroService::parseCallback([
+            'status' => true,
+            'response' => [
+                'ExternalReference' => 'KTV-SOD-OK01',
+                'MpesaReceiptNumber' => 'UBF9988776',
+                'Phone' => '0712345678',
+                'Amount' => 500,
+                'ResultCode' => 0,
+            ],
+        ]);
+
+        $this->assertNotNull($succeeded);
+        $this->assertTrue($succeeded['success']);
+        $this->assertSame('KTV-SOD-OK01', $succeeded['external_reference']);
+        $this->assertSame('UBF9988776', $succeeded['receipt_number']);
     }
 
     public function test_payhero_migration_populates_live_credentials_and_resolves_basic_token(): void
