@@ -540,16 +540,9 @@
                                     :class="gateway === '{{ $gw->code }}' ? 'border-slate-900 ring-2 ring-slate-900/15' : 'border-slate-200 opacity-85 hover:opacity-100'"
                                     class="relative border-2 rounded-xl overflow-hidden cursor-pointer transition bg-white flex flex-col">
                                     <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="gateway" class="sr-only">
-                                    <div class="h-14 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2 gap-2' : '' }}">
-                                        @if($gw->code === 'paystack')
-                                            @if(strtoupper($event->currency ?: 'KES') === 'KES')
-                                                <img src="{{ asset('images/gateways/mpesa.jpg') }}" alt="M-Pesa" class="h-8 w-auto object-contain">
-                                            @endif
-                                            @if($gwLogo = $gw->logoUrl())
-                                                <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="h-7 w-auto object-contain">
-                                            @endif
-                                        @elseif($gwLogo = $gw->logoUrl())
-                                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full object-cover">
+                                    <div class="h-14 w-full flex items-center justify-center overflow-hidden {{ $gw->code === 'paystack' ? 'bg-white px-3 py-2' : '' }}">
+                                        @if($gwLogo = $gw->logoUrl())
+                                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="{{ $gw->code === 'paystack' ? 'h-8 w-auto object-contain' : 'w-full h-full object-cover' }}">
                                         @else
                                             <span class="font-black text-slate-900 uppercase">{{ ucfirst($gw->code) }}</span>
                                         @endif

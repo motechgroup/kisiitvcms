@@ -872,16 +872,7 @@
                                                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>
                                             </span>
                                             <div class="text-center w-full">
-                                                @if($gw->code === 'paystack')
-                                                    <div class="h-10 mx-auto mb-1.5 overflow-hidden flex items-center justify-center gap-2.5 bg-white px-2 py-1">
-                                                        @if($currency === 'KES')
-                                                            <img src="{{ asset('images/gateways/mpesa.jpg') }}" alt="M-Pesa" class="h-7 w-auto object-contain">
-                                                        @endif
-                                                        @if($gw->logoUrl())
-                                                            <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-6 w-auto object-contain">
-                                                        @endif
-                                                    </div>
-                                                @elseif($gw->logoUrl())
+                                                @if($gw->logoUrl())
                                                     <div class="h-9 mx-auto mb-1.5 overflow-hidden flex items-center justify-center bg-white px-2 py-1">
                                                         <img src="{{ $gw->logoUrl() }}" alt="{{ $gw->name }}" class="h-full max-w-full object-contain">
                                                     </div>

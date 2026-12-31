@@ -78,15 +78,8 @@
                     <input type="radio" name="gateway_code" value="{{ $gw->code }}" x-model="{{ $gatewayModel }}" class="sr-only">
 
                     <div class="h-16 sm:h-18 w-full flex items-center justify-center overflow-hidden bg-[#f7f7f7] p-2 gap-2.5">
-                        @if($gw->code === 'paystack')
-                            @if(strtoupper($currency) === 'KES')
-                                <img src="{{ asset('images/gateways/mpesa.jpg') }}" alt="M-Pesa" class="h-9 w-auto object-contain">
-                            @endif
-                            @if($gwLogo = $gw->logoUrl())
-                                <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="h-8 w-auto object-contain">
-                            @endif
-                        @elseif($gwLogo = $gw->logoUrl())
-                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="w-full h-full {{ in_array($gw->code, ['mpesa', 'payhero'], true) ? 'object-cover' : 'object-contain' }}">
+                        @if($gwLogo = $gw->logoUrl())
+                            <img src="{{ $gwLogo }}" alt="{{ $gw->name }}" class="{{ $gw->code === 'paystack' ? 'h-9 w-auto object-contain' : 'w-full h-full ' . (in_array($gw->code, ['mpesa', 'payhero'], true) ? 'object-cover' : 'object-contain') }}">
                         @else
                             <div class="p-2 text-center">
                                 <span class="text-sm font-extrabold uppercase tracking-wider text-[#141414] block">
