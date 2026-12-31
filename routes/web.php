@@ -185,6 +185,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/security/block-all-attackers', [SecurityController::class, 'blockAllAttackers'])->name('security.block-all-attackers');
             Route::patch('/security/ips/{blockedIp}/toggle', [SecurityController::class, 'toggleIp'])->name('security.ips.toggle');
             Route::delete('/security/ips/{blockedIp}', [SecurityController::class, 'destroyIp'])->name('security.ips.destroy');
+            Route::delete('/security/unban-all', [SecurityController::class, 'unbanAllIps'])->name('security.unban-all');
             Route::delete('/security/clear-logs', [SecurityController::class, 'clearLogs'])->name('security.clear-logs');
 
             // Server Node Interactive SSH Console & IP Whitelist

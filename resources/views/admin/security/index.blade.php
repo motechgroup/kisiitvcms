@@ -35,6 +35,17 @@
 
     <!-- Action Controls -->
     <div class="flex flex-wrap items-center justify-end gap-2">
+        @if ($stats['blocked_ips_count'] > 0)
+            <form method="POST" action="{{ route('admin.security.unban-all') }}"
+                onsubmit="return confirm('Unblock ALL active IPs on the firewall blocklist?');">
+                @csrf
+                @method('DELETE')
+                <button type="submit"
+                    class="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold uppercase tracking-[0.12em] transition cursor-pointer">
+                    Unban All IPs ({{ $stats['blocked_ips_count'] }})
+                </button>
+            </form>
+        @endif
         @if ($stats['unblocked_attackers'] > 0)
             <form method="POST" action="{{ route('admin.security.block-all-attackers') }}">
                 @csrf

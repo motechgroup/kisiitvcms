@@ -11,6 +11,7 @@ use App\Services\SecurityShieldService;
 use App\Services\ServerCapacityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -66,7 +67,17 @@ class SecurityController extends Controller
             'blocked_ips_count' => BlockedIp::active()->count(),
             'firewall_hits_stopped' => (int) BlockedIp::sum('hits_blocked'),
             'unique_targets' => (int) SecurityEvent::distinct('target_url')->count('target_url'),
-            'unblocked_attackers' => (int) SecurityEvent::whereNotIn('ip_address', array_keys($activeBlockedIpSet))
+            'unblocked_attackers' => (int) SecurityEvent::whereIn('attack_type', [
+                'sql_injection',
+                'xss',
+                'rce_command_injection',
+                'path_traversal',
+                'scanner_probe',
+                'bad_bot',
+                'webhook_forgery',
+                'brute_force',
+            ])
+                ->whereNotIn('ip_address', array_keys($activeBlockedIpSet))
                 ->distinct('ip_address')
                 ->count('ip_address'),
         ];
@@ -189,6 +200,17 @@ class SecurityController extends Controller
         $deleted = SecurityEvent::query()->delete();
 
         return back()->with('success', "Cleared {$deleted} security attack log entries.");
+    }
+
+    /**
+     * Remove all active IP bans from the firewall blocklist and flush cache immediately.
+     */
+    public function unbanAllIps(): RedirectResponse
+    {
+        $deleted = BlockedIp::query()->delete();
+        Cache::forget(BlockedIp::CACHE_KEY);
+
+        return back()->with('success', "Unblocked all {$deleted} IP address".($deleted === 1 ? '' : 'es').' from the active firewall blocklist.');
     }
 
     /**

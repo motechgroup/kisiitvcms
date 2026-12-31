@@ -296,6 +296,16 @@ class SecurityShieldService
 
         $attackerRows = SecurityEvent::query()
             ->selectRaw('ip_address, MAX(severity) as max_severity, COUNT(*) as attempts_count')
+            ->whereIn('attack_type', [
+                'sql_injection',
+                'xss',
+                'rce_command_injection',
+                'path_traversal',
+                'scanner_probe',
+                'bad_bot',
+                'webhook_forgery',
+                'brute_force',
+            ])
             ->whereNotIn('ip_address', $alreadyBlocked)
             ->groupBy('ip_address')
             ->get();

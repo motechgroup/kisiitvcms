@@ -429,4 +429,37 @@ class SecurityFirewallTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('phone');
     }
+
+    public function test_firewall_runs_after_trust_proxies_and_admin_can_unban_all_ips(): void
+    {
+        $adminRole = Role::firstOrCreate(['slug' => 'super-admin'], ['name' => 'Super Admin']);
+        $superAdmin = User::factory()->create(['is_active' => true]);
+        $superAdmin->roles()->sync([$adminRole->id]);
+
+        BlockedIp::ban('198.51.100.55', 'Blocked attacker', 'auto', 'high');
+
+        // Proxied request from banned X-Forwarded-For IP is blocked cleanly without blocking clean proxy visitors
+        $this->withServerVariables(['REMOTE_ADDR' => '172.16.0.10'])
+            ->withHeaders(['X-Forwarded-For' => '198.51.100.55'])
+            ->get(route('home'))
+            ->assertStatus(403);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '172.16.0.10'])
+            ->withHeaders(['X-Forwarded-For' => '198.51.100.56'])
+            ->get(route('home'))
+            ->assertOk();
+
+        // Admin Unban All IPs clears active firewall bans and cache immediately
+        $this->actingAs($superAdmin)
+            ->delete(route('admin.security.unban-all'))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertFalse(BlockedIp::isIpBlocked('198.51.100.55'));
+
+        $this->withServerVariables(['REMOTE_ADDR' => '172.16.0.10'])
+            ->withHeaders(['X-Forwarded-For' => '198.51.100.55'])
+            ->get(route('home'))
+            ->assertOk();
+    }
 }
