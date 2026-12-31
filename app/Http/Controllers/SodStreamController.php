@@ -110,6 +110,7 @@ class SodStreamController extends Controller
                 'ogUrl'
             ))
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+            ->header('X-LiteSpeed-Cache-Control', 'no-cache')
             ->header('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code, Cookie');
 
         if ($staleCookie) {
@@ -306,6 +307,7 @@ class SodStreamController extends Controller
         return response()
             ->view('live.sod-checkout', compact('pass', 'navCategories', 'isMpesaCheckout'))
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+            ->header('X-LiteSpeed-Cache-Control', 'no-cache')
             ->header('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code, Cookie');
     }
 

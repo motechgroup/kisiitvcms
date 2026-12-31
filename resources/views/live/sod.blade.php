@@ -602,6 +602,10 @@
                                                         credentials: 'same-origin',
                                                         headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                                                     }).then(function (res) {
+                                                        if (res.status === 403) {
+                                                            window.location.reload();
+                                                            return null;
+                                                        }
                                                         return res.json();
                                                     }).then(function (data) {
                                                         if (data && data.is_live) {

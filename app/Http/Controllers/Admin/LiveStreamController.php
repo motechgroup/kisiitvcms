@@ -315,27 +315,7 @@ class LiveStreamController extends Controller
         ]);
 
         // Revoke stale free passes if payment has been (re)activated for this stream
-        if ($isSod && ((float) $liveStream->sod_price > 0 || ($liveStream->sod_international_price !== null && (float) $liveStream->sod_international_price > 0))) {
-            $freePassQuery = $liveStream->accessPasses()
-                ->where('status', 'paid')
-                ->where(function ($query): void {
-                    $query->where('amount', '<=', 0)
-                        ->orWhere('external_reference', 'FREE-SOD')
-                        ->orWhere('gateway_code', 'free');
-                });
-
-            if ((float) $liveStream->sod_price > 0 && ($liveStream->sod_international_price === null || (float) $liveStream->sod_international_price > 0)) {
-                $freePassQuery->update(['status' => 'revoked']);
-            } elseif ((float) $liveStream->sod_price > 0) {
-                // Only local KES requires payment; revoke non-international free passes
-                $freePassQuery->where('currency', strtoupper((string) ($liveStream->sod_currency ?: 'KES')))
-                    ->update(['status' => 'revoked']);
-            } else {
-                // Only international region requires payment; revoke international free passes
-                $freePassQuery->where('currency', strtoupper((string) ($liveStream->sod_international_currency ?: 'USD')))
-                    ->update(['status' => 'revoked']);
-            }
-        }
+        $liveStream->revokeFreePassesForPaidRegions();
 
         return redirect()->route('admin.streams.index')
             ->with('success', "Live stream '{$liveStream->title}' updated successfully.");
@@ -662,6 +642,20 @@ class LiveStreamController extends Controller
 
         return redirect()->back()
             ->with('success', 'Confirmation resent via '.implode(' & ', $channels)." for {$pass->order_reference}.");
+    }
+
+    /**
+     * Manually flush any remaining free passes on a paid SOD stream.
+     */
+    public function flushFreePasses(LiveStream $liveStream): RedirectResponse
+    {
+        $revokedCount = $liveStream->revokeFreePassesForPaidRegions();
+
+        $message = $revokedCount > 0
+            ? "Flushed {$revokedCount} free access pass(es). Previous free viewers must now pay to watch."
+            : 'No active free passes remain on this paid stream.';
+
+        return redirect()->back()->with('success', $message);
     }
 
     /**

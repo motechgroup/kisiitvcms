@@ -1891,4 +1891,81 @@ class SodStreamTest extends TestCase
         $this->assertCount(1, $smsMessages);
         $this->assertSame('+254722334455', $smsMessages[0]['phone']);
     }
+
+    public function test_admin_can_flush_legacy_free_passes_and_migration_revokes_paid_stream_free_passes(): void
+    {
+        $paidStream = LiveStream::factory()->create([
+            'title' => 'Legacy Free Flush Stream',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=flushTest11',
+            'embed_url' => 'https://www.youtube.com/embed/flushTest11',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+        ]);
+
+        // Legacy free pass saved before update (gateway_code='paystack', amount=0, external_reference='FREE-SOD')
+        $legacyFreePass = StreamAccessPass::create([
+            'live_stream_id' => $paidStream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-LEGACYFREE1',
+            'external_reference' => 'FREE-SOD',
+            'buyer_name' => 'Legacy Free User',
+            'amount' => 0,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', 'legacy_free_device_key_1234567890abcd'),
+            'paid_at' => now()->subHour(),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $genuinePass = StreamAccessPass::create([
+            'live_stream_id' => $paidStream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-GENUINEPAID1',
+            'external_reference' => 'KTV-SOD-GENUINEPAID1',
+            'buyer_name' => 'Paying Buyer',
+            'amount' => 500,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', 'genuine_device_key_1234567890abcdef'),
+            'paid_at' => now()->subHour(),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        // Running the cleanup migration flushes legacy free passes immediately without touching genuine paid passes
+        $migration = require database_path('migrations/2026_12_31_172948_revoke_free_passes_on_paid_sod_streams.php');
+        $migration->up();
+
+        $this->assertSame('revoked', $legacyFreePass->fresh()->status);
+        $this->assertSame('paid', $genuinePass->fresh()->status);
+
+        // Create another legacy free pass and verify Admin "Flush Free Passes" action revokes it cleanly
+        $secondFreePass = StreamAccessPass::create([
+            'live_stream_id' => $paidStream->id,
+            'gateway_code' => 'free',
+            'order_reference' => 'KTV-SOD-LEGACYFREE2',
+            'external_reference' => 'FREE-SOD',
+            'buyer_name' => 'Second Free User',
+            'amount' => 0,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'device_fingerprint_hash' => hash('sha256', 'second_free_device_key_1234567890ab'),
+            'paid_at' => now()->subMinutes(30),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.flush-free-passes', $paidStream))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('revoked', $secondFreePass->fresh()->status);
+        $this->assertSame('paid', $genuinePass->fresh()->status);
+    }
 }

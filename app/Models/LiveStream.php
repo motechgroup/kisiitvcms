@@ -781,6 +781,47 @@ class LiveStream extends Model
     }
 
     /**
+     * Revoke any legacy free/zero-amount passes on this SOD stream for regions that now require payment.
+     */
+    public function revokeFreePassesForPaidRegions(): int
+    {
+        if (! $this->is_sod) {
+            return 0;
+        }
+
+        $localPaid = (float) $this->sod_price > 0;
+        $intlPaid = $this->sod_international_price !== null
+            ? (float) $this->sod_international_price > 0
+            : $localPaid;
+
+        if (! $localPaid && ! $intlPaid) {
+            return 0;
+        }
+
+        $freePassQuery = $this->accessPasses()
+            ->where('status', 'paid')
+            ->where(function (Builder $query): void {
+                $query->where('amount', '<=', 0)
+                    ->orWhere('external_reference', 'FREE-SOD')
+                    ->orWhere('gateway_code', 'free');
+            });
+
+        if ($localPaid && $intlPaid) {
+            return $freePassQuery->update(['status' => 'revoked']);
+        }
+
+        if ($localPaid) {
+            return $freePassQuery
+                ->where('currency', strtoupper((string) ($this->sod_currency ?: 'KES')))
+                ->update(['status' => 'revoked']);
+        }
+
+        return $freePassQuery
+            ->where('currency', strtoupper((string) ($this->sod_international_currency ?: 'USD')))
+            ->update(['status' => 'revoked']);
+    }
+
+    /**
      * Human-readable platform label.
      */
     public function platformLabel(): string
