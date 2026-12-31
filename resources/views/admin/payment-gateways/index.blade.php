@@ -105,16 +105,29 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center justify-between pt-1">
+                    <div class="flex items-center justify-between gap-2 pt-1">
                         <span class="text-[11px] text-slate-500">
                             {{ $gateway->provider_label }}
                         </span>
-                        <button type="button"
-                            @click.stop="openModal = '{{ $gateway->code }}'"
-                            class="px-3.5 py-2 rounded bg-[#1b52bc] group-hover:bg-blue-800 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center space-x-1.5 cursor-pointer shadow-sm">
-                            <span>Configure {{ ucfirst($gateway->code) }}</span>
-                            <span>&rarr;</span>
-                        </button>
+                        <div class="flex items-center gap-1.5">
+                            @if($gateway->code === 'payhero')
+                                <form method="POST" action="{{ route('admin.payment-gateways.reconcile-payhero') }}"
+                                    @click.stop
+                                    onsubmit="return confirm('Verify all PayHero transactions against PayHero API and DELETE unvalidated ones?');">
+                                    @csrf
+                                    <button type="submit"
+                                        class="px-2.5 py-2 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] uppercase tracking-wider transition cursor-pointer shadow-sm">
+                                        Audit &amp; Prune
+                                    </button>
+                                </form>
+                            @endif
+                            <button type="button"
+                                @click.stop="openModal = '{{ $gateway->code }}'"
+                                class="px-3.5 py-2 rounded bg-[#1b52bc] group-hover:bg-blue-800 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center space-x-1.5 cursor-pointer shadow-sm">
+                                <span>Configure {{ ucfirst($gateway->code) }}</span>
+                                <span>&rarr;</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -585,4 +585,93 @@ class PayHeroGatewayTest extends TestCase
 
         $this->assertSame(0, StreamAccessPass::where('order_reference', $orderRef)->count());
     }
+
+    public function test_payhero_reconcile_validates_real_transactions_and_deletes_unverified_records(): void
+    {
+        $this->seed([RoleAndPermissionSeeder::class]);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->roles()->attach(Role::where('slug', 'super-admin')->firstOrFail()->id);
+
+        $stream = LiveStream::create([
+            'title' => 'Reconcile SOD',
+            'slug' => 'reconcile-sod',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 1000,
+            'sod_currency' => 'KES',
+        ]);
+
+        // Real pass matching PayHero /transactions ledger
+        $realPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'payhero',
+            'order_reference' => 'KTV-SOD-X5Q3XBWP4Z',
+            'buyer_name' => 'Real Payer',
+            'buyer_phone' => '254712485270',
+            'amount' => 1000,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        // Unvalidated pass + donation falsely marked paid/completed
+        $fakePass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'payhero',
+            'order_reference' => 'KTV-SOD-FAKE999',
+            'buyer_name' => 'Fake Payer',
+            'buyer_phone' => '254700000000',
+            'amount' => 1000,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'external_reference' => 'FAKE-REC',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $fakeDonation = Donation::create([
+            'gateway_code' => 'payhero',
+            'transaction_reference' => 'KTV-DON-FAKE123',
+            'donor_name' => 'Fake Donor',
+            'donor_phone' => '0700000000',
+            'amount' => 500,
+            'currency' => 'KES',
+            'status' => 'completed',
+            'external_reference' => 'PAYHERO-RANDOM1',
+        ]);
+
+        Http::fake([
+            'https://backend.payhero.co.ke/api/v2/transactions*' => Http::response([
+                'transactions' => [
+                    [
+                        'id' => 6363500,
+                        'transaction_type' => 'inbound_payment',
+                        'amount' => 1000,
+                        'transaction_reference' => '4d52-4c10-b022-1754758e220416070580',
+                        'provider_reference' => 'ULVPN861RW',
+                        'external_reference' => 'KTV-SOD-X5Q3XBWP4Z',
+                        'channel_id' => 17238,
+                    ],
+                ],
+                'pagination' => ['next_page' => null],
+            ], 200),
+            'https://backend.payhero.co.ke/api/v2/transaction-status*' => Http::response([
+                'status' => 'FAILED',
+                'success' => false,
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.payment-gateways.reconcile-payhero'))
+            ->assertRedirect(route('admin.payment-gateways.index'));
+
+        $realPass->refresh();
+        $this->assertSame('paid', $realPass->status);
+        $this->assertSame('ULVPN861RW', $realPass->external_reference);
+
+        $this->assertDatabaseMissing('stream_access_passes', ['id' => $fakePass->id]);
+        $this->assertDatabaseMissing('donations', ['id' => $fakeDonation->id]);
+    }
 }

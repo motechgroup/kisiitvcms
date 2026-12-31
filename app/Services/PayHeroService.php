@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Donation;
+use App\Models\EventTicketOrder;
 use App\Models\PaymentGateway;
+use App\Models\StreamAccessPass;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -376,5 +379,246 @@ class PayHeroService
             'fees' => $sourceData['fees'] ?? null,
             'synced_at' => now()->toDateTimeString(),
         ], fn (mixed $v): bool => $v !== null && $v !== '');
+    }
+
+    /**
+     * Fetch settled inbound payments from PayHero's live transactions ledger (`GET /api/v2/transactions`).
+     *
+     * @return array{api_reachable: bool, inbound: list<array<string, mixed>>}
+     */
+    public function fetchInboundPayments(?PaymentGateway $gateway = null, int $maxPages = 10): array
+    {
+        $gateway ??= PaymentGateway::where('code', 'payhero')->first();
+        $basicToken = $this->resolveBasicToken($gateway);
+
+        if ($basicToken === '') {
+            return ['api_reachable' => false, 'inbound' => []];
+        }
+
+        $inbound = [];
+        $reachable = false;
+
+        for ($page = 1; $page <= $maxPages; $page++) {
+            try {
+                $response = Http::connectTimeout(5)
+                    ->timeout(15)
+                    ->withHeaders([
+                        'Authorization' => 'Basic '.$basicToken,
+                        'Accept' => 'application/json',
+                    ])
+                    ->get(self::BASE_URL.'/transactions', [
+                        'page' => $page,
+                        'per' => 50,
+                    ]);
+
+                if (! $response->successful()) {
+                    break;
+                }
+
+                $reachable = true;
+                $data = $response->json() ?? [];
+                $rows = is_array($data['transactions'] ?? null) ? $data['transactions'] : [];
+
+                foreach ($rows as $row) {
+                    if (is_array($row) && ($row['transaction_type'] ?? '') === 'inbound_payment') {
+                        $inbound[] = $row;
+                    }
+                }
+
+                $nextPage = $data['pagination']['next_page'] ?? null;
+                if (empty($nextPage)) {
+                    break;
+                }
+            } catch (\Throwable $e) {
+                Log::warning('PayHero transactions list fetch failed', [
+                    'page' => $page,
+                    'error' => $e->getMessage(),
+                ]);
+                break;
+            }
+        }
+
+        return ['api_reachable' => $reachable, 'inbound' => $inbound];
+    }
+
+    /**
+     * Validate all PayHero SOD passes, ticket orders, and donations against PayHero's live ledger/status API,
+     * promoting genuinely settled transactions and deleting unvalidated ones when `$deleteUnverified` is true.
+     *
+     * @return array{api_reachable: bool, inbound_count: int, verified_passes: int, deleted_passes: int, verified_orders: int, deleted_orders: int, verified_donations: int, deleted_donations: int, verified_refs: list<string>, deleted_refs: list<string>}
+     */
+    public function reconcileRecords(bool $deleteUnverified = false, ?PaymentGateway $gateway = null): array
+    {
+        $gateway ??= PaymentGateway::where('code', 'payhero')->first();
+        $ledger = $this->fetchInboundPayments($gateway);
+        $apiReachable = $ledger['api_reachable'];
+
+        $byExternal = [];
+        $byProvider = [];
+        $byTxRef = [];
+
+        foreach ($ledger['inbound'] as $tx) {
+            $ext = trim((string) ($tx['external_reference'] ?? ''));
+            $prov = trim((string) ($tx['provider_reference'] ?? ''));
+            $txRef = trim((string) ($tx['transaction_reference'] ?? ''));
+
+            if ($ext !== '') {
+                $byExternal[$ext] = $tx;
+            }
+            if ($prov !== '') {
+                $byProvider[$prov] = $tx;
+            }
+            if ($txRef !== '') {
+                $byTxRef[$txRef] = $tx;
+            }
+        }
+
+        $summary = [
+            'api_reachable' => $apiReachable,
+            'inbound_count' => count($ledger['inbound']),
+            'verified_passes' => 0,
+            'deleted_passes' => 0,
+            'verified_orders' => 0,
+            'deleted_orders' => 0,
+            'verified_donations' => 0,
+            'deleted_donations' => 0,
+            'verified_refs' => [],
+            'deleted_refs' => [],
+        ];
+
+        $findMatch = function (array $candidates, float $expectedAmount) use ($byExternal, $byProvider, $byTxRef, $gateway): ?array {
+            foreach ($candidates as $candidate) {
+                $key = trim((string) $candidate);
+                if ($key === '') {
+                    continue;
+                }
+
+                $tx = $byExternal[$key] ?? $byProvider[$key] ?? $byTxRef[$key] ?? null;
+                if (is_array($tx)) {
+                    $paidAmt = isset($tx['amount']) ? (float) $tx['amount'] : 0.0;
+                    if ($expectedAmount <= 0 || $paidAmt + 0.01 >= $expectedAmount) {
+                        return [
+                            'receipt' => (string) ($tx['provider_reference'] ?: ($tx['transaction_reference'] ?: $key)),
+                            'raw' => $tx,
+                        ];
+                    }
+                }
+            }
+
+            foreach ($candidates as $candidate) {
+                $key = trim((string) $candidate);
+                if ($key === '') {
+                    continue;
+                }
+
+                $status = $this->queryTransactionStatus($key, $gateway, $expectedAmount);
+                if ($status['status'] === 'paid') {
+                    return [
+                        'receipt' => (string) ($status['receipt'] ?: $key),
+                        'raw' => $status['raw'],
+                    ];
+                }
+            }
+
+            return null;
+        };
+
+        // 1. Reconcile SOD Stream Access Passes
+        StreamAccessPass::where('gateway_code', 'payhero')->each(function (StreamAccessPass $pass) use ($findMatch, $deleteUnverified, $apiReachable, &$summary): void {
+            $meta = is_array($pass->metadata) ? $pass->metadata : [];
+            $match = $findMatch([
+                $pass->order_reference,
+                $pass->external_reference,
+                $pass->checkout_request_id,
+                $meta['payhero_reference'] ?? '',
+            ], (float) $pass->amount);
+
+            if ($match) {
+                $meta['payment_details'] = array_merge(
+                    is_array($meta['payment_details'] ?? null) ? $meta['payment_details'] : [],
+                    self::buildPaymentDetails($match['raw'], $meta['stk_phone'] ?? $pass->buyer_phone, $match['receipt']),
+                    ['verified_via' => 'payhero_reconcile']
+                );
+                $meta['stk_status'] = 'paid';
+                $meta['stk_error'] = null;
+
+                $pass->update([
+                    'status' => $pass->status === 'revoked' ? 'revoked' : 'paid',
+                    'external_reference' => $match['receipt'],
+                    'paid_at' => $pass->paid_at ?? now(),
+                    'metadata' => $meta,
+                ]);
+
+                $summary['verified_passes']++;
+                $summary['verified_refs'][] = $pass->order_reference.' ('.$match['receipt'].')';
+            } elseif ($deleteUnverified && $apiReachable) {
+                $summary['deleted_refs'][] = $pass->order_reference;
+                $summary['deleted_passes']++;
+                $pass->delete();
+            }
+        });
+
+        // 2. Reconcile Event Ticket Orders
+        EventTicketOrder::where('gateway_code', 'payhero')->each(function (EventTicketOrder $order) use ($findMatch, $deleteUnverified, $apiReachable, &$summary): void {
+            $meta = is_array($order->metadata) ? $order->metadata : [];
+            $match = $findMatch([
+                $order->order_reference,
+                $order->external_reference,
+                $order->checkout_request_id,
+            ], (float) $order->total_amount);
+
+            if ($match) {
+                $meta['stk_status'] = 'paid';
+                $meta['stk_error'] = null;
+                $meta['payhero_verified_at'] = now()->toDateTimeString();
+                $order->update(['metadata' => $meta]);
+
+                if ($order->status !== 'paid' || ! $order->tickets()->exists()) {
+                    app(TicketFulfillmentService::class)->fulfillOrder($order, $match['receipt']);
+                } else {
+                    $order->update(['external_reference' => $match['receipt']]);
+                }
+
+                $summary['verified_orders']++;
+                $summary['verified_refs'][] = $order->order_reference.' ('.$match['receipt'].')';
+            } elseif ($deleteUnverified && $apiReachable) {
+                $summary['deleted_refs'][] = $order->order_reference;
+                $summary['deleted_orders']++;
+                $order->tickets()->delete();
+                $order->delete();
+            }
+        });
+
+        // 3. Reconcile Donations
+        Donation::where('gateway_code', 'payhero')->each(function (Donation $donation) use ($findMatch, $deleteUnverified, $apiReachable, &$summary): void {
+            $meta = is_array($donation->metadata) ? $donation->metadata : [];
+            $match = $findMatch([
+                $donation->transaction_reference,
+                $donation->external_reference,
+                $meta['payhero_reference'] ?? '',
+            ], (float) $donation->amount);
+
+            if ($match) {
+                $meta['stk_status'] = 'paid';
+                $meta['stk_error'] = null;
+                $meta['payhero_verified_at'] = now()->toDateTimeString();
+
+                $donation->update([
+                    'status' => 'completed',
+                    'external_reference' => $match['receipt'],
+                    'paid_at' => $donation->paid_at ?? now(),
+                    'metadata' => $meta,
+                ]);
+
+                $summary['verified_donations']++;
+                $summary['verified_refs'][] = $donation->transaction_reference.' ('.$match['receipt'].')';
+            } elseif ($deleteUnverified && $apiReachable) {
+                $summary['deleted_refs'][] = $donation->transaction_reference;
+                $summary['deleted_donations']++;
+                $donation->delete();
+            }
+        });
+
+        return $summary;
     }
 }

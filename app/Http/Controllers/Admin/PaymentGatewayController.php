@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
+use App\Services\PayHeroService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -108,5 +109,24 @@ class PaymentGatewayController extends Controller
 
         return redirect()->route('admin.payment-gateways.index')
             ->with('success', "Payment gateway '{$paymentGateway->name}' switched to {$mode}.");
+    }
+
+    /**
+     * Reconcile PayHero transactions against live PayHero ledger and delete unverified records.
+     */
+    public function reconcilePayHero(PayHeroService $payHeroService): RedirectResponse
+    {
+        $summary = $payHeroService->reconcileRecords(deleteUnverified: true);
+
+        if (! $summary['api_reachable']) {
+            return redirect()->route('admin.payment-gateways.index')
+                ->with('error', 'Could not reach PayHero API to validate transactions. No records were modified.');
+        }
+
+        $verifiedTotal = $summary['verified_passes'] + $summary['verified_orders'] + $summary['verified_donations'];
+        $deletedTotal = $summary['deleted_passes'] + $summary['deleted_orders'] + $summary['deleted_donations'];
+
+        return redirect()->route('admin.payment-gateways.index')
+            ->with('success', "PayHero audit complete: verified {$verifiedTotal} real transaction(s) and deleted {$deletedTotal} unvalidated record(s).");
     }
 }

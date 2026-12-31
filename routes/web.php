@@ -179,6 +179,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/payment-gateways/{paymentGateway}', [PaymentGatewayController::class, 'update'])->name('payment-gateways.update');
             Route::patch('/payment-gateways/{paymentGateway}/toggle-active', [PaymentGatewayController::class, 'toggleActive'])->name('payment-gateways.toggle-active');
             Route::patch('/payment-gateways/{paymentGateway}/toggle-mode', [PaymentGatewayController::class, 'toggleMode'])->name('payment-gateways.toggle-mode');
+            Route::post('/payment-gateways/payhero/reconcile', [PaymentGatewayController::class, 'reconcilePayHero'])->name('payment-gateways.reconcile-payhero');
 
             // Security & Penetration Firewall Center
             Route::get('/security', [SecurityController::class, 'index'])->name('security.index');
