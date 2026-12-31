@@ -698,6 +698,7 @@ class SodStreamController extends Controller
             : $defaultExpiry;
 
         $wasAlreadyPaid = $pass->status === 'paid';
+        $isFreeUnlock = $pass->isFreePass();
         $deviceKey = Str::random(64);
         $pass->update([
             'status' => 'paid',
@@ -709,7 +710,7 @@ class SodStreamController extends Controller
             'expires_at' => $expiresAt,
         ]);
 
-        if (! $wasAlreadyPaid) {
+        if (! $wasAlreadyPaid && ! $isFreeUnlock) {
             $this->sendConfirmationNotifications($pass);
         }
 
@@ -727,9 +728,15 @@ class SodStreamController extends Controller
             sameSite: 'lax'
         );
 
-        $message = $stream->isScheduledUpcoming()
-            ? 'Payment confirmed! Your pass is reserved on this device and will stay valid through the event day.'
-            : 'Payment confirmed! Your stream is unlocked on this device.';
+        if ($isFreeUnlock) {
+            $message = $stream->isScheduledUpcoming()
+                ? 'Stream access reserved on this device.'
+                : 'Stream unlocked on this device.';
+        } else {
+            $message = $stream->isScheduledUpcoming()
+                ? 'Payment confirmed! Your pass is reserved on this device and will stay valid through the event day.'
+                : 'Payment confirmed! Your stream is unlocked on this device.';
+        }
 
         return redirect()->route('sod.show', $stream->slug)
             ->withCookie($cookie)
@@ -750,7 +757,7 @@ class SodStreamController extends Controller
         $emailSent = false;
         $smsSent = false;
 
-        if (! $stream) {
+        if (! $stream || $pass->status !== 'paid' || $pass->isFreePass()) {
             return ['email' => false, 'sms' => false];
         }
 

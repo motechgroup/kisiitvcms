@@ -640,6 +640,11 @@ class LiveStreamController extends Controller
     {
         abort_unless($pass->live_stream_id === $liveStream->id, 404);
 
+        if ($pass->status !== 'paid' || $pass->isFreePass()) {
+            return redirect()->back()
+                ->with('error', "Confirmation emails and SMS passes are only sent for paid SOD orders ({$pass->order_reference}).");
+        }
+
         $result = $sodController->sendConfirmationNotifications($pass);
 
         $channels = [];

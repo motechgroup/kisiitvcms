@@ -1765,4 +1765,107 @@ class SodStreamTest extends TestCase
             ->assertOk()
             ->assertSee('freeToPaid7');
     }
+
+    public function test_free_sod_does_not_send_confirmation_email_or_sms_ticket_unless_paid(): void
+    {
+        Mail::fake();
+
+        $smsMessages = [];
+        $this->app->instance(SmsService::class, new class($smsMessages) extends SmsService
+        {
+            public function __construct(public array &$captured) {}
+
+            public function send(string $phone, string $message): bool
+            {
+                $this->captured[] = ['phone' => $phone, 'message' => $message];
+
+                return true;
+            }
+        });
+
+        Http::fake([
+            'https://api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://checkout.paystack.com/paid-after-free'],
+            ], 200),
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => ['status' => 'success'],
+            ], 200),
+        ]);
+
+        $paystack = PaymentGateway::where('code', 'paystack')->firstOrFail();
+        $paystack->update(['secret_key' => 'sk_test_free_vs_paid_notify', 'is_active' => true]);
+
+        // 1. Admin creates a FREE SOD stream (sod_price = 0)
+        $stream = LiveStream::factory()->create([
+            'title' => 'Free Community Broadcast',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=freeNoMail1',
+            'embed_url' => 'https://www.youtube.com/embed/freeNoMail1',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 0,
+            'sod_currency' => 'KES',
+        ]);
+
+        // Viewer unlocks free SOD with both email and phone -> NO confirmation email or SMS ticket sent
+        $this->post(route('sod.purchase', $stream->slug), [
+            'buyer_name' => 'Free Viewer',
+            'buyer_email' => 'freefan@example.com',
+            'buyer_phone' => '0712345678',
+        ])->assertRedirect(route('sod.show', $stream->slug));
+
+        $freePass = StreamAccessPass::where('buyer_email', 'freefan@example.com')->firstOrFail();
+        Mail::assertNothingSent();
+        $this->assertCount(0, $smsMessages);
+
+        // Admin cannot trigger confirmation email/SMS resend on free pass
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.passes.resend', [$stream, $freePass]))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        Mail::assertNothingSent();
+        $this->assertCount(0, $smsMessages);
+
+        // 2. Admin activates payment (KES 300)
+        $this->actingAs($this->superAdmin)->put(route('admin.streams.update', $stream), [
+            'title' => 'Free Community Broadcast',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=freeNoMail1',
+            'embed_url' => 'https://www.youtube.com/embed/freeNoMail1',
+            'status' => 'live',
+            'is_active' => 1,
+            'is_sod' => 1,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ])->assertRedirect(route('admin.streams.index'));
+
+        // Initiating checkout (pending, NOT paid yet) does NOT send email or SMS
+        auth()->logout();
+        $this->post(route('sod.purchase', $stream->slug), [
+            'buyer_name' => 'Paying Fan',
+            'buyer_email' => 'payingfan@example.com',
+            'buyer_phone' => '0722334455',
+            'gateway_code' => 'paystack',
+        ])->assertRedirect('https://checkout.paystack.com/paid-after-free');
+
+        Mail::assertNothingSent();
+        $this->assertCount(0, $smsMessages);
+
+        $paidPass = StreamAccessPass::where('buyer_email', 'payingfan@example.com')->firstOrFail();
+        $this->assertSame('pending', $paidPass->status);
+
+        // 3. Only once payment is verified via Paystack callback -> confirmation email and SMS ticket ARE sent
+        $this->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => $paidPass->order_reference,
+        ]))->assertRedirect(route('sod.show', $stream->slug));
+
+        Mail::assertSent(SodPassConfirmationMail::class, 1);
+        $this->assertCount(1, $smsMessages);
+        $this->assertSame('+254722334455', $smsMessages[0]['phone']);
+    }
 }
