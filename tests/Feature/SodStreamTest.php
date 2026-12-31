@@ -2461,12 +2461,17 @@ class SodStreamTest extends TestCase
         $vipPass->refresh();
         $this->assertSame(1, $vipPass->paymentDetails()['multi_device_blocked_count']);
 
-        // Admin dashboard reports the lock and multi-device block attempt
+        // Admin dashboard manages the private share link separately WITHOUT populating active watching, devices, locations, or subscriber watch list
         $this->actingAs($this->superAdmin)
             ->get(route('admin.streams.sod', $stream))
             ->assertOk()
             ->assertSee('Active (1 Device)')
-            ->assertSee('1 multi-device block');
+            ->assertSee('1 multi-device block')
+            ->assertViewHas('watchingNowCount', 0)
+            ->assertViewHas('activeSubscribersCount', 0)
+            ->assertViewHas('deviceAnalytics', fn ($devices) => $devices->isEmpty())
+            ->assertViewHas('locationAnalytics', fn ($locs) => $locs->isEmpty())
+            ->assertViewHas('passes', fn ($passes) => $passes->total() === 0);
 
         // 5. Admin can reset the device lock so a replacement device can claim it
         $this->actingAs($this->superAdmin)

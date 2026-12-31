@@ -505,33 +505,31 @@ class LiveStreamController extends Controller
         $grossPaidRevenue = (float) $paidPasses->sum('amount');
         $pendingAmount = (float) $pendingPasses->sum('amount');
         $revokedAmount = (float) $revokedPasses->sum('amount');
-        $activePaidPasses = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive());
+        $activePaidPasses = $paidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive());
         $activeSubscribersCount = $activePaidPasses->count();
         $boundDevicesCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => filled($pass->device_fingerprint_hash))->count();
 
         $liveCutoff = now()->subMinutes(2);
         $recentCutoff = now()->subMinutes(15);
 
-        $watchingNowPasses = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isWatchingNow(2));
+        $watchingNowPasses = $checkoutPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isWatchingNow(2));
         $watchingNowCount = $watchingNowPasses->count();
-        $vipWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isAdminShareLink())->count();
-        $paidWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => ! $pass->isFreePass() && ! $pass->isAdminShareLink())->count();
-        $authorizedWatchingNowCount = $paidWatchingNowCount + $vipWatchingNowCount;
-        $unpaidOrFreeWatchingCount = $watchingNowCount - $authorizedWatchingNowCount;
-        $recentlyRevokedWatchingCount = $allPasses
+        $paidWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => ! $pass->isFreePass())->count();
+        $unpaidOrFreeWatchingCount = $watchingNowCount - $paidWatchingNowCount;
+        $recentlyRevokedWatchingCount = $checkoutPasses
             ->filter(fn (StreamAccessPass $pass): bool => $pass->status === 'revoked'
                 && $pass->last_watched_at !== null
                 && $pass->last_watched_at->greaterThanOrEqualTo($liveCutoff))
             ->count();
         $watchedLast15mCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null && $pass->last_watched_at->greaterThanOrEqualTo($recentCutoff))->count();
         $watchedEverCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null)->count();
-        $paymentCoveragePercent = $watchingNowCount > 0 ? round(($authorizedWatchingNowCount / $watchingNowCount) * 100, 1) : 100.0;
+        $paymentCoveragePercent = $watchingNowCount > 0 ? round(($paidWatchingNowCount / $watchingNowCount) * 100, 1) : 100.0;
         $locationMismatchCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => (bool) ($pass->paymentDetails()['location_mismatch'] ?? false))->count();
 
         $totalAttempts = $checkoutPasses->count();
         $conversionRate = $totalAttempts > 0 ? round(($paidPasses->count() / $totalAttempts) * 100, 1) : 0.0;
 
-        $locationAnalytics = $allPasses
+        $locationAnalytics = $checkoutPasses
             ->groupBy(function (StreamAccessPass $pass): string {
                 $details = $pass->paymentDetails();
 
@@ -577,7 +575,7 @@ class LiveStreamController extends Controller
             ->sortByDesc('paid_count')
             ->values();
 
-        $liveDevices = $allPasses
+        $liveDevices = $checkoutPasses
             ->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null || filled($pass->device_fingerprint_hash))
             ->sortByDesc(fn (StreamAccessPass $pass): int => $pass->last_watched_at?->timestamp ?? ($pass->paid_at?->timestamp ?? $pass->id))
             ->take(20)
@@ -613,6 +611,7 @@ class LiveStreamController extends Controller
         $nowSql = now()->toDateTimeString();
 
         $passesQuery = $liveStream->accessPasses()
+            ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
             ->with(['user', 'paymentGateway'])
             ->orderByRaw(
                 "CASE
@@ -692,7 +691,6 @@ class LiveStreamController extends Controller
             'boundDevicesCount',
             'watchingNowCount',
             'paidWatchingNowCount',
-            'vipWatchingNowCount',
             'unpaidOrFreeWatchingCount',
             'recentlyRevokedWatchingCount',
             'watchedLast15mCount',

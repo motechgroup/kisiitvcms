@@ -527,9 +527,6 @@
             </a>
             <span class="text-[11px] text-slate-300 mt-0.5 block">
                 {{ $paidWatchingNowCount }} paid verified
-                @if($vipWatchingNowCount > 0)
-                    &middot; <span class="text-sky-300 font-semibold">{{ $vipWatchingNowCount }} shared link</span>
-                @endif
                 @if($unpaidOrFreeWatchingCount > 0)
                     &middot; <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'free_watching']) }}" class="text-rose-300 hover:underline font-bold">{{ $unpaidOrFreeWatchingCount }} free/unpaid</a>
                 @elseif($recentlyRevokedWatchingCount > 0)
