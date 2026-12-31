@@ -534,18 +534,34 @@ class LiveStreamController extends Controller
             ->sortByDesc('date')
             ->values();
 
+        $nowSql = now()->toDateTimeString();
+
         $passesQuery = $liveStream->accessPasses()
             ->with(['user', 'paymentGateway'])
-            ->latest('id');
+            ->orderByRaw(
+                "CASE
+                    WHEN status = 'paid' AND (expires_at IS NULL OR expires_at > ?) THEN 0
+                    WHEN status = 'paid' THEN 1
+                    WHEN status = 'pending' THEN 2
+                    ELSE 3
+                END ASC",
+                [$nowSql]
+            )
+            ->orderByDesc('paid_at')
+            ->orderByDesc('id');
 
         if ($statusFilter === 'paid') {
-            $passesQuery->where('status', 'paid');
+            $passesQuery->where('status', 'paid')
+                ->where(function ($query): void {
+                    $query->whereNull('expires_at')
+                        ->orWhere('expires_at', '>', now());
+                });
         } elseif ($statusFilter === 'pending') {
             $passesQuery->where('status', 'pending');
         } elseif ($statusFilter === 'revoked') {
             $passesQuery->where('status', 'revoked');
         } elseif ($statusFilter === 'expired') {
-            $passesQuery->where('status', 'paid')->whereNotNull('expires_at')->where('expires_at', '<', now());
+            $passesQuery->where('status', 'paid')->whereNotNull('expires_at')->where('expires_at', '<=', now());
         }
 
         if ($search !== '') {

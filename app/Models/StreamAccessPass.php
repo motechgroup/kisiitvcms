@@ -141,6 +141,13 @@ class StreamAccessPass extends Model
             ?? ($meta['stk_phone'] ?? null)
             ?? $this->buyer_phone;
 
+        $countryCode = strtoupper(trim((string) ($meta['pricing_country'] ?? ($stored['country_code'] ?? 'KE')))) ?: 'KE';
+        $countryName = self::resolveCountryName($countryCode);
+        $isIntl = (bool) ($meta['is_international_pricing'] ?? false);
+        $pricingTier = $this->isFreePass()
+            ? 'Free Access'
+            : ($isIntl ? 'International Rate' : 'Kenya Local Rate');
+
         return array_merge([
             'provider' => $this->gateway_code,
             'channel' => $channel !== '' ? $channel : null,
@@ -151,11 +158,76 @@ class StreamAccessPass extends Model
             'receipt_number' => $stored['receipt_number'] ?? $this->external_reference,
             'mobile_money_number' => $phone,
             'customer_email' => $stored['customer_email'] ?? $this->buyer_email,
-            'pricing_country' => $meta['pricing_country'] ?? ($stored['country_code'] ?? null),
-            'is_international_pricing' => (bool) ($meta['is_international_pricing'] ?? false),
+            'pricing_country' => $countryCode,
+            'country_label' => $countryName !== '' ? "{$countryName} ({$countryCode})" : $countryCode,
+            'is_international_pricing' => $isIntl,
+            'pricing_tier' => $pricingTier,
+            'ip_address' => $stored['ip_address'] ?? ($meta['buyer_ip'] ?? null),
+            'device_summary' => self::summarizeUserAgent((string) ($meta['user_agent'] ?? '')),
+            'initiated_at' => $meta['initiated_at'] ?? null,
             'fees' => $stored['fees'] ?? null,
             'net_amount' => $stored['net_amount'] ?? null,
         ], $stored);
+    }
+
+    protected static function resolveCountryName(string $code): string
+    {
+        $common = [
+            'KE' => 'Kenya',
+            'US' => 'United States',
+            'GB' => 'United Kingdom',
+            'UK' => 'United Kingdom',
+            'CA' => 'Canada',
+            'AU' => 'Australia',
+            'DE' => 'Germany',
+            'AE' => 'United Arab Emirates',
+            'UG' => 'Uganda',
+            'TZ' => 'Tanzania',
+            'RW' => 'Rwanda',
+            'ZA' => 'South Africa',
+            'NG' => 'Nigeria',
+        ];
+
+        if (isset($common[$code])) {
+            return $common[$code];
+        }
+
+        if (class_exists(\Locale::class)) {
+            $name = \Locale::getDisplayRegion('-'.$code, 'en');
+            if (is_string($name) && $name !== '' && strtoupper($name) !== $code) {
+                return $name;
+            }
+        }
+
+        return '';
+    }
+
+    protected static function summarizeUserAgent(string $ua): string
+    {
+        if (trim($ua) === '') {
+            return 'Not recorded';
+        }
+
+        $os = match (true) {
+            stripos($ua, 'iPhone') !== false => 'iPhone (iOS)',
+            stripos($ua, 'iPad') !== false => 'iPad (iPadOS)',
+            stripos($ua, 'Android') !== false => 'Android',
+            stripos($ua, 'Macintosh') !== false || stripos($ua, 'Mac OS') !== false => 'macOS',
+            stripos($ua, 'Windows') !== false => 'Windows',
+            stripos($ua, 'Linux') !== false => 'Linux',
+            default => 'Device',
+        };
+
+        $browser = match (true) {
+            stripos($ua, 'Edg/') !== false => 'Edge',
+            stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera') !== false => 'Opera',
+            stripos($ua, 'Chrome/') !== false || stripos($ua, 'CriOS/') !== false => 'Chrome',
+            stripos($ua, 'Firefox/') !== false || stripos($ua, 'FxiOS/') !== false => 'Firefox',
+            stripos($ua, 'Safari/') !== false => 'Safari',
+            default => 'Browser',
+        };
+
+        return "{$browser} on {$os}";
     }
 
     /**

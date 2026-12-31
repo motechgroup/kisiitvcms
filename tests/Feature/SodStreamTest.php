@@ -2100,4 +2100,115 @@ class SodStreamTest extends TestCase
             ->assertSee('Details')
             ->assertSee('Sync Live Details from Gateway');
     }
+
+    public function test_sod_report_sorts_confirmed_paid_first_and_filters_paid_active_cleanly_with_audit_details(): void
+    {
+        $stream = LiveStream::factory()->create([
+            'title' => 'Ordering & Filter Verification',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=orderCheck1',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+            'sod_international_price' => 10,
+            'sod_international_currency' => 'USD',
+        ]);
+
+        // Create older active paid pass, expired paid pass, newer pending pass, and revoked pass
+        $activePaid = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-ACTIVE001',
+            'buyer_name' => 'Active Buyer',
+            'amount' => 10,
+            'currency' => 'USD',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'paid_at' => now()->subHours(2),
+            'expires_at' => now()->addDay(),
+            'metadata' => [
+                'pricing_country' => 'US',
+                'is_international_pricing' => true,
+                'buyer_ip' => '8.8.8.8',
+                'user_agent' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1',
+            ],
+        ]);
+
+        $expiredPaid = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-EXPIRED02',
+            'buyer_name' => 'Expired Buyer',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'paid_at' => now()->subDays(3),
+            'expires_at' => now()->subDay(),
+        ]);
+
+        $newestPending = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-PENDING03',
+            'buyer_name' => 'Pending Attempt',
+            'amount' => 300,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $revokedPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'free',
+            'order_reference' => 'KTV-SOD-REVOKED04',
+            'buyer_name' => 'Revoked Free',
+            'amount' => 0,
+            'currency' => 'KES',
+            'status' => 'revoked',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        // Audit helpers format country, pricing tier, and user agent cleanly
+        $audit = $activePaid->paymentDetails();
+        $this->assertSame('United States (US)', $audit['country_label']);
+        $this->assertSame('International Rate', $audit['pricing_tier']);
+        $this->assertSame('8.8.8.8', $audit['ip_address']);
+        $this->assertSame('Safari on iPhone (iOS)', $audit['device_summary']);
+
+        // Default list orders Active/Paid FIRST -> Expired Paid -> Pending -> Revoked
+        $defaultResp = $this->actingAs($this->superAdmin)->get(route('admin.streams.sod', $stream));
+        $defaultResp->assertOk();
+        $defaultResp->assertSeeInOrder([
+            'KTV-SOD-ACTIVE001',
+            'KTV-SOD-EXPIRED02',
+            'KTV-SOD-PENDING03',
+            'KTV-SOD-REVOKED04',
+        ]);
+        $defaultResp->assertSee('United States (US)')
+            ->assertSee('International Rate')
+            ->assertSee('Safari on iPhone (iOS)');
+
+        // Filtering status=paid ('Paid / Active') excludes pending, revoked, AND expired passes
+        $paidFilterResp = $this->actingAs($this->superAdmin)->get(route('admin.streams.sod', [
+            'liveStream' => $stream,
+            'status' => 'paid',
+        ]));
+        $paidFilterResp->assertOk()
+            ->assertSee('KTV-SOD-ACTIVE001')
+            ->assertDontSee('KTV-SOD-EXPIRED02')
+            ->assertDontSee('KTV-SOD-PENDING03')
+            ->assertDontSee('KTV-SOD-REVOKED04');
+
+        // Filtering status=expired returns the expired pass cleanly
+        $expiredFilterResp = $this->actingAs($this->superAdmin)->get(route('admin.streams.sod', [
+            'liveStream' => $stream,
+            'status' => 'expired',
+        ]));
+        $expiredFilterResp->assertOk()
+            ->assertSee('KTV-SOD-EXPIRED02')
+            ->assertDontSee('KTV-SOD-ACTIVE001');
+    }
 }

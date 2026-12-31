@@ -423,6 +423,7 @@
                 'paid_at_eat' => $pass->paid_at?->timezone('Africa/Nairobi')->format('M j, Y g:i A') ?? '—',
                 'last_watched_eat' => $pass->last_watched_at ? $pass->last_watched_at->timezone('Africa/Nairobi')->format('M j, Y g:i A').' ('.$pass->last_watched_at->diffForHumans().')' : '—',
                 'expires_at_eat' => $pass->expires_at?->timezone('Africa/Nairobi')->format('M j, Y g:i A') ?? '—',
+                'synced_at_eat' => isset($details['synced_at']) ? \Illuminate\Support\Carbon::parse($details['synced_at'])->timezone('Africa/Nairobi')->format('M j, Y g:i A') : null,
                 'sync_url' => route('admin.streams.sod.passes.sync', [$liveStream, $pass]),
                 'can_sync' => in_array($pass->gateway_code, ['paystack', 'mpesa'], true),
                 'details' => $details,
@@ -447,37 +448,59 @@
         }"
         x-effect="document.body.classList.toggle('overflow-hidden', detailModalOpen)"
         @keydown.escape.window="detailModalOpen = false">
-        <div class="p-4 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 font-headline">
-                    SOD Subscribers &amp; Access Control
-                </h3>
-                <p class="text-[11px] text-slate-500">
-                    Click any order reference or <strong>Details</strong> to inspect full payment channel (M-Pesa, Visa/Mastercard, Bank, Fees) or sync live from Paystack.
-                </p>
+        <div class="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 font-headline">
+                        SOD Subscribers &amp; Access Control
+                    </h3>
+                    <p class="text-[11px] text-slate-500">
+                        Confirmed/active payments appear first. Click any row or <strong>Details</strong> to audit payment channel (M-Pesa, Card, Bank), location, IP, device, and timestamps.
+                    </p>
+                </div>
+
+                <form method="GET" action="{{ route('admin.streams.sod', $liveStream) }}" class="flex flex-wrap items-center gap-2">
+                    <input type="text" name="search" value="{{ $search }}"
+                        placeholder="Search name, phone, email, ref..."
+                        class="px-3 py-1.5 text-xs border border-slate-300 rounded bg-white focus:border-[#1b52bc] outline-none w-56">
+                    <select name="status" class="px-3 py-1.5 text-xs border border-slate-300 rounded bg-white focus:border-[#1b52bc] outline-none">
+                        <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All Statuses</option>
+                        <option value="paid" {{ $statusFilter === 'paid' ? 'selected' : '' }}>Paid / Active</option>
+                        <option value="pending" {{ $statusFilter === 'pending' ? 'selected' : '' }}>Pending</option>
+                        <option value="expired" {{ $statusFilter === 'expired' ? 'selected' : '' }}>Expired</option>
+                        <option value="revoked" {{ $statusFilter === 'revoked' ? 'selected' : '' }}>Revoked</option>
+                    </select>
+                    <button type="submit"
+                        class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold uppercase tracking-wider rounded cursor-pointer">
+                        Filter
+                    </button>
+                    @if($search !== '' || $statusFilter !== 'all')
+                        <a href="{{ route('admin.streams.sod', $liveStream) }}" class="text-xs text-slate-500 hover:underline px-1">
+                            Reset
+                        </a>
+                    @endif
+                </form>
             </div>
 
-            <form method="GET" action="{{ route('admin.streams.sod', $liveStream) }}" class="flex flex-wrap items-center gap-2">
-                <input type="text" name="search" value="{{ $search }}"
-                    placeholder="Search name, phone, email, ref..."
-                    class="px-3 py-1.5 text-xs border border-slate-300 rounded bg-white focus:border-[#1b52bc] outline-none w-56">
-                <select name="status" class="px-3 py-1.5 text-xs border border-slate-300 rounded bg-white focus:border-[#1b52bc] outline-none">
-                    <option value="all" {{ $statusFilter === 'all' ? 'selected' : '' }}>All Statuses</option>
-                    <option value="paid" {{ $statusFilter === 'paid' ? 'selected' : '' }}>Paid / Active</option>
-                    <option value="revoked" {{ $statusFilter === 'revoked' ? 'selected' : '' }}>Revoked</option>
-                    <option value="pending" {{ $statusFilter === 'pending' ? 'selected' : '' }}>Pending</option>
-                    <option value="expired" {{ $statusFilter === 'expired' ? 'selected' : '' }}>Expired</option>
-                </select>
-                <button type="submit"
-                    class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold uppercase tracking-wider rounded cursor-pointer">
-                    Filter
-                </button>
-                @if($search !== '' || $statusFilter !== 'all')
-                    <a href="{{ route('admin.streams.sod', $liveStream) }}" class="text-xs text-slate-500 hover:underline px-1">
-                        Reset
-                    </a>
-                @endif
-            </form>
+            <!-- 1-Click Status Tabs -->
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'all', 'search' => $search]) }}"
+                    class="px-2.5 py-1 rounded font-bold border transition {{ $statusFilter === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300 hover:border-slate-500' }}">
+                    All ({{ $totalAttempts }})
+                </a>
+                <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'paid', 'search' => $search]) }}"
+                    class="px-2.5 py-1 rounded font-bold border transition {{ $statusFilter === 'paid' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-emerald-700 border-emerald-200 hover:border-emerald-400' }}">
+                    Paid / Active ({{ $activeSubscribersCount }})
+                </a>
+                <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'pending', 'search' => $search]) }}"
+                    class="px-2.5 py-1 rounded font-bold border transition {{ $statusFilter === 'pending' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-amber-800 border-amber-200 hover:border-amber-400' }}">
+                    Pending ({{ $pendingPasses->count() }})
+                </a>
+                <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'revoked', 'search' => $search]) }}"
+                    class="px-2.5 py-1 rounded font-bold border transition {{ $statusFilter === 'revoked' ? 'bg-red-700 text-white border-red-700' : 'bg-white text-red-700 border-red-200 hover:border-red-400' }}">
+                    Revoked ({{ $revokedPasses->count() }})
+                </a>
+            </div>
         </div>
 
         <div class="overflow-x-auto">
@@ -500,9 +523,9 @@
                             $displayPhone = $pass->paymentDetails()['mobile_money_number'] ?? $pass->buyer_phone;
                             $displayEmail = $pass->paymentDetails()['customer_email'] ?? $pass->buyer_email;
                         @endphp
-                        <tr class="hover:bg-slate-50 transition">
+                        <tr @click="openPass({{ $pass->id }})" class="hover:bg-blue-50/40 transition cursor-pointer">
                             <td class="py-3 px-4">
-                                <button type="button" @click="openPass({{ $pass->id }})"
+                                <button type="button" @click.stop="openPass({{ $pass->id }})"
                                     class="font-mono font-bold text-[#0151d6] hover:underline text-left cursor-pointer">
                                     {{ $pass->order_reference }}
                                 </button>
@@ -564,14 +587,14 @@
                                     @endif
                                 </div>
                                 <div class="text-[10px] text-slate-400">
-                                    Paid: {{ $pass->paid_at ? $pass->paid_at->format('M d, H:i') : '—' }}
+                                    Paid: {{ $pass->paid_at ? $pass->paid_at->timezone('Africa/Nairobi')->format('M d, H:i') : '—' }}
                                     @if($pass->last_watched_at)
                                         &middot; Watched: {{ $pass->last_watched_at->diffForHumans() }}
                                     @endif
                                 </div>
                             </td>
 
-                            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                            <td @click.stop class="py-3 px-4 text-right whitespace-nowrap space-x-1.5 cursor-default">
                                 <button type="button" @click="openPass({{ $pass->id }})"
                                     class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 text-white text-[10px] font-bold uppercase tracking-wider transition cursor-pointer">
                                     Details
@@ -682,7 +705,7 @@
                             </div>
                         </div>
 
-                        <!-- Payer & Device Information -->
+                        <!-- Payer, Location & Device Audit -->
                         <div class="border border-slate-200 divide-y divide-slate-100">
                             <div class="px-4 py-2.5 bg-slate-100 font-bold uppercase tracking-wider text-[10px] text-slate-600">
                                 Subscriber, Location &amp; Device Audit
@@ -692,14 +715,18 @@
                                     <div><span class="text-slate-400">Name:</span> <strong class="text-slate-900" x-text="activePass.buyer_name"></strong></div>
                                     <div><span class="text-slate-400">Phone / M-Pesa No:</span> <strong class="text-slate-900 font-mono" x-text="activePass.buyer_phone || '—'"></strong></div>
                                     <div><span class="text-slate-400">Email:</span> <strong class="text-slate-900" x-text="activePass.buyer_email || '—'"></strong></div>
-                                    <div><span class="text-slate-400">Region / IP:</span> <strong class="text-slate-900 font-mono" x-text="(activePass.details.pricing_country || activePass.details.country_code || 'KE') + (activePass.details.ip_address ? ' · ' + activePass.details.ip_address : '')"></strong></div>
+                                    <div><span class="text-slate-400">Location:</span> <strong class="text-slate-900" x-text="activePass.details.country_label || 'Kenya (KE)'"></strong></div>
+                                    <div><span class="text-slate-400">Pricing Tier:</span> <strong class="text-slate-900" x-text="activePass.details.pricing_tier || 'Standard'"></strong></div>
+                                    <div><span class="text-slate-400">IP Address:</span> <strong class="text-slate-900 font-mono" x-text="activePass.details.ip_address || '—'"></strong></div>
                                 </div>
                                 <div class="p-3.5 space-y-2">
                                     <div><span class="text-slate-400">Device Lock:</span> <strong :class="activePass.device_bound ? 'text-emerald-700' : 'text-slate-500'" x-text="activePass.device_bound ? 'Locked to Buyer Browser' : 'Not Bound Yet'"></strong></div>
-                                    <div><span class="text-slate-400">Created:</span> <strong class="text-slate-900" x-text="activePass.created_at_eat"></strong></div>
-                                    <div><span class="text-slate-400">Paid At:</span> <strong class="text-slate-900" x-text="activePass.paid_at_eat"></strong></div>
-                                    <div><span class="text-slate-400">Last Watched:</span> <strong class="text-slate-900" x-text="activePass.last_watched_eat"></strong></div>
-                                    <div><span class="text-slate-400">Expires:</span> <strong class="text-slate-900" x-text="activePass.expires_at_eat"></strong></div>
+                                    <div><span class="text-slate-400">Browser / OS:</span> <strong class="text-slate-900" x-text="activePass.details.device_summary || '—'"></strong></div>
+                                    <div><span class="text-slate-400">Initiated (EAT):</span> <strong class="text-slate-900" x-text="activePass.created_at_eat"></strong></div>
+                                    <div><span class="text-slate-400">Paid At (EAT):</span> <strong class="text-slate-900" x-text="activePass.paid_at_eat"></strong></div>
+                                    <div><span class="text-slate-400">Last Watched (EAT):</span> <strong class="text-slate-900" x-text="activePass.last_watched_eat"></strong></div>
+                                    <div><span class="text-slate-400">Expires (EAT):</span> <strong class="text-slate-900" x-text="activePass.expires_at_eat"></strong></div>
+                                    <div x-show="activePass.synced_at_eat"><span class="text-slate-400">Gateway Synced:</span> <strong class="text-slate-700" x-text="activePass.synced_at_eat"></strong></div>
                                 </div>
                             </div>
                         </div>

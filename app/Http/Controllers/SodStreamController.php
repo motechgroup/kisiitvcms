@@ -186,6 +186,9 @@ class SodStreamController extends Controller
             'metadata' => [
                 'pricing_country' => $countryCode,
                 'is_international_pricing' => $pricing['is_international'],
+                'buyer_ip' => $this->geoLocationService->resolveClientIp($request) ?? $request->ip(),
+                'user_agent' => Str::limit((string) $request->userAgent(), 220),
+                'initiated_at' => now()->toDateTimeString(),
             ],
         ]);
 
