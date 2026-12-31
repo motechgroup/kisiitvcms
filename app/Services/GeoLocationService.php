@@ -12,14 +12,14 @@ class GeoLocationService
      * Resolve the visitor's 2-letter ISO country code from proxy/CDN headers or cached GeoIP lookup.
      * Falls back to 'KE' for private/loopback IPs or when external lookups are unavailable.
      */
-    public function resolveCountryCode(Request $request): string
+    public function resolveCountryCode(Request $request, bool $allowExternalLookup = true): string
     {
         $memoized = $request->attributes->get('_kisiitv_geo_country');
         if (is_string($memoized) && $memoized !== '') {
             return $memoized;
         }
 
-        $code = $this->detectCountryCode($request);
+        $code = $this->detectCountryCode($request, $allowExternalLookup);
         $request->attributes->set('_kisiitv_geo_country', $code);
 
         return $code;
@@ -61,7 +61,7 @@ class GeoLocationService
         return $this->isPublicIp($requestIp) && $requestIp !== $serverAddr ? $requestIp : null;
     }
 
-    protected function detectCountryCode(Request $request): string
+    protected function detectCountryCode(Request $request, bool $allowExternalLookup = true): string
     {
         foreach ([
             'CF-IPCountry',
@@ -100,12 +100,28 @@ class GeoLocationService
             }
         }
 
+        if (! $allowExternalLookup) {
+            return 'KE';
+        }
+
+        if (Cache::has('geoip_circuit_open_v1')) {
+            return 'KE';
+        }
+
         $resolved = $this->lookupIpCountry($ip);
         if ($resolved !== null) {
-            // Only cache confirmed GeoIP responses so transient network/rate-limit errors do not lock visitors on KE.
+            Cache::forget('geoip_consecutive_failures_v1');
             Cache::put($cacheKey, $resolved, now()->addHours(24));
 
             return $resolved;
+        }
+
+        // Trip a brief 60s circuit breaker only after repeated consecutive failures across requests
+        // so single transient hiccups still recover immediately on the next request.
+        $failures = (int) Cache::get('geoip_consecutive_failures_v1', 0) + 1;
+        Cache::put('geoip_consecutive_failures_v1', $failures, now()->addMinutes(2));
+        if ($failures >= 3) {
+            Cache::put('geoip_circuit_open_v1', true, now()->addSeconds(60));
         }
 
         return 'KE';
@@ -114,8 +130,8 @@ class GeoLocationService
     protected function lookupIpCountry(string $ip): ?string
     {
         try {
-            $primary = Http::connectTimeout(2)
-                ->timeout(3)
+            $primary = Http::connectTimeout(1)
+                ->timeout(2)
                 ->withHeaders(['User-Agent' => 'KisiiTV/1.0'])
                 ->acceptJson()
                 ->get("https://api.country.is/{$ip}");
@@ -131,8 +147,8 @@ class GeoLocationService
         }
 
         try {
-            $secondary = Http::connectTimeout(2)
-                ->timeout(3)
+            $secondary = Http::connectTimeout(1)
+                ->timeout(2)
                 ->withHeaders(['User-Agent' => 'KisiiTV/1.0'])
                 ->acceptJson()
                 ->get("https://ipwho.is/{$ip}", ['fields' => 'success,country_code']);
@@ -148,8 +164,8 @@ class GeoLocationService
         }
 
         try {
-            $tertiary = Http::connectTimeout(2)
-                ->timeout(3)
+            $tertiary = Http::connectTimeout(1)
+                ->timeout(2)
                 ->withHeaders(['User-Agent' => 'KisiiTV/1.0'])
                 ->accept('text/plain')
                 ->get("https://ipapi.co/{$ip}/country/");

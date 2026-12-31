@@ -6,12 +6,15 @@ use App\Models\BreakingNews;
 use App\Models\Category;
 use App\Models\Donation;
 use App\Models\DonationCampaign;
+use App\Models\EventTicketOrder;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\SiteSetting;
+use App\Models\StreamAccessPass;
 use App\Services\MpesaService;
 use App\Services\PaymentGatewayService;
 use App\Services\SecurityShieldService;
+use App\Services\TicketFulfillmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -353,6 +356,21 @@ class DonationController extends Controller
                         'external_reference' => $reference,
                         'paid_at' => now(),
                     ]);
+                }
+
+                // Settle SOD Stream Access Passes when Paystack charges via webhook (even if buyer closed tab after M-Pesa PIN)
+                $sodPass = StreamAccessPass::where('order_reference', $reference)->first();
+                if ($sodPass && $sodPass->status === 'pending') {
+                    app(SodStreamController::class)->markPaidFromPaystackPayload(
+                        $sodPass,
+                        (array) $request->input('data', [])
+                    );
+                }
+
+                // Settle Event Ticket Orders on Paystack webhook as well
+                $ticketOrder = EventTicketOrder::where('order_reference', $reference)->first();
+                if ($ticketOrder && $ticketOrder->status === 'pending') {
+                    app(TicketFulfillmentService::class)->fulfillOrder($ticketOrder, (string) $reference);
                 }
             }
         } elseif ($gateway === 'flutterwave') {

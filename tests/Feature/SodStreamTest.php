@@ -2520,4 +2520,165 @@ class SodStreamTest extends TestCase
             ->getJson(route('sod.heartbeat', $stream->slug))
             ->assertForbidden();
     }
+
+    public function test_paystack_webhook_and_admin_batch_sync_settle_pending_sod_passes_without_blocking(): void
+    {
+        Mail::fake();
+
+        $gateway = PaymentGateway::updateOrCreate(
+            ['code' => 'paystack'],
+            [
+                'name' => 'Paystack',
+                'provider_label' => 'Paystack',
+                'is_active' => true,
+                'is_test_mode' => false,
+                'public_key' => 'pk_live_test_key',
+                'secret_key' => 'sk_live_test_secret',
+                'currency' => 'KES',
+                'display_order' => 1,
+            ]
+        );
+
+        $stream = LiveStream::create([
+            'title' => 'Webhook & Batch Sync Concert',
+            'slug' => 'webhook-batch-sync-concert',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'is_active' => true,
+            'status' => 'live',
+            'is_sod' => true,
+            'sod_price' => 1000,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        $webhookPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'payment_gateway_id' => $gateway->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-WEBHOOK1',
+            'buyer_name' => 'SOD Viewer',
+            'amount' => 1000,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $batchPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'payment_gateway_id' => $gateway->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-BATCHPAY2',
+            'buyer_name' => 'SOD Viewer',
+            'amount' => 1000,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $abandonedPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'payment_gateway_id' => $gateway->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-ABANDON3',
+            'buyer_name' => 'SOD Viewer',
+            'amount' => 1000,
+            'currency' => 'KES',
+            'status' => 'pending',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        // 1. Live Paystack fallback checkout screen never shows manual bypass button; shows Verify Payment button
+        Http::fake([
+            'https://api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => ['status' => 'abandoned'],
+            ], 200),
+            'https://api.paystack.co/transaction*' => Http::response([
+                'status' => true,
+                'data' => [
+                    [
+                        'reference' => 'KTV-SOD-BATCHPAY2',
+                        'status' => 'success',
+                        'amount' => 100000,
+                        'currency' => 'KES',
+                        'channel' => 'mobile_money',
+                        'authorization' => [
+                            'channel' => 'mobile_money',
+                            'bank' => 'MPESA',
+                            'mobile_money_number' => '0722000111',
+                        ],
+                        'customer' => [
+                            'email' => 'batchbuyer@example.com',
+                            'first_name' => 'Batch',
+                            'last_name' => 'Buyer',
+                        ],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->get(route('sod.checkout', $abandonedPass->order_reference))
+            ->assertOk()
+            ->assertSee('Verify Payment &amp; Unlock Stream', false)
+            ->assertDontSee('Confirm Payment &amp; Watch Stream', false);
+
+        // 2. Signed Paystack webhook marks SOD pass paid immediately even before browser returns
+        $payload = json_encode([
+            'event' => 'charge.success',
+            'data' => [
+                'reference' => 'KTV-SOD-WEBHOOK1',
+                'status' => 'success',
+                'amount' => 100000,
+                'currency' => 'KES',
+                'channel' => 'mobile_money',
+                'authorization' => [
+                    'channel' => 'mobile_money',
+                    'bank' => 'MPESA',
+                    'mobile_money_number' => '0711999888',
+                ],
+                'customer' => [
+                    'email' => 'webhookbuyer@example.com',
+                    'first_name' => 'Webhook',
+                    'last_name' => 'Buyer',
+                ],
+            ],
+        ]);
+        $signature = hash_hmac('sha512', (string) $payload, 'sk_live_test_secret');
+
+        $this->call(
+            'POST',
+            route('paystack.webhook'),
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_X_PAYSTACK_SIGNATURE' => $signature,
+            ],
+            (string) $payload
+        )->assertOk()->assertJson(['status' => 'received']);
+
+        $webhookPass->refresh();
+        $this->assertSame('paid', $webhookPass->status);
+        $this->assertSame('webhookbuyer@example.com', $webhookPass->buyer_email);
+
+        // When webhook buyer lands on callback URL later, device binds cleanly
+        $this->get(route('sod.callback', [
+            'gateway' => 'paystack',
+            'reference' => 'KTV-SOD-WEBHOOK1',
+        ]))->assertRedirect(route('sod.show', $stream->slug));
+
+        $this->assertNotNull($webhookPass->fresh()->device_fingerprint_hash);
+
+        // 3. Admin batch sync settles KTV-SOD-BATCHPAY2 while leaving abandonedPass pending
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.sync-pending', $stream))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('paid', $batchPass->fresh()->status);
+        $this->assertSame('Batch Buyer', $batchPass->fresh()->buyer_name);
+        $this->assertSame('pending', $abandonedPass->fresh()->status);
+    }
 }

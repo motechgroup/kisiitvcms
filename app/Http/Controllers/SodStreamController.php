@@ -298,19 +298,42 @@ class SodStreamController extends Controller
     /**
      * Fallback manual/test checkout page for SOD when gateway is not hosted-redirect.
      */
-    public function checkout(StreamAccessPass $pass): View|RedirectResponse|Response
+    public function checkout(Request $request, StreamAccessPass $pass): View|RedirectResponse|Response
     {
         $pass->load(['liveStream', 'paymentGateway']);
 
+        if ($pass->status === 'revoked') {
+            return redirect()->route('sod.show', $pass->liveStream->slug)
+                ->with('error', 'This stream pass has been revoked by the administrator.');
+        }
+
         if ($pass->isPaidAndActive()) {
+            if ($pass->device_fingerprint_hash === null) {
+                return $this->bindPassToCurrentDeviceAndRedirect($request, $pass, $pass->external_reference ?: $pass->order_reference);
+            }
+
             return redirect()->route('sod.show', $pass->liveStream->slug);
+        }
+
+        $isLiveExternalGateway = $pass->paymentGateway
+            && ! $pass->paymentGateway->is_test_mode
+            && filled($pass->paymentGateway->secret_key);
+
+        // If user returned to fallback checkout page after paying via Paystack, verify automatically
+        if ($pass->status === 'pending' && $pass->gateway_code === 'paystack' && $pass->paymentGateway && filled($pass->paymentGateway->secret_key)) {
+            $txData = $this->gatewayService->verifyPaystackTransaction($pass->order_reference, $pass->paymentGateway);
+            if (is_array($txData)) {
+                $this->applyPaystackTransactionData($pass, $txData);
+
+                return $this->bindPassToCurrentDeviceAndRedirect($request, $pass->fresh(), $pass->order_reference);
+            }
         }
 
         $navCategories = Category::cachedNavCategories();
         $isMpesaCheckout = $pass->gateway_code === 'mpesa' && MpesaService::isCheckoutConfigured();
 
         return response()
-            ->view('live.sod-checkout', compact('pass', 'navCategories', 'isMpesaCheckout'))
+            ->view('live.sod-checkout', compact('pass', 'navCategories', 'isMpesaCheckout', 'isLiveExternalGateway'))
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
             ->header('X-LiteSpeed-Cache-Control', 'no-cache')
             ->header('Vary', 'CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code, Cookie');
@@ -541,30 +564,16 @@ class SodStreamController extends Controller
         $gw = PaymentGateway::where('code', $gateway)->first();
         $verified = false;
 
+        // If a webhook already confirmed payment while browser was redirecting, unlock immediately
+        if ($pass->isPaidAndActive() && $pass->device_fingerprint_hash === null) {
+            $verified = true;
+        }
+
         if ($gw && $gateway === 'paystack') {
             $txData = $this->gatewayService->verifyPaystackTransaction($reference, $gw);
-            $verified = $txData !== null;
-
-            if ($verified && is_array($txData)) {
-                $extracted = $this->gatewayService->extractPaystackPaymentDetails($txData);
-                $customerEmail = trim((string) data_get($txData, 'customer.email', ''));
-                $customerPhone = trim((string) (data_get($txData, 'customer.phone') ?: ($extracted['mobile_money_number'] ?? '')));
-                $customerName = trim((string) (data_get($txData, 'customer.first_name', '').' '.data_get($txData, 'customer.last_name', '')));
-                $meta = is_array($pass->metadata) ? $pass->metadata : [];
-                $meta['payment_details'] = $extracted;
-
-                $updates = ['metadata' => $meta];
-
-                if (blank($pass->buyer_email) && $customerEmail !== '' && ! str_ends_with(strtolower($customerEmail), '@kisiitv.co.ke')) {
-                    $updates['buyer_email'] = $customerEmail;
-                }
-                if (blank($pass->buyer_phone) && $customerPhone !== '') {
-                    $updates['buyer_phone'] = $this->smsService->normalizePhone($customerPhone);
-                }
-                if (($pass->buyer_name === 'SOD Viewer' || blank($pass->buyer_name)) && $customerName !== '') {
-                    $updates['buyer_name'] = $customerName;
-                }
-                $pass->update($updates);
+            if ($txData !== null) {
+                $verified = true;
+                $this->applyPaystackTransactionData($pass, $txData);
             }
         } elseif ($gw && $gateway === 'flutterwave') {
             $txId = (string) ($request->query('transaction_id') ?? '');
@@ -707,7 +716,7 @@ class SodStreamController extends Controller
             ->where('device_fingerprint_hash', $hash)
             ->first();
 
-        $pricing = $liveStream->resolveSodPricing($this->geoLocationService->resolveCountryCode($request));
+        $pricing = $liveStream->resolveSodPricing($this->geoLocationService->resolveCountryCode($request, false));
 
         if (! $pass || ! $pass->isValidForStreamPricing($pricing)) {
             return response()->json(['restored' => false], 403);
@@ -967,7 +976,7 @@ class SodStreamController extends Controller
         if ($resolvedCountry !== null && $resolvedCountry !== '') {
             $watchCountry = strtoupper($resolvedCountry);
         } elseif (blank($meta['watch_country'] ?? null) || ($currentIp && $currentIp !== $previousWatchIp)) {
-            $watchCountry = $this->geoLocationService->resolveCountryCode($request);
+            $watchCountry = $this->geoLocationService->resolveCountryCode($request, false);
         } else {
             $watchCountry = (string) $meta['watch_country'];
         }
@@ -985,6 +994,91 @@ class SodStreamController extends Controller
     }
 
     /**
+     * Extract and store Paystack customer + channel details onto a StreamAccessPass without double-notifying.
+     *
+     * @param  array<string, mixed>  $txData
+     */
+    public function applyPaystackTransactionData(StreamAccessPass $pass, array $txData): void
+    {
+        $extracted = $this->gatewayService->extractPaystackPaymentDetails($txData);
+        $customerEmail = trim((string) data_get($txData, 'customer.email', ''));
+        $customerPhone = trim((string) (data_get($txData, 'customer.phone') ?: ($extracted['mobile_money_number'] ?? '')));
+        $customerName = trim((string) (data_get($txData, 'customer.first_name', '').' '.data_get($txData, 'customer.last_name', '')));
+        $meta = is_array($pass->metadata) ? $pass->metadata : [];
+        $meta['payment_details'] = $extracted;
+
+        $updates = ['metadata' => $meta];
+
+        if (blank($pass->buyer_email) && $customerEmail !== '' && ! str_ends_with(strtolower($customerEmail), '@kisiitv.co.ke')) {
+            $updates['buyer_email'] = $customerEmail;
+        }
+        if (blank($pass->buyer_phone) && $customerPhone !== '') {
+            $updates['buyer_phone'] = $this->smsService->normalizePhone($customerPhone);
+        }
+        if (($pass->buyer_name === 'SOD Viewer' || blank($pass->buyer_name)) && $customerName !== '') {
+            $updates['buyer_name'] = $customerName;
+        }
+
+        $pass->update($updates);
+    }
+
+    /**
+     * Mark a pending Paystack SOD pass as paid atomically from a webhook or batch sync (no device cookie required).
+     *
+     * @param  array<string, mixed>  $txData
+     */
+    public function markPaidFromPaystackPayload(StreamAccessPass $pass, array $txData): bool
+    {
+        $pass->loadMissing('liveStream');
+        $stream = $pass->liveStream;
+        if (! $stream || $pass->status === 'revoked') {
+            return false;
+        }
+
+        $paidAmount = isset($txData['amount']) ? (((float) $txData['amount']) / 100) : null;
+        if ($paidAmount !== null && $paidAmount + 0.01 < (float) $pass->amount) {
+            return false;
+        }
+
+        $shouldNotify = false;
+
+        DB::transaction(function () use ($pass, $stream, $txData, &$shouldNotify): void {
+            /** @var StreamAccessPass $lockedPass */
+            $lockedPass = StreamAccessPass::whereKey($pass->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedPass->status === 'revoked') {
+                return;
+            }
+
+            $this->applyPaystackTransactionData($lockedPass, $txData);
+
+            if ($lockedPass->status === 'paid') {
+                return;
+            }
+
+            $defaultExpiry = $stream->defaultPassExpiresAt();
+            $expiresAt = ($lockedPass->expires_at && $lockedPass->expires_at->greaterThan($defaultExpiry))
+                ? $lockedPass->expires_at
+                : $defaultExpiry;
+
+            $lockedPass->update([
+                'status' => 'paid',
+                'paid_at' => $lockedPass->paid_at ?? now(),
+                'external_reference' => $lockedPass->external_reference ?: ($txData['reference'] ?? $lockedPass->order_reference),
+                'expires_at' => $expiresAt,
+            ]);
+
+            $shouldNotify = ! $lockedPass->isFreePass();
+        });
+
+        if ($shouldNotify) {
+            $this->sendConfirmationNotifications($pass->fresh());
+        }
+
+        return $shouldNotify;
+    }
+
+    /**
      * Bind a paid pass to the current browser via an HttpOnly signed cookie + SHA-256 fingerprint.
      * Sharing the URL with another device will NOT work because the cookie never leaves this browser.
      */
@@ -998,20 +1092,31 @@ class SodStreamController extends Controller
             ? $pass->expires_at
             : $defaultExpiry;
 
-        $wasAlreadyPaid = $pass->status === 'paid';
-        $isFreeUnlock = $pass->isFreePass();
         $deviceKey = Str::random(64);
-        $pass->update([
-            'status' => 'paid',
-            'paid_at' => $pass->paid_at ?? now(),
-            'external_reference' => $externalRef,
-            'device_fingerprint_hash' => hash('sha256', $deviceKey),
-            'active_session_id' => $request->session()->getId(),
-            'last_watched_at' => now(),
-            'expires_at' => $expiresAt,
-        ]);
+        $shouldNotify = false;
 
-        if (! $wasAlreadyPaid && ! $isFreeUnlock) {
+        DB::transaction(function () use ($request, $pass, $externalRef, $expiresAt, $deviceKey, &$shouldNotify): void {
+            /** @var StreamAccessPass $lockedPass */
+            $lockedPass = StreamAccessPass::whereKey($pass->id)->lockForUpdate()->firstOrFail();
+
+            $wasAlreadyPaid = $lockedPass->status === 'paid';
+            $lockedPass->update([
+                'status' => 'paid',
+                'paid_at' => $lockedPass->paid_at ?? now(),
+                'external_reference' => $externalRef,
+                'device_fingerprint_hash' => hash('sha256', $deviceKey),
+                'active_session_id' => $request->session()->getId(),
+                'last_watched_at' => now(),
+                'expires_at' => $expiresAt,
+            ]);
+
+            $shouldNotify = ! $wasAlreadyPaid && ! $lockedPass->isFreePass();
+        });
+
+        $pass->refresh();
+        $isFreeUnlock = $pass->isFreePass();
+
+        if ($shouldNotify) {
             $this->sendConfirmationNotifications($pass);
         }
 
@@ -1116,7 +1221,7 @@ class SodStreamController extends Controller
             ->where('device_fingerprint_hash', $hash)
             ->first();
 
-        $pricing = $liveStream->resolveSodPricing($this->geoLocationService->resolveCountryCode($request));
+        $pricing = $liveStream->resolveSodPricing($this->geoLocationService->resolveCountryCode($request, false));
 
         if (! $pass || ! $pass->isValidForStreamPricing($pricing)) {
             return null;

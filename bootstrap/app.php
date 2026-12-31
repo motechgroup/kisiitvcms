@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
         $middleware->prepend(SecurityShieldMiddleware::class);
 
         $middleware->alias([
@@ -24,6 +25,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'donations/webhook/*',
+            'sod/webhook/*',
+            'paystack/webhook',
             'mpesa/checkout/callback',
         ]);
     })

@@ -55,12 +55,14 @@ Route::get('/sod/share/{token}', [SodStreamController::class, 'claimSharedPass']
 Route::post('/sod/{liveStream}/purchase', [SodStreamController::class, 'purchase'])->middleware('throttle:checkout-submit')->name('sod.purchase');
 Route::get('/sod/{liveStream}/heartbeat', [SodStreamController::class, 'heartbeat'])->middleware('throttle:api-polling')->name('sod.heartbeat');
 Route::post('/sod/{liveStream}/sync-device', [SodStreamController::class, 'syncDevice'])->middleware('throttle:api-polling')->name('sod.sync-device');
-Route::get('/sod/checkout/callback/{gateway}', [SodStreamController::class, 'callback'])->middleware('throttle:checkout-submit')->name('sod.callback');
+Route::get('/sod/checkout/callback/{gateway}', [SodStreamController::class, 'callback'])->middleware('throttle:api-polling')->name('sod.callback');
 Route::get('/sod/checkout/{pass}', [SodStreamController::class, 'checkout'])->middleware('throttle:public-browse')->name('sod.checkout');
 Route::post('/sod/checkout/{pass}/stk-push', [SodStreamController::class, 'initiateStkPush'])->middleware('throttle:stk-push')->name('sod.stk-push');
 Route::get('/sod/checkout/{pass}/status', [SodStreamController::class, 'status'])->middleware('throttle:api-polling')->name('sod.status');
-Route::get('/sod/checkout/{pass}/unlock', [SodStreamController::class, 'unlock'])->middleware('throttle:checkout-submit')->name('sod.unlock');
+Route::get('/sod/checkout/{pass}/unlock', [SodStreamController::class, 'unlock'])->middleware('throttle:api-polling')->name('sod.unlock');
 Route::post('/sod/checkout/{pass}/complete', [SodStreamController::class, 'complete'])->middleware('throttle:checkout-submit')->name('sod.complete');
+Route::post('/sod/webhook/{gateway}', [DonationController::class, 'webhook'])->middleware('throttle:webhook-ingest')->name('sod.webhook');
+Route::post('/paystack/webhook', [DonationController::class, 'webhook'])->defaults('gateway', 'paystack')->middleware('throttle:webhook-ingest')->name('paystack.webhook');
 Route::get('/sod-report/{token}', [SodReportShareController::class, 'show'])->middleware('throttle:public-browse')->name('sod-report.show');
 Route::post('/sod-report/{token}/authenticate', [SodReportShareController::class, 'authenticate'])
     ->middleware('throttle:auth-strict')
@@ -85,7 +87,7 @@ Route::post('/donations', [DonationController::class, 'store'])->middleware('thr
 Route::get('/donations/{donation}/checkout', [DonationController::class, 'checkout'])->middleware('throttle:public-browse')->name('donations.checkout');
 Route::post('/donations/{donation}/stk-push', [DonationController::class, 'initiateStkPush'])->middleware('throttle:stk-push')->name('donations.stk-push');
 Route::get('/donations/{donation}/status', [DonationController::class, 'status'])->middleware('throttle:api-polling')->name('donations.status');
-Route::get('/donations/callback/{gateway}', [DonationController::class, 'callback'])->middleware('throttle:checkout-submit')->name('donations.callback');
+Route::get('/donations/callback/{gateway}', [DonationController::class, 'callback'])->middleware('throttle:api-polling')->name('donations.callback');
 Route::post('/donations/{donation}/complete', [DonationController::class, 'complete'])->middleware('throttle:checkout-submit')->name('donations.complete');
 Route::post('/donations/webhook/{gateway}', [DonationController::class, 'webhook'])->middleware('throttle:webhook-ingest')->name('donations.webhook');
 
@@ -94,7 +96,7 @@ Route::get('/events', [EventController::class, 'index'])->middleware('throttle:p
 Route::get('/events/lookup-attendee', [EventController::class, 'lookupAttendee'])->middleware('throttle:api-lookup')->name('events.lookup-attendee');
 Route::get('/events/{event:slug}', [EventController::class, 'show'])->middleware('throttle:public-browse')->name('events.show');
 Route::post('/events/{event:slug}/purchase', [EventController::class, 'purchase'])->middleware('throttle:checkout-submit')->name('events.purchase');
-Route::get('/events/checkout/callback/{gateway}', [EventController::class, 'callback'])->middleware('throttle:checkout-submit')->name('events.checkout.callback');
+Route::get('/events/checkout/callback/{gateway}', [EventController::class, 'callback'])->middleware('throttle:api-polling')->name('events.checkout.callback');
 Route::get('/events/checkout/{order}', [EventController::class, 'checkout'])->middleware('throttle:public-browse')->name('events.checkout');
 Route::post('/events/checkout/{order}/stk-push', [EventController::class, 'initiateStkPush'])->middleware('throttle:stk-push')->name('events.checkout.stk-push');
 Route::get('/events/checkout/{order}/status', [EventController::class, 'status'])->middleware('throttle:api-polling')->name('events.checkout.status');
@@ -224,6 +226,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/streams/{liveStream}/sod/passes/{pass}/resend', [AdminLiveStreamController::class, 'resendSodPassConfirmation'])->name('streams.sod.passes.resend');
         Route::post('/streams/{liveStream}/sod/passes/{pass}/sync', [AdminLiveStreamController::class, 'syncSodPassDetails'])->name('streams.sod.passes.sync');
         Route::post('/streams/{liveStream}/sod/flush-free-passes', [AdminLiveStreamController::class, 'flushFreePasses'])->name('streams.sod.flush-free-passes');
+        Route::post('/streams/{liveStream}/sod/sync-pending-paystack', [AdminLiveStreamController::class, 'syncPendingPaystack'])->name('streams.sod.sync-pending');
         Route::delete('/streams/{liveStream}', [AdminLiveStreamController::class, 'destroy'])->name('streams.destroy');
 
         // Viewer Donations & Transactions Ledger

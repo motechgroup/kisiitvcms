@@ -176,6 +176,24 @@
                             </button>
                         </div>
                     </div>
+                @elseif($isLiveExternalGateway ?? false)
+                    <div class="p-4 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-[#0151d6] text-xs text-neutral-700 leading-relaxed space-y-2">
+                        <strong class="block uppercase text-[10px] tracking-wider text-[#0151d6]">Automatic Payment Verification</strong>
+                        <p>
+                            If you already approved the M-Pesa PIN prompt or paid by card on {{ $pass->paymentGateway?->name ?? strtoupper($pass->gateway_code) }}, click below to verify and unlock your stream on this device.
+                        </p>
+                    </div>
+
+                    <div class="space-y-2.5">
+                        <a href="{{ route('sod.callback', ['gateway' => $pass->gateway_code, 'reference' => $pass->order_reference]) }}"
+                            class="w-full py-3.5 px-6 bg-[#0151d6] hover:bg-blue-700 text-white font-bold uppercase tracking-[0.12em] text-xs sm:text-sm transition flex items-center justify-center">
+                            Verify Payment &amp; Unlock Stream &rarr;
+                        </a>
+                        <a href="{{ route('sod.show', $pass->liveStream->slug) }}"
+                            class="w-full py-3 px-6 bg-[#141414] hover:bg-neutral-800 text-white font-bold uppercase tracking-[0.12em] text-xs transition flex items-center justify-center">
+                            Start New Checkout on Stream Page
+                        </a>
+                    </div>
                 @else
                     @if($pass->paymentGateway?->instructions)
                         <div class="p-4 bg-[#f7f7f7] border border-neutral-200 border-l-4 border-l-[#0151d6] text-xs text-neutral-700 leading-relaxed">

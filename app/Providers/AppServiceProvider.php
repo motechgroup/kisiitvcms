@@ -73,7 +73,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('checkout-submit', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(12)
+            return Limit::perMinute(30)
                 ->by('checkout|'.($request->ip() ?: 'unknown'))
                 ->response($throttledResponse('checkout-submit'));
         });
@@ -85,7 +85,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('api-polling', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(60)
+            return Limit::perMinute(120)
                 ->by('poll|'.($request->ip() ?: 'unknown'))
                 ->response($throttledResponse('api-polling'));
         });
@@ -103,7 +103,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('public-browse', function (Request $request) use ($throttledResponse) {
-            return Limit::perMinute(180)
+            return Limit::perMinute(300)
                 ->by('browse|'.($request->ip() ?: 'unknown'))
                 ->response($throttledResponse('public-browse'));
         });

@@ -1213,6 +1213,55 @@ class LiveStreamController extends Controller
     }
 
     /**
+     * Batch-reconcile pending Paystack passes against Paystack's latest 100 successful transactions in 1 API call.
+     */
+    public function syncPendingPaystack(
+        LiveStream $liveStream,
+        PaymentGatewayService $gatewayService,
+        SodStreamController $sodController
+    ): RedirectResponse {
+        abort_unless($liveStream->is_sod, 404);
+
+        $gateway = PaymentGateway::where('code', 'paystack')->first();
+        if (! $gateway || blank($gateway->secret_key)) {
+            return redirect()->back()->with('error', 'Paystack secret key is not configured.');
+        }
+
+        $transactions = $gatewayService->listSuccessfulPaystackTransactions($gateway, 100);
+        if ($transactions === null) {
+            return redirect()->back()->with('error', 'Could not reach Paystack API right now. Please try again shortly.');
+        }
+
+        $txByReference = [];
+        foreach ($transactions as $tx) {
+            $ref = trim((string) ($tx['reference'] ?? ''));
+            if ($ref !== '' && ($tx['status'] ?? null) === 'success') {
+                $txByReference[$ref] = $tx;
+            }
+        }
+
+        $pendingPasses = $liveStream->accessPasses()
+            ->where('status', 'pending')
+            ->where('gateway_code', 'paystack')
+            ->get();
+
+        $confirmedCount = 0;
+        foreach ($pendingPasses as $pass) {
+            if (isset($txByReference[$pass->order_reference])) {
+                if ($sodController->markPaidFromPaystackPayload($pass, $txByReference[$pass->order_reference])) {
+                    $confirmedCount++;
+                }
+            }
+        }
+
+        $message = $confirmedCount > 0
+            ? "Synced with Paystack: {$confirmedCount} pending payment".($confirmedCount === 1 ? ' was' : 's were').' confirmed and marked Paid.'
+            : 'Checked latest 100 successful Paystack transactions: no pending orders on this stream matched successful Paystack charges (those rows are abandoned checkouts before completing payment).';
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    /**
      * Export SOD subscribers and finance ledger for a given SOD stream as CSV.
      */
     public function exportSodReport(LiveStream $liveStream, SodReportExportService $exportService): StreamedResponse

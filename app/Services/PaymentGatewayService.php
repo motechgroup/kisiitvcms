@@ -232,15 +232,47 @@ class PaymentGatewayService
         }
 
         try {
-            $response = Http::timeout(15)
+            $response = Http::connectTimeout(3)
+                ->timeout(10)
                 ->withToken($secretKey)
-                ->get("https://api.paystack.co/transaction/verify/{$reference}");
+                ->get('https://api.paystack.co/transaction/verify/'.rawurlencode($reference));
 
             if ($response->successful() && is_array($response->json('data'))) {
                 return (array) $response->json('data', []);
             }
         } catch (\Throwable $e) {
             Log::error('Paystack transaction fetch error', ['reference' => $reference, 'error' => $e->getMessage()]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Fetch the latest confirmed successful transactions from Paystack in a single API request for batch reconciliation.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    public function listSuccessfulPaystackTransactions(PaymentGateway $gateway, int $perPage = 100): ?array
+    {
+        $secretKey = trim((string) $gateway->secret_key);
+        if ($secretKey === '') {
+            return null;
+        }
+
+        try {
+            $response = Http::connectTimeout(4)
+                ->timeout(12)
+                ->withToken($secretKey)
+                ->get('https://api.paystack.co/transaction', [
+                    'status' => 'success',
+                    'perPage' => max(10, min(100, $perPage)),
+                ]);
+
+            if ($response->successful() && is_array($response->json('data'))) {
+                return (array) $response->json('data', []);
+            }
+        } catch (\Throwable $e) {
+            Log::error('Paystack batch transaction list error', ['error' => $e->getMessage()]);
         }
 
         return null;

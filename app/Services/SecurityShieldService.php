@@ -18,8 +18,13 @@ class SecurityShieldService
      */
     public function inspectRequest(Request $request): ?array
     {
-        // Skip webhook endpoints from external payment providers
-        if ($request->is('donations/webhook/*') || $request->is('mpesa/checkout/callback')) {
+        // Skip webhook endpoints and payment gateway redirect callbacks from WAF payload inspection
+        if (
+            $request->is('donations/webhook/*')
+            || $request->is('sod/webhook/*')
+            || $request->is('paystack/webhook')
+            || $request->is('mpesa/checkout/callback')
+        ) {
             return null;
         }
 
@@ -249,7 +254,8 @@ class SecurityShieldService
             $hits = (int) Cache::get($cacheKey, 0) + 1;
             Cache::put($cacheKey, $hits, now()->addMinutes(5));
 
-            $shouldBan = $hits >= 2;
+            $banSensitiveLimiters = ['api-lookup', 'auth-strict', 'stk-push', 'scanner-verify'];
+            $shouldBan = $hits >= 2 && in_array($limiterName, $banSensitiveLimiters, true);
 
             SecurityEvent::create([
                 'ip_address' => $ip,

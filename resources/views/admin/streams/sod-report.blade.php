@@ -55,6 +55,15 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            @if($pendingPasses->where('gateway_code', 'paystack')->isNotEmpty())
+                <form method="POST" action="{{ route('admin.streams.sod.sync-pending', $liveStream) }}">
+                    @csrf
+                    <button type="submit"
+                        class="px-3.5 py-2 bg-[#0151d6] hover:bg-blue-700 text-white text-xs font-bold uppercase tracking-wider rounded transition cursor-pointer">
+                        Sync Pending Paystack
+                    </button>
+                </form>
+            @endif
             @if((float) $liveStream->sod_price > 0 || ($liveStream->sod_international_price !== null && (float) $liveStream->sod_international_price > 0))
                 <form method="POST" action="{{ route('admin.streams.sod.flush-free-passes', $liveStream) }}"
                     onsubmit="return confirm('Flush and revoke any remaining free passes on this stream? Genuine paid passes will remain active.')">
