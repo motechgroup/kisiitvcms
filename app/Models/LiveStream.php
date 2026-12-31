@@ -800,6 +800,7 @@ class LiveStream extends Model
 
         $freePassQuery = $this->accessPasses()
             ->where('status', 'paid')
+            ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
             ->where(function (Builder $query): void {
                 $query->where('amount', '<=', 0)
                     ->orWhere('external_reference', 'FREE-SOD')

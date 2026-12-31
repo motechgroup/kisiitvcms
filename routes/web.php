@@ -51,6 +51,7 @@ Route::get('/live/{liveStream}', [LiveStreamController::class, 'show'])->middlew
 
 // SOD (Streaming On Demand — Paid, Device-Locked Streams)
 Route::get('/sod/{liveStream}', [SodStreamController::class, 'show'])->middleware('throttle:public-browse')->name('sod.show');
+Route::get('/sod/share/{token}', [SodStreamController::class, 'claimSharedPass'])->middleware('throttle:public-browse')->name('sod.share');
 Route::post('/sod/{liveStream}/purchase', [SodStreamController::class, 'purchase'])->middleware('throttle:checkout-submit')->name('sod.purchase');
 Route::get('/sod/{liveStream}/heartbeat', [SodStreamController::class, 'heartbeat'])->middleware('throttle:api-polling')->name('sod.heartbeat');
 Route::post('/sod/{liveStream}/sync-device', [SodStreamController::class, 'syncDevice'])->middleware('throttle:api-polling')->name('sod.sync-device');
@@ -216,6 +217,9 @@ Route::middleware('auth')->group(function () {
         Route::patch('/streams/{liveStream}/sod/pins/{pin}/toggle', [AdminLiveStreamController::class, 'toggleSodReportPin'])->name('streams.sod.pins.toggle');
         Route::patch('/streams/{liveStream}/sod/pins/{pin}/reset-device', [AdminLiveStreamController::class, 'resetSodReportPinDeviceLock'])->name('streams.sod.pins.reset-device');
         Route::delete('/streams/{liveStream}/sod/pins/{pin}', [AdminLiveStreamController::class, 'destroySodReportPin'])->name('streams.sod.pins.destroy');
+        Route::post('/streams/{liveStream}/sod/share-links', [AdminLiveStreamController::class, 'storeSodShareLink'])->name('streams.sod.share-links.store');
+        Route::patch('/streams/{liveStream}/sod/share-links/{pass}/reset-device', [AdminLiveStreamController::class, 'resetSodShareLinkDeviceLock'])->name('streams.sod.share-links.reset-device');
+        Route::delete('/streams/{liveStream}/sod/share-links/{pass}', [AdminLiveStreamController::class, 'destroySodShareLink'])->name('streams.sod.share-links.destroy');
         Route::patch('/streams/{liveStream}/sod/passes/{pass}/status', [AdminLiveStreamController::class, 'updateSodPassStatus'])->name('streams.sod.passes.status');
         Route::post('/streams/{liveStream}/sod/passes/{pass}/resend', [AdminLiveStreamController::class, 'resendSodPassConfirmation'])->name('streams.sod.passes.resend');
         Route::post('/streams/{liveStream}/sod/passes/{pass}/sync', [AdminLiveStreamController::class, 'syncSodPassDetails'])->name('streams.sod.passes.sync');

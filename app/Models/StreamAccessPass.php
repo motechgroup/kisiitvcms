@@ -11,6 +11,8 @@ class StreamAccessPass extends Model
 {
     use HasFactory;
 
+    public const GATEWAY_ADMIN_SHARE = 'admin_share';
+
     protected $fillable = [
         'live_stream_id',
         'user_id',
@@ -79,10 +81,40 @@ class StreamAccessPass extends Model
     }
 
     /**
+     * Whether this pass is an admin-issued single-device VIP/guest shareable link.
+     */
+    public function isAdminShareLink(): bool
+    {
+        return $this->gateway_code === self::GATEWAY_ADMIN_SHARE
+            || (($this->metadata['share_type'] ?? null) === 'admin_device_link');
+    }
+
+    /**
+     * Whether this pass is currently locked to a browser/device.
+     */
+    public function isBoundToDevice(): bool
+    {
+        return filled($this->device_fingerprint_hash);
+    }
+
+    /**
+     * Public share URL for an admin-issued single-device stream link.
+     */
+    public function shareUrl(): string
+    {
+        return route('sod.share', $this->access_token);
+    }
+
+    /**
      * Whether this pass was issued without payment (e.g. while the stream was temporarily free).
+     * Admin-shared single-device VIP links are intentional complimentary grants, not legacy free passes.
      */
     public function isFreePass(): bool
     {
+        if ($this->isAdminShareLink()) {
+            return false;
+        }
+
         return (float) $this->amount <= 0
             || $this->external_reference === 'FREE-SOD'
             || $this->gateway_code === 'free';
@@ -128,6 +160,7 @@ class StreamAccessPass extends Model
 
         $channel = (string) ($stored['channel'] ?? '');
         $defaultMethod = match (true) {
+            $this->isAdminShareLink() => 'Admin Single-Device Link (VIP)',
             $this->isFreePass() => 'Free Access (No Charge)',
             $this->gateway_code === 'mpesa' => 'M-Pesa STK Push',
             $this->gateway_code === 'paystack' => 'Paystack Hosted Checkout',
@@ -146,12 +179,13 @@ class StreamAccessPass extends Model
         $watchCountry = strtoupper(trim((string) ($meta['watch_country'] ?? $countryCode))) ?: $countryCode;
         $watchCountryName = self::resolveCountryName($watchCountry);
         $isIntl = (bool) ($meta['is_international_pricing'] ?? false);
-        $pricingTier = $this->isFreePass()
-            ? 'Free Access'
-            : ($isIntl ? 'International Rate' : 'Kenya Local Rate');
+        $pricingTier = $this->isAdminShareLink()
+            ? 'Admin VIP Link (Single-Device)'
+            : ($this->isFreePass()
+                ? 'Free Access'
+                : ($isIntl ? 'International Rate' : 'Kenya Local Rate'));
 
-        $isWatchingNow = $this->last_watched_at !== null
-            && $this->last_watched_at->greaterThanOrEqualTo(now()->subMinutes(2));
+        $isWatchingNow = $this->isWatchingNow();
         $locationMismatch = filled($meta['pricing_country'] ?? null)
             && filled($meta['watch_country'] ?? null)
             && strtoupper((string) $meta['pricing_country']) !== strtoupper((string) $meta['watch_country']);
@@ -179,6 +213,11 @@ class StreamAccessPass extends Model
             'watch_pings' => (int) ($meta['watch_pings'] ?? 0),
             'first_watched_at' => $meta['first_watched_at'] ?? null,
             'is_watching_now' => $isWatchingNow,
+            'device_bound_at' => $meta['device_bound_at'] ?? null,
+            'device_bound_ip' => $meta['device_bound_ip'] ?? null,
+            'multi_device_blocked_count' => (int) ($meta['multi_device_blocked_count'] ?? 0),
+            'last_blocked_at' => $meta['last_blocked_at'] ?? null,
+            'last_blocked_ip' => $meta['last_blocked_ip'] ?? null,
             'initiated_at' => $meta['initiated_at'] ?? null,
             'fees' => $stored['fees'] ?? null,
             'net_amount' => $stored['net_amount'] ?? null,
@@ -262,6 +301,10 @@ class StreamAccessPass extends Model
     {
         $details = $this->paymentDetails();
         $channel = strtolower((string) ($details['channel'] ?? ''));
+
+        if ($this->isAdminShareLink()) {
+            return 'VIP 1-Device';
+        }
 
         if ($channel === 'mobile_money') {
             $bank = trim((string) ($details['bank'] ?? 'M-Pesa'));

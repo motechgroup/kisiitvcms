@@ -16,7 +16,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
@@ -728,6 +730,229 @@ class SodStreamController extends Controller
         $this->recordWatchTelemetry($request, $pass);
 
         return response()->json(['restored' => true])->withCookie($cookie);
+    }
+
+    /**
+     * Claim and stream an admin-issued single-device SOD share link.
+     * Atomically binds playback to the first real browser/device that opens it and blocks any additional device.
+     */
+    public function claimSharedPass(Request $request, string $token): View|RedirectResponse|Response
+    {
+        $pass = StreamAccessPass::with('liveStream')
+            ->where('access_token', $token)
+            ->firstOrFail();
+
+        abort_unless($pass->isAdminShareLink(), 404);
+
+        $liveStream = $pass->liveStream;
+
+        if (! $liveStream || ! $liveStream->is_sod || ! $liveStream->is_active) {
+            abort(404);
+        }
+
+        // Prevent WhatsApp / Facebook / link-preview bots from consuming the 1-device lock
+        if ($request->isMethod('head') || $this->isLinkPreviewCrawler($request)) {
+            return $this->previewCrawlerResponse($liveStream, $request);
+        }
+
+        $cookieName = StreamAccessPass::deviceCookieName($liveStream->id);
+        $existingCookieKey = $request->cookie($cookieName);
+        $plainCookieKey = is_string($existingCookieKey) && $existingCookieKey !== '' ? $existingCookieKey : null;
+
+        $clientIp = $this->geoLocationService->resolveClientIp($request) ?? $request->ip();
+        $countryCode = $this->geoLocationService->resolveCountryCode($request);
+
+        /** @var array{allowed: bool, reason: string, device_key: ?string, expires_at: ?Carbon} $result */
+        $result = DB::transaction(function () use ($pass, $plainCookieKey, $request, $clientIp, $countryCode): array {
+            /** @var StreamAccessPass $lockedPass */
+            $lockedPass = StreamAccessPass::whereKey($pass->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedPass->status !== 'paid') {
+                return [
+                    'allowed' => false,
+                    'reason' => 'revoked',
+                    'device_key' => null,
+                    'expires_at' => $lockedPass->expires_at,
+                ];
+            }
+
+            if ($lockedPass->expires_at && $lockedPass->expires_at->isPast()) {
+                return [
+                    'allowed' => false,
+                    'reason' => 'expired',
+                    'device_key' => null,
+                    'expires_at' => $lockedPass->expires_at,
+                ];
+            }
+
+            $meta = is_array($lockedPass->metadata) ? $lockedPass->metadata : [];
+
+            if (filled($lockedPass->device_fingerprint_hash)) {
+                if ($lockedPass->matchesDeviceKey($plainCookieKey)) {
+                    $meta['watch_ip'] = $clientIp;
+                    $meta['watch_country'] = strtoupper($countryCode);
+                    $meta['watch_user_agent'] = Str::limit((string) $request->userAgent(), 220);
+                    $meta['first_watched_at'] = $meta['first_watched_at'] ?? now()->toDateTimeString();
+                    $meta['watch_pings'] = ((int) ($meta['watch_pings'] ?? 0)) + 1;
+
+                    $lockedPass->update([
+                        'active_session_id' => $request->session()->getId(),
+                        'last_watched_at' => now(),
+                        'metadata' => $meta,
+                    ]);
+
+                    return [
+                        'allowed' => true,
+                        'reason' => 'matched',
+                        'device_key' => $plainCookieKey,
+                        'expires_at' => $lockedPass->expires_at,
+                    ];
+                }
+
+                // Multi-device access detected — refuse access and audit the blocked attempt
+                $meta['multi_device_blocked_count'] = ((int) ($meta['multi_device_blocked_count'] ?? 0)) + 1;
+                $meta['last_blocked_at'] = now()->toDateTimeString();
+                $meta['last_blocked_ip'] = $clientIp;
+                $meta['last_blocked_agent'] = Str::limit((string) $request->userAgent(), 220);
+
+                $lockedPass->update(['metadata' => $meta]);
+
+                return [
+                    'allowed' => false,
+                    'reason' => 'locked_to_other_device',
+                    'device_key' => null,
+                    'expires_at' => $lockedPass->expires_at,
+                ];
+            }
+
+            // First real browser/device claiming this link — lock exclusively to this device
+            $newDeviceKey = Str::random(64);
+            $meta['device_bound_at'] = now()->toDateTimeString();
+            $meta['device_bound_ip'] = $clientIp;
+            $meta['device_bound_agent'] = Str::limit((string) $request->userAgent(), 220);
+            $meta['watch_ip'] = $clientIp;
+            $meta['watch_country'] = strtoupper($countryCode);
+            $meta['watch_user_agent'] = Str::limit((string) $request->userAgent(), 220);
+            $meta['first_watched_at'] = $meta['first_watched_at'] ?? now()->toDateTimeString();
+            $meta['watch_pings'] = ((int) ($meta['watch_pings'] ?? 0)) + 1;
+
+            $lockedPass->update([
+                'device_fingerprint_hash' => hash('sha256', $newDeviceKey),
+                'active_session_id' => $request->session()->getId(),
+                'last_watched_at' => now(),
+                'metadata' => $meta,
+            ]);
+
+            return [
+                'allowed' => true,
+                'reason' => 'newly_bound',
+                'device_key' => $newDeviceKey,
+                'expires_at' => $lockedPass->expires_at,
+            ];
+        });
+
+        if (! $result['allowed']) {
+            if ($result['reason'] === 'locked_to_other_device') {
+                Log::warning('Blocked multi-device access attempt on admin shared SOD stream link', [
+                    'live_stream_id' => $liveStream->id,
+                    'order_reference' => $pass->order_reference,
+                    'blocked_ip' => $clientIp,
+                    'user_agent' => Str::limit((string) $request->userAgent(), 160),
+                ]);
+            }
+
+            return response()
+                ->view('live.sod-share-blocked', [
+                    'liveStream' => $liveStream,
+                    'pass' => $pass->fresh(),
+                    'reason' => $result['reason'],
+                    'navCategories' => Category::cachedNavCategories(),
+                    'title' => 'Device Lock Notice — '.$liveStream->title,
+                ], 403)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+                ->header('X-LiteSpeed-Cache-Control', 'no-cache');
+        }
+
+        $expiresAt = $result['expires_at'] ?? $liveStream->defaultPassExpiresAt();
+        $cookieMinutes = max(60 * 24, (int) now()->diffInMinutes($expiresAt, false) + 120);
+        $cookie = Cookie::make(
+            name: $cookieName,
+            value: (string) $result['device_key'],
+            minutes: $cookieMinutes,
+            path: '/',
+            domain: config('session.domain'),
+            secure: $request->isSecure(),
+            httpOnly: true,
+            raw: false,
+            sameSite: 'lax'
+        );
+
+        $flashMessage = $liveStream->isScheduledUpcoming()
+            ? 'VIP access confirmed and locked to this device for the scheduled broadcast.'
+            : 'Stream unlocked and locked exclusively to this device.';
+
+        return redirect()
+            ->route('sod.show', $liveStream->slug)
+            ->withCookie($cookie)
+            ->with('sod_device_key', $result['device_key'])
+            ->with('success', $flashMessage);
+    }
+
+    /**
+     * Detect messaging/social link-preview bots so pasting the invite URL on WhatsApp does not consume its 1-device lock.
+     */
+    protected function isLinkPreviewCrawler(Request $request): bool
+    {
+        $ua = strtolower((string) $request->userAgent());
+        if ($ua === '') {
+            return false;
+        }
+
+        foreach ([
+            'whatsapp',
+            'facebookexternalhit',
+            'facebot',
+            'twitterbot',
+            'telegrambot',
+            'slackbot',
+            'discordbot',
+            'linkedinbot',
+            'applebot',
+            'googlebot',
+            'bingbot',
+            'embedly',
+            'skypeuripreview',
+            'viber',
+        ] as $botToken) {
+            if (str_contains($ua, $botToken)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Render minimal Open Graph preview HTML for social link crawlers without binding the pass.
+     */
+    protected function previewCrawlerResponse(LiveStream $liveStream, Request $request): Response
+    {
+        $title = e($liveStream->title.' | Kisii TV Live');
+        $description = e($liveStream->description ?: "Watch {$liveStream->title} live on Kisii TV Streaming On Demand.");
+        $image = e($liveStream->posterUrl());
+        $url = e($request->fullUrl());
+
+        $html = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{$title}</title>"
+            .'<meta property="og:type" content="website">'
+            ."<meta property=\"og:title\" content=\"{$title}\">"
+            ."<meta property=\"og:description\" content=\"{$description}\">"
+            ."<meta property=\"og:image\" content=\"{$image}\">"
+            ."<meta property=\"og:url\" content=\"{$url}\">"
+            ."</head><body><p>{$title}</p></body></html>";
+
+        return response($html, 200)
+            ->header('Content-Type', 'text/html; charset=UTF-8')
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
 
     /**

@@ -76,6 +76,192 @@
         </div>
     </div>
 
+    <!-- Admin Single-Device VIP Stream Links (1 Device Only) -->
+    @php
+        $vipTotalCount = $shareLinks->count();
+        $vipBoundCount = $shareLinks->filter(fn ($link) => $link->isBoundToDevice())->count();
+        $vipBlockedTotal = (int) $shareLinks->sum(fn ($link) => (int) ($link->paymentDetails()['multi_device_blocked_count'] ?? 0));
+    @endphp
+    <div class="bg-white border border-slate-200 shadow-sm rounded-xl overflow-hidden" x-data="{ copiedVipId: null }">
+        <div class="px-5 py-3.5 bg-[#141414] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-xs font-black uppercase tracking-wider text-white">Single-Device VIP Stream Links</h3>
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#0151d6] text-white">
+                        1 Device Lock
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-neutral-800 text-neutral-200">
+                        {{ $vipTotalCount }} Link{{ $vipTotalCount === 1 ? '' : 's' }} &bull; {{ $vipBoundCount }} Device-Locked
+                    </span>
+                    @if($vipBlockedTotal > 0)
+                        <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-[#d9252a] text-white">
+                            {{ $vipBlockedTotal }} Extra Device{{ $vipBlockedTotal === 1 ? '' : 's' }} Blocked
+                        </span>
+                    @endif
+                </div>
+                <p class="text-[11px] text-neutral-300 mt-0.5">
+                    Generate a private link for one viewer. It locks automatically to the first device that opens it and refuses access if opened on multiple devices.
+                </p>
+            </div>
+        </div>
+
+        <div class="p-4 sm:px-5 bg-slate-50 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <p class="text-[11px] text-slate-600">
+                Share via <strong>Copy Link</strong> or <strong>WhatsApp</strong> — do not open the invite URL in your own browser unless testing the lock (or click <strong>Reset Lock</strong> afterwards).
+            </p>
+
+            <form method="POST" action="{{ route('admin.streams.sod.share-links.store', $liveStream) }}"
+                class="flex flex-wrap items-end gap-2 bg-white border border-slate-200 rounded-xl p-3 shrink-0">
+                @csrf
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Recipient / Label</label>
+                    <input type="text" name="label" maxlength="120" placeholder="e.g. Chief Guest / Press"
+                        class="w-44 sm:w-52 bg-slate-50 border border-slate-300 focus:border-[#0151d6] rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Valid For</label>
+                    <select name="validity"
+                        class="bg-slate-50 border border-slate-300 focus:border-[#0151d6] rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none">
+                        <option value="default">Stream Default (Event + 24h)</option>
+                        <option value="24h">24 Hours</option>
+                        <option value="7d">7 Days</option>
+                        <option value="30d">30 Days</option>
+                    </select>
+                </div>
+                <button type="submit"
+                    class="px-3.5 py-1.5 rounded-lg bg-[#0151d6] hover:bg-blue-700 text-white text-[11px] font-black uppercase tracking-wider transition cursor-pointer">
+                    + Generate 1-Device Link
+                </button>
+            </form>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-100/80 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-5 py-2.5 text-left">Recipient &amp; Ref</th>
+                        <th class="px-4 py-2.5 text-left">Single-Device Link</th>
+                        <th class="px-4 py-2.5 text-left">Device Lock &amp; Audit</th>
+                        <th class="px-5 py-2.5 text-right">Controls</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                    @forelse($shareLinks as $shareLink)
+                        @php
+                            $shareUrl = $shareLink->shareUrl();
+                            $shareDetails = $shareLink->paymentDetails();
+                            $shareMsg = "Your personal 1-device stream link for \"{$liveStream->title}\" on Kisii TV (locked to the first device that opens it):\n{$shareUrl}";
+                            $blockedCount = (int) ($shareDetails['multi_device_blocked_count'] ?? 0);
+                            $isShareExpired = $shareLink->expires_at && $shareLink->expires_at->isPast();
+                        @endphp
+                        <tr class="{{ $shareLink->status === 'revoked' ? 'bg-slate-50/80 opacity-75' : '' }}">
+                            <td class="px-5 py-3">
+                                <div class="font-bold text-slate-900">{{ $shareLink->buyer_name ?: 'VIP Invited Viewer' }}</div>
+                                <div class="text-[10px] font-mono text-slate-500">{{ $shareLink->order_reference }}</div>
+                                <div class="text-[10px] text-slate-400 mt-0.5">
+                                    Expires {{ $shareLink->expires_at?->timezone('Africa/Nairobi')->format('M j, g:i A') ?? '—' }}
+                                </div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <code class="text-[10px] text-[#0151d6] bg-blue-50 border border-blue-100 px-2 py-1 rounded font-mono max-w-[230px] truncate" title="{{ $shareUrl }}">
+                                        {{ $shareUrl }}
+                                    </code>
+                                    <button type="button"
+                                        @click="navigator.clipboard.writeText(@js($shareUrl)); copiedVipId = {{ $shareLink->id }}; setTimeout(() => copiedVipId = null, 2000)"
+                                        class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-700 text-white font-bold text-[10px] transition cursor-pointer">
+                                        <span x-text="copiedVipId === {{ $shareLink->id }} ? 'Copied!' : 'Copy Link'">Copy Link</span>
+                                    </button>
+                                    <a href="https://api.whatsapp.com/send?text={{ urlencode($shareMsg) }}" target="_blank" rel="noopener"
+                                        class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] transition">
+                                        WhatsApp
+                                    </a>
+                                </div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    @if($shareLink->status === 'revoked')
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-red-100 text-red-700">Revoked</span>
+                                    @elseif($isShareExpired)
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-slate-200 text-slate-700">Expired</span>
+                                    @elseif($shareLink->isBoundToDevice())
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                                            Locked to 1 Device
+                                        </span>
+                                    @else
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-100 text-sky-800">
+                                            Open for 1st Device
+                                        </span>
+                                    @endif
+
+                                    @if($shareLink->isWatchingNow())
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                                            Watching Now
+                                        </span>
+                                    @endif
+
+                                    @if($blockedCount > 0)
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-600 text-white"
+                                            title="Last blocked IP: {{ $shareDetails['last_blocked_ip'] ?? '—' }}">
+                                            {{ $blockedCount }} multi-device block{{ $blockedCount === 1 ? '' : 's' }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                @if($shareLink->isBoundToDevice())
+                                    <div class="text-[10px] text-slate-500 mt-1">
+                                        {{ $shareDetails['device_summary'] ?? 'Device' }}
+                                        @if(! empty($shareDetails['device_bound_ip'])) &bull; {{ $shareDetails['device_bound_ip'] }} @endif
+                                        @if($shareLink->last_watched_at) &bull; Active {{ $shareLink->last_watched_at->diffForHumans() }} @endif
+                                    </div>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3">
+                                <div class="flex flex-wrap items-center justify-end gap-1.5">
+                                    @if($shareLink->isBoundToDevice())
+                                        <form method="POST" action="{{ route('admin.streams.sod.share-links.reset-device', [$liveStream, $shareLink]) }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit"
+                                                class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px] transition cursor-pointer">
+                                                Reset Lock
+                                            </button>
+                                        </form>
+                                    @endif
+                                    <form method="POST" action="{{ route('admin.streams.sod.passes.status', [$liveStream, $shareLink]) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="{{ $shareLink->status === 'paid' ? 'revoked' : 'paid' }}">
+                                        <button type="submit"
+                                            class="px-2.5 py-1 rounded-lg {{ $shareLink->status === 'paid' ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' }} font-bold text-[10px] transition cursor-pointer">
+                                            {{ $shareLink->status === 'paid' ? 'Revoke' : 'Restore' }}
+                                        </button>
+                                    </form>
+                                    <form method="POST" action="{{ route('admin.streams.sod.share-links.destroy', [$liveStream, $shareLink]) }}"
+                                        onsubmit="return confirm('Delete link {{ $shareLink->order_reference }}?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit"
+                                            class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[10px] transition cursor-pointer">
+                                            Delete
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="4" class="px-5 py-4 text-center text-slate-500">
+                                No single-device VIP links created yet. Use <strong>+ Generate 1-Device Link</strong> above to issue a private viewer link.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- Shareable Partner Finance Report (Multi-PIN, Single-Device Locked Per PIN) -->
     @php
         $partnerReportUrl = $liveStream->reportShareUrl();
@@ -344,6 +530,9 @@
             </a>
             <span class="text-[11px] text-slate-300 mt-0.5 block">
                 {{ $paidWatchingNowCount }} paid verified
+                @if($vipWatchingNowCount > 0)
+                    &middot; <span class="text-sky-300 font-semibold">{{ $vipWatchingNowCount }} VIP link</span>
+                @endif
                 @if($unpaidOrFreeWatchingCount > 0)
                     &middot; <a href="{{ route('admin.streams.sod', ['liveStream' => $liveStream, 'status' => 'free_watching']) }}" class="text-rose-300 hover:underline font-bold">{{ $unpaidOrFreeWatchingCount }} free/unpaid</a>
                 @elseif($recentlyRevokedWatchingCount > 0)

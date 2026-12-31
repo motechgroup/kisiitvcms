@@ -14,7 +14,10 @@ class SodReportExportService
     public function downloadCsv(LiveStream $liveStream): StreamedResponse
     {
         $filename = 'sod-finance-report-'.$liveStream->slug.'-'.now()->format('Ymd-His').'.csv';
-        $passes = $liveStream->accessPasses()->latest('id')->get();
+        $passes = $liveStream->accessPasses()
+            ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
+            ->latest('id')
+            ->get();
         $streamCurrency = strtoupper((string) ($liveStream->sod_currency ?: 'KES'));
 
         $paidPasses = $passes->where('status', 'paid');

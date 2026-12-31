@@ -495,15 +495,17 @@ class LiveStreamController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $allPasses = $liveStream->accessPasses()->get();
+        $shareLinks = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isAdminShareLink())->sortByDesc('id')->values();
+        $checkoutPasses = $allPasses->reject(fn (StreamAccessPass $pass): bool => $pass->isAdminShareLink());
 
-        $paidPasses = $allPasses->where('status', 'paid');
-        $pendingPasses = $allPasses->where('status', 'pending');
-        $revokedPasses = $allPasses->where('status', 'revoked');
+        $paidPasses = $checkoutPasses->where('status', 'paid');
+        $pendingPasses = $checkoutPasses->where('status', 'pending');
+        $revokedPasses = $checkoutPasses->where('status', 'revoked');
 
         $grossPaidRevenue = (float) $paidPasses->sum('amount');
         $pendingAmount = (float) $pendingPasses->sum('amount');
         $revokedAmount = (float) $revokedPasses->sum('amount');
-        $activePaidPasses = $paidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive());
+        $activePaidPasses = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isPaidAndActive());
         $activeSubscribersCount = $activePaidPasses->count();
         $boundDevicesCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => filled($pass->device_fingerprint_hash))->count();
 
@@ -512,8 +514,10 @@ class LiveStreamController extends Controller
 
         $watchingNowPasses = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isWatchingNow(2));
         $watchingNowCount = $watchingNowPasses->count();
-        $paidWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => ! $pass->isFreePass())->count();
-        $unpaidOrFreeWatchingCount = $watchingNowCount - $paidWatchingNowCount;
+        $vipWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isAdminShareLink())->count();
+        $paidWatchingNowCount = $watchingNowPasses->filter(fn (StreamAccessPass $pass): bool => ! $pass->isFreePass() && ! $pass->isAdminShareLink())->count();
+        $authorizedWatchingNowCount = $paidWatchingNowCount + $vipWatchingNowCount;
+        $unpaidOrFreeWatchingCount = $watchingNowCount - $authorizedWatchingNowCount;
         $recentlyRevokedWatchingCount = $allPasses
             ->filter(fn (StreamAccessPass $pass): bool => $pass->status === 'revoked'
                 && $pass->last_watched_at !== null
@@ -521,10 +525,10 @@ class LiveStreamController extends Controller
             ->count();
         $watchedLast15mCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null && $pass->last_watched_at->greaterThanOrEqualTo($recentCutoff))->count();
         $watchedEverCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => $pass->last_watched_at !== null)->count();
-        $paymentCoveragePercent = $watchingNowCount > 0 ? round(($paidWatchingNowCount / $watchingNowCount) * 100, 1) : 100.0;
+        $paymentCoveragePercent = $watchingNowCount > 0 ? round(($authorizedWatchingNowCount / $watchingNowCount) * 100, 1) : 100.0;
         $locationMismatchCount = $activePaidPasses->filter(fn (StreamAccessPass $pass): bool => (bool) ($pass->paymentDetails()['location_mismatch'] ?? false))->count();
 
-        $totalAttempts = $allPasses->count();
+        $totalAttempts = $checkoutPasses->count();
         $conversionRate = $totalAttempts > 0 ? round(($paidPasses->count() / $totalAttempts) * 100, 1) : 0.0;
 
         $locationAnalytics = $allPasses
@@ -579,7 +583,7 @@ class LiveStreamController extends Controller
             ->take(20)
             ->values();
 
-        $gatewayBreakdown = $allPasses
+        $gatewayBreakdown = $checkoutPasses
             ->groupBy(fn (StreamAccessPass $pass): string => strtoupper((string) ($pass->gateway_code ?: 'DIRECT')))
             ->map(function ($group, string $gateway): array {
                 $paid = $group->where('status', 'paid');
@@ -638,6 +642,7 @@ class LiveStreamController extends Controller
                 ->where('last_watched_at', '>=', $liveCutoff);
         } elseif ($statusFilter === 'free_watching') {
             $passesQuery->where('status', 'paid')
+                ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
                 ->where(function ($query): void {
                     $query->whereNull('expires_at')
                         ->orWhere('expires_at', '>', now());
@@ -676,6 +681,7 @@ class LiveStreamController extends Controller
         return view('admin.streams.sod-report', compact(
             'liveStream',
             'passes',
+            'shareLinks',
             'reportPins',
             'statusFilter',
             'search',
@@ -686,6 +692,7 @@ class LiveStreamController extends Controller
             'boundDevicesCount',
             'watchingNowCount',
             'paidWatchingNowCount',
+            'vipWatchingNowCount',
             'unpaidOrFreeWatchingCount',
             'recentlyRevokedWatchingCount',
             'watchedLast15mCount',
@@ -748,7 +755,7 @@ class LiveStreamController extends Controller
     {
         abort_unless($pass->live_stream_id === $liveStream->id, 404);
 
-        if ($pass->status !== 'paid' || $pass->isFreePass()) {
+        if ($pass->status !== 'paid' || $pass->isFreePass() || $pass->isAdminShareLink()) {
             return redirect()->back()
                 ->with('error', "Confirmation emails and SMS passes are only sent for paid SOD orders ({$pass->order_reference}).");
         }
@@ -1123,6 +1130,88 @@ class LiveStreamController extends Controller
 
         return redirect()->back()
             ->with('success', "PIN {$deletedCode} removed.");
+    }
+
+    /**
+     * Generate a special admin-shared single-device SOD stream link bound to the first viewer device.
+     */
+    public function storeSodShareLink(Request $request, LiveStream $liveStream): RedirectResponse
+    {
+        abort_unless($liveStream->is_sod, 404);
+
+        $validated = $request->validate([
+            'label' => ['nullable', 'string', 'max:120'],
+            'validity' => ['nullable', 'in:default,24h,7d,30d'],
+        ]);
+
+        $validity = (string) ($validated['validity'] ?? 'default');
+        $expiresAt = match ($validity) {
+            '24h' => now()->addHours(24),
+            '7d' => now()->addDays(7),
+            '30d' => now()->addDays(30),
+            default => $liveStream->defaultPassExpiresAt(),
+        };
+
+        $label = trim((string) ($validated['label'] ?? ''));
+
+        $pass = StreamAccessPass::create([
+            'live_stream_id' => $liveStream->id,
+            'user_id' => auth()->id(),
+            'gateway_code' => StreamAccessPass::GATEWAY_ADMIN_SHARE,
+            'order_reference' => 'KTV-VIP-'.strtoupper(Str::random(8)),
+            'external_reference' => 'ADMIN-SHARE',
+            'buyer_name' => $label !== '' ? $label : 'VIP Invited Viewer',
+            'amount' => 0,
+            'currency' => $liveStream->sod_currency ?: 'KES',
+            'status' => 'paid',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+            'paid_at' => now(),
+            'expires_at' => $expiresAt,
+            'metadata' => [
+                'share_type' => 'admin_device_link',
+                'invited_by_user_id' => auth()->id(),
+                'invited_by_name' => auth()->user()?->name,
+                'validity_preset' => $validity,
+                'multi_device_blocked_count' => 0,
+            ],
+        ]);
+
+        return redirect()->back()
+            ->with('success', "Single-device VIP link generated ({$pass->order_reference}). It will lock exclusively to the 1st device that opens it.");
+    }
+
+    /**
+     * Reset the device fingerprint lock on an admin-shared VIP stream link so a new 1st device can claim it.
+     */
+    public function resetSodShareLinkDeviceLock(LiveStream $liveStream, StreamAccessPass $pass): RedirectResponse
+    {
+        abort_unless($pass->live_stream_id === $liveStream->id && $pass->isAdminShareLink(), 404);
+
+        $meta = is_array($pass->metadata) ? $pass->metadata : [];
+        unset($meta['device_bound_at'], $meta['device_bound_ip'], $meta['device_bound_agent']);
+
+        $pass->update([
+            'device_fingerprint_hash' => null,
+            'active_session_id' => null,
+            'metadata' => $meta,
+        ]);
+
+        return redirect()->back()
+            ->with('success', "Device lock cleared for {$pass->order_reference}. The next device to open this link will lock onto it.");
+    }
+
+    /**
+     * Permanently delete an admin-shared VIP stream link.
+     */
+    public function destroySodShareLink(LiveStream $liveStream, StreamAccessPass $pass): RedirectResponse
+    {
+        abort_unless($pass->live_stream_id === $liveStream->id && $pass->isAdminShareLink(), 404);
+
+        $ref = $pass->order_reference;
+        $pass->delete();
+
+        return redirect()->back()
+            ->with('success', "Single-device link {$ref} deleted.");
     }
 
     /**

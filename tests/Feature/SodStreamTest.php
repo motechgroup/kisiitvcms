@@ -2342,4 +2342,164 @@ class SodStreamTest extends TestCase
             ->assertSee('KTV-SOD-REVFREE1')
             ->assertDontSee('KTV-SOD-WATCHKE1');
     }
+
+    public function test_admin_can_generate_single_device_vip_stream_link_that_blocks_multiple_devices(): void
+    {
+        $stream = LiveStream::create([
+            'title' => 'Paid VIP Single Device Concert',
+            'slug' => 'paid-vip-single-device-concert',
+            'platform' => 'youtube',
+            'stream_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'is_active' => true,
+            'status' => 'live',
+            'is_sod' => true,
+            'sod_price' => 1000,
+            'sod_currency' => 'KES',
+            'serve_on_main_live' => false,
+        ]);
+
+        // 1. Admin creates a single-device share link on a paid SOD stream
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.share-links.store', $stream), [
+                'label' => 'VIP Guest John',
+                'validity' => '7d',
+            ])
+            ->assertRedirect();
+
+        /** @var StreamAccessPass $vipPass */
+        $vipPass = StreamAccessPass::where('live_stream_id', $stream->id)
+            ->where('gateway_code', StreamAccessPass::GATEWAY_ADMIN_SHARE)
+            ->firstOrFail();
+
+        $this->assertTrue($vipPass->isAdminShareLink());
+        $this->assertFalse($vipPass->isFreePass());
+        $this->assertFalse($vipPass->isBoundToDevice());
+        $this->assertSame('VIP Guest John', $vipPass->buyer_name);
+
+        // Link appears in admin console without inflating financial checkout counts
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.sod', $stream))
+            ->assertOk()
+            ->assertSee('Single-Device VIP Stream Links')
+            ->assertSee('VIP Guest John')
+            ->assertSee('Open for 1st Device')
+            ->assertSee('0 paid passes')
+            ->assertSee('0 of 0 checkouts');
+
+        // Flushing free passes on the paid stream does NOT revoke admin VIP links
+        $this->actingAs($this->superAdmin)
+            ->post(route('admin.streams.sod.flush-free-passes', $stream))
+            ->assertRedirect();
+        $this->assertSame('paid', $vipPass->fresh()->status);
+
+        // Switch out of superAdmin session to simulate real unauthenticated viewers
+        auth()->logout();
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+
+        // 2. Social/messaging preview crawlers (WhatsApp, Facebook) do NOT consume the 1-device lock
+        $this->withHeaders(['User-Agent' => 'WhatsApp/2.23.20.0 A'])
+            ->get(route('sod.share', $vipPass->access_token))
+            ->assertOk()
+            ->assertSee('og:title', false);
+
+        $this->assertFalse($vipPass->fresh()->isBoundToDevice());
+
+        // 3. First real device opens the link -> binds atomically and redirects to stream with device cookie
+        $cookieName = StreamAccessPass::deviceCookieName($stream->id);
+        $device1Claim = $this->withHeaders(['User-Agent' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1'])
+            ->get(route('sod.share', $vipPass->access_token));
+
+        $device1Claim->assertRedirect(route('sod.show', $stream->slug));
+        $device1Claim->assertCookie($cookieName);
+
+        $device1Cookie = $device1Claim->getCookie($cookieName);
+        $this->assertNotNull($device1Cookie);
+
+        $vipPass->refresh();
+        $this->assertTrue($vipPass->isBoundToDevice());
+
+        // Device 1 streams and sends heartbeat cleanly even though sod_price is 1000
+        $this->withCookie($cookieName, $device1Cookie->getValue())
+            ->get(route('sod.show', $stream->slug))
+            ->assertOk()
+            ->assertSee('VIP Single-Device Pass Active');
+
+        $this->withCredentials()
+            ->withCookie($cookieName, $device1Cookie->getValue())
+            ->getJson(route('sod.heartbeat', $stream->slug))
+            ->assertOk()
+            ->assertJson(['authorized' => true]);
+
+        // Re-opening the share link on the SAME bound Device 1 still works
+        $this->withCookie($cookieName, $device1Cookie->getValue())
+            ->get(route('sod.share', $vipPass->access_token))
+            ->assertRedirect(route('sod.show', $stream->slug));
+
+        // 4. Opening the same link on a SECOND device (no Device 1 cookies at all) is BLOCKED (403)
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+
+        $this->withHeaders(['User-Agent' => 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/120.0.0.0'])
+            ->get(route('sod.share', $vipPass->access_token))
+            ->assertForbidden()
+            ->assertSee('This link is already bound to another device');
+
+        $vipPass->refresh();
+        $this->assertSame(1, $vipPass->paymentDetails()['multi_device_blocked_count']);
+
+        // Admin dashboard reports the lock and multi-device block attempt
+        $this->actingAs($this->superAdmin)
+            ->get(route('admin.streams.sod', $stream))
+            ->assertOk()
+            ->assertSee('Locked to 1 Device')
+            ->assertSee('1 multi-device block');
+
+        // 5. Admin can reset the device lock so a replacement device can claim it
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.sod.share-links.reset-device', [$stream, $vipPass]))
+            ->assertRedirect();
+
+        $this->assertFalse($vipPass->fresh()->isBoundToDevice());
+
+        // Switch back to guest viewer for replacement device check
+        auth()->logout();
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+
+        // Old Device 1 is now rejected and replacement Device 2 can claim the link
+        $this->withCredentials()
+            ->withCookie($cookieName, $device1Cookie->getValue())
+            ->getJson(route('sod.heartbeat', $stream->slug))
+            ->assertForbidden();
+
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+
+        $device2Claim = $this->withHeaders(['User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/121.0.0.0'])
+            ->get(route('sod.share', $vipPass->access_token));
+        $device2Claim->assertRedirect(route('sod.show', $stream->slug));
+        $device2Cookie = $device2Claim->getCookie($cookieName);
+        $this->assertNotNull($device2Cookie);
+
+        // 6. Revoking the link immediately blocks even the bound device
+        $this->actingAs($this->superAdmin)
+            ->patch(route('admin.streams.sod.passes.status', [$stream, $vipPass]), [
+                'status' => 'revoked',
+            ])
+            ->assertRedirect();
+
+        auth()->logout();
+        $this->app['auth']->forgetGuards();
+
+        $this->withCookie($cookieName, $device2Cookie->getValue())
+            ->get(route('sod.share', $vipPass->access_token))
+            ->assertForbidden()
+            ->assertSee('This shared stream link has been revoked');
+
+        $this->withCredentials()
+            ->withCookie($cookieName, $device2Cookie->getValue())
+            ->getJson(route('sod.heartbeat', $stream->slug))
+            ->assertForbidden();
+    }
 }
