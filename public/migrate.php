@@ -210,11 +210,14 @@ if (! isset($_GET['nopull']) && function_exists('curl_init')) {
 }
 
 require_once $autoload;
-$app = require_once $bootstrap;
+$bootedApp = require_once $bootstrap;
+$app = is_object($bootedApp) ? $bootedApp : (function_exists('app') ? app() : null);
 
-if (method_exists($app, 'make')) {
+if (is_object($app) && method_exists($app, 'make') && ! (method_exists($app, 'hasBeenBootstrapped') && $app->hasBeenBootstrapped())) {
     $kernel = $app->make(Kernel::class);
     $kernel->bootstrap();
+} elseif (is_object($app) && method_exists($app, 'make')) {
+    $kernel = $app->make(Kernel::class);
 }
 
 $output = [];
