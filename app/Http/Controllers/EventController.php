@@ -503,7 +503,7 @@ class EventController extends Controller
             $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
             if ((now()->timestamp - $lastQueriedAt) >= 5) {
                 $query = $order->gateway_code === 'payhero'
-                    ? $this->payHeroService->queryTransactionStatus((string) $order->checkout_request_id, $order->paymentGateway)
+                    ? $this->payHeroService->queryTransactionStatus((string) $order->checkout_request_id, $order->paymentGateway, (float) $order->total_amount)
                     : $this->mpesaService->queryCheckoutStkStatus((string) $order->checkout_request_id);
                 $meta['stk_last_queried_at'] = now()->toDateTimeString();
 

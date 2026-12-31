@@ -194,7 +194,7 @@ class PayHeroService
      *
      * @return array{status: string, receipt: ?string, message: ?string, raw: array<string, mixed>}
      */
-    public function queryTransactionStatus(string $reference, ?PaymentGateway $gateway = null): array
+    public function queryTransactionStatus(string $reference, ?PaymentGateway $gateway = null, ?float $expectedAmount = null): array
     {
         $gateway ??= PaymentGateway::where('code', 'payhero')->first();
         $basicToken = $this->resolveBasicToken($gateway);
@@ -220,16 +220,8 @@ class PayHeroService
             }
 
             $status = strtoupper(trim((string) ($data['status'] ?? '')));
-            $receipt = trim((string) ($data['provider_reference'] ?? ($data['third_party_reference'] ?? ($data['reference'] ?? ''))));
-
-            if ($status === 'SUCCESS') {
-                return [
-                    'status' => 'paid',
-                    'receipt' => $receipt !== '' ? $receipt : $reference,
-                    'message' => 'Payment confirmed via PayHero.',
-                    'raw' => $data,
-                ];
-            }
+            $providerReceipt = trim((string) ($data['provider_reference'] ?? ($data['third_party_reference'] ?? '')));
+            $receipt = $providerReceipt !== '' ? $providerReceipt : trim((string) ($data['reference'] ?? ''));
 
             if (in_array($status, ['FAILED', 'CANCELLED', 'TIMEOUT'], true)) {
                 $failureReason = trim((string) ($data['ResultDesc'] ?? ($data['error_message'] ?? ($data['message'] ?? ''))));
@@ -244,6 +236,41 @@ class PayHeroService
                     'status' => 'failed',
                     'receipt' => null,
                     'message' => $failureReason !== '' ? $failureReason : 'M-Pesa payment was cancelled or timed out. You can retry below.',
+                    'raw' => $data,
+                ];
+            }
+
+            if ($status === 'SUCCESS') {
+                if (array_key_exists('success', $data) && $data['success'] === false) {
+                    return ['status' => 'pending', 'receipt' => null, 'message' => null, 'raw' => $data];
+                }
+
+                // Require either an actual provider/M-Pesa receipt or an explicit boolean success=true flag
+                if ($providerReceipt === '' && ($data['success'] ?? null) !== true) {
+                    return ['status' => 'pending', 'receipt' => null, 'message' => null, 'raw' => $data];
+                }
+
+                if ($expectedAmount !== null && $expectedAmount > 0 && isset($data['amount']) && is_numeric($data['amount'])) {
+                    if ((float) $data['amount'] + 0.01 < $expectedAmount) {
+                        Log::warning('PayHero underpayment or amount mismatch rejected', [
+                            'reference' => $reference,
+                            'expected' => $expectedAmount,
+                            'paid' => (float) $data['amount'],
+                        ]);
+
+                        return [
+                            'status' => 'failed',
+                            'receipt' => null,
+                            'message' => 'Paid amount did not match the required order total.',
+                            'raw' => $data,
+                        ];
+                    }
+                }
+
+                return [
+                    'status' => 'paid',
+                    'receipt' => $receipt !== '' ? $receipt : $reference,
+                    'message' => 'Payment confirmed via PayHero.',
                     'raw' => $data,
                 ];
             }

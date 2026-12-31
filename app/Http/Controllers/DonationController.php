@@ -298,7 +298,7 @@ class DonationController extends Controller
             $lastChecked = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
             if ($payheroRef !== '' && (now()->timestamp - $lastChecked) >= 4) {
                 $gateway = $donation->paymentGateway ?? PaymentGateway::where('code', 'payhero')->first();
-                $query = $payHeroService->queryTransactionStatus($payheroRef, $gateway);
+                $query = $payHeroService->queryTransactionStatus($payheroRef, $gateway, (float) $donation->amount);
                 $meta['stk_last_queried_at'] = now()->toDateTimeString();
 
                 if ($query['status'] === 'paid') {
@@ -464,15 +464,54 @@ class DonationController extends Controller
     }
 
     /**
-     * Complete / confirm a donation payment callback from M-Pesa, Paystack, PayPal, or Flutterwave.
+     * Complete / confirm a donation payment callback from M-Pesa, PayHero, Paystack, PayPal, or Flutterwave.
      */
-    public function complete(Request $request, Donation $donation): RedirectResponse
-    {
+    public function complete(
+        Request $request,
+        Donation $donation,
+        PayHeroService $payHeroService,
+        PaymentGatewayService $gatewayService
+    ): RedirectResponse {
         $validated = $request->validate([
             'external_reference' => ['nullable', 'string', 'max:150', 'regex:/^[A-Za-z0-9\-_. ]*$/'],
         ]);
 
         if ($donation->status !== 'completed') {
+            $gateway = $donation->paymentGateway ?? PaymentGateway::where('code', $donation->gateway_code)->first();
+            $meta = is_array($donation->metadata) ? $donation->metadata : [];
+
+            // Live PayHero donations MUST be confirmed by PayHero API before completing
+            if ($donation->gateway_code === 'payhero' && $gateway && ! $gateway->is_test_mode && $payHeroService->isConfigured($gateway)) {
+                $payheroRef = (string) ($meta['payhero_reference'] ?? '');
+                $query = $payheroRef !== ''
+                    ? $payHeroService->queryTransactionStatus($payheroRef, $gateway, (float) $donation->amount)
+                    : ['status' => 'pending', 'receipt' => null, 'message' => null];
+
+                if ($query['status'] !== 'paid') {
+                    return redirect()->route('donations.checkout', $donation->transaction_reference)
+                        ->with('error', $query['status'] === 'failed'
+                            ? ($query['message'] ?: 'M-Pesa payment was cancelled or failed. Please try again.')
+                            : 'Payment has not been confirmed by PayHero yet. Approve the M-Pesa prompt on your phone first.');
+                }
+
+                $donation->update([
+                    'status' => 'completed',
+                    'external_reference' => $query['receipt'] ?: $payheroRef,
+                    'paid_at' => now(),
+                    'metadata' => array_merge($meta, ['stk_status' => 'paid', 'stk_error' => null]),
+                ]);
+
+                return $this->redirectAfterCompletion($donation->fresh());
+            }
+
+            // Live Paystack donations must verify with gateway API instead of manual receipt acceptance
+            if ($donation->gateway_code === 'paystack' && $gateway && ! $gateway->is_test_mode && filled($gateway->secret_key)) {
+                if (! $gatewayService->verifyPaystack($donation->transaction_reference, $gateway)) {
+                    return redirect()->route('donations.checkout', $donation->transaction_reference)
+                        ->with('error', 'Paystack could not confirm this payment yet. Complete the Paystack checkout window first.');
+                }
+            }
+
             $prefix = strtoupper($donation->gateway_code);
             $externalRef = ! empty($validated['external_reference'])
                 ? $validated['external_reference']

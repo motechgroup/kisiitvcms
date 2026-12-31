@@ -526,7 +526,7 @@ class SodStreamController extends Controller
                 $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
                 if ((now()->timestamp - $lastQueriedAt) >= 4) {
                     $gateway = PaymentGateway::where('code', 'payhero')->first();
-                    $query = $this->payHeroService->queryTransactionStatus($lookupRef, $gateway);
+                    $query = $this->payHeroService->queryTransactionStatus($lookupRef, $gateway, (float) ($draft['amount'] ?? 0));
                     $meta['stk_last_queried_at'] = now()->toDateTimeString();
 
                     if ($query['status'] === 'paid') {
@@ -581,7 +581,7 @@ class SodStreamController extends Controller
             $lastQueriedAt = isset($meta['stk_last_queried_at']) ? strtotime((string) $meta['stk_last_queried_at']) : 0;
             if ((now()->timestamp - $lastQueriedAt) >= 5) {
                 if ($pass->gateway_code === 'payhero') {
-                    $query = $this->payHeroService->queryTransactionStatus((string) $pass->checkout_request_id, $pass->paymentGateway);
+                    $query = $this->payHeroService->queryTransactionStatus((string) $pass->checkout_request_id, $pass->paymentGateway, (float) $pass->amount);
                 } else {
                     $query = $this->mpesaService->queryCheckoutStkStatus((string) $pass->checkout_request_id);
                 }

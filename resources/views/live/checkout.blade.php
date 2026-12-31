@@ -302,7 +302,7 @@
                         </a>
                         <button type="submit"
                             class="w-full sm:w-auto px-6 py-3 bg-[#141414] hover:bg-[#0151d6] text-white hover:text-white font-bold text-xs uppercase tracking-wider transition cursor-pointer">
-                            {{ in_array($donation->gateway_code, ['mpesa', 'payhero'], true) ? "I've Paid — Confirm Now" : 'Confirm & Complete Payment' }}
+                            {{ in_array($donation->gateway_code, ['mpesa', 'payhero'], true) ? 'Verify M-Pesa Payment' : 'Confirm & Complete Payment' }}
                         </button>
                     </div>
                 </form>

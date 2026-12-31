@@ -208,6 +208,13 @@ class PayHeroGatewayTest extends TestCase
                 'reference' => 'PH-REF-SOD-CB',
                 'CheckoutRequestID' => 'ws_CO_PH_CB',
             ], 200),
+            'https://backend.payhero.co.ke/api/v2/transaction-status*' => Http::response([
+                'status' => 'SUCCESS',
+                'success' => true,
+                'amount' => 250,
+                'reference' => 'PH-REF-SOD-CB',
+                'provider_reference' => 'UBC1234567',
+            ], 200),
         ]);
 
         $stream = LiveStream::create([
@@ -259,6 +266,13 @@ class PayHeroGatewayTest extends TestCase
                 'status' => 'QUEUED',
                 'reference' => 'PH-EVT-REF-1',
                 'CheckoutRequestID' => 'ws_CO_EVT_PH1',
+            ], 200),
+            'https://backend.payhero.co.ke/api/v2/transaction-status*' => Http::response([
+                'status' => 'SUCCESS',
+                'success' => true,
+                'amount' => 1000,
+                'reference' => 'PH-EVT-REF-1',
+                'provider_reference' => 'UBD7654321',
             ], 200),
         ]);
 
@@ -459,5 +473,116 @@ class PayHeroGatewayTest extends TestCase
             return $request->url() === 'https://api.paystack.co/transaction/initialize'
                 && ($request['channels'] ?? null) === ['card', 'apple_pay'];
         });
+    }
+
+    public function test_unverified_payhero_callback_and_manual_donation_complete_cannot_confirm_unpaid_transactions(): void
+    {
+        Http::fake([
+            'https://backend.payhero.co.ke/api/v2/payments' => Http::response([
+                'success' => true,
+                'status' => 'QUEUED',
+                'reference' => 'PH-UNPAID-REF-1',
+                'CheckoutRequestID' => 'ws_CO_UNPAID_1',
+            ], 200),
+            'https://backend.payhero.co.ke/api/v2/transaction-status*' => Http::response([
+                'status' => 'QUEUED',
+                'success' => false,
+                'reference' => 'PH-UNPAID-REF-1',
+            ], 200),
+        ]);
+
+        // 1. Spoofed PayHero callback for SOD must NOT unlock/create paid pass when PayHero API says QUEUED
+        $stream = LiveStream::create([
+            'title' => 'Verified Only SOD',
+            'slug' => 'verified-only-sod',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 300,
+            'sod_currency' => 'KES',
+        ]);
+
+        $purchaseResponse = $this->post(route('sod.purchase', $stream->slug), [
+            'gateway_code' => 'payhero',
+            'buyer_phone' => '0712345678',
+        ]);
+
+        $orderRef = basename(parse_url((string) $purchaseResponse->headers->get('Location'), PHP_URL_PATH));
+
+        $this->postJson(route('payhero.callback'), [
+            'status' => true,
+            'response' => [
+                'Amount' => 300,
+                'MPESA_Reference' => 'SPOOFED123',
+                'User_Reference' => $orderRef,
+                'ResultCode' => 0,
+            ],
+        ])->assertOk();
+
+        $this->assertSame(0, StreamAccessPass::where('order_reference', $orderRef)->count());
+
+        // 2. Manual POST to donations.complete must NOT mark live PayHero donation completed when PayHero API is still QUEUED
+        $this->post(route('donations.store'), [
+            'gateway_code' => 'payhero',
+            'amount' => 500,
+            'donor_phone' => '0712345678',
+        ]);
+
+        $donation = Donation::firstOrFail();
+
+        $this->post(route('donations.complete', $donation->transaction_reference), [
+            'external_reference' => 'FAKE-RECEIPT',
+        ])->assertRedirect(route('donations.checkout', $donation->transaction_reference));
+
+        $this->assertSame('pending', $donation->fresh()->status);
+    }
+
+    public function test_payhero_underpayment_is_rejected_and_not_marked_paid(): void
+    {
+        Http::fake([
+            'https://backend.payhero.co.ke/api/v2/payments' => Http::response([
+                'success' => true,
+                'status' => 'QUEUED',
+                'reference' => 'PH-UNDERPAID-1',
+            ], 200),
+            'https://backend.payhero.co.ke/api/v2/transaction-status*' => Http::response([
+                'status' => 'SUCCESS',
+                'success' => true,
+                'amount' => 10,
+                'reference' => 'PH-UNDERPAID-1',
+                'provider_reference' => 'UBA000010',
+            ], 200),
+        ]);
+
+        $stream = LiveStream::create([
+            'title' => 'Amount Check SOD',
+            'slug' => 'amount-check-sod',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 500,
+            'sod_currency' => 'KES',
+        ]);
+
+        $purchaseResponse = $this->post(route('sod.purchase', $stream->slug), [
+            'gateway_code' => 'payhero',
+            'buyer_phone' => '0712345678',
+        ]);
+
+        $orderRef = basename(parse_url((string) $purchaseResponse->headers->get('Location'), PHP_URL_PATH));
+        $this->travel(5)->seconds();
+
+        $this->getJson(route('sod.status', $orderRef))
+            ->assertOk()
+            ->assertJson([
+                'status' => 'failed',
+                'is_paid' => false,
+            ]);
+
+        $this->assertSame(0, StreamAccessPass::where('order_reference', $orderRef)->count());
     }
 }
