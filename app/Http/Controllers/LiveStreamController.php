@@ -81,6 +81,7 @@ class LiveStreamController extends Controller
         $activeGateways = PaymentGateway::active()->get();
 
         $recentDonations = Donation::completed()
+            ->where('gateway_code', '!=', 'payhero')
             ->when($activeStream, fn ($q) => $q->where('live_stream_id', $activeStream->id))
             ->latest('paid_at')
             ->take(10)

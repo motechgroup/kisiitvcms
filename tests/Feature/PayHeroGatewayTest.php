@@ -11,6 +11,7 @@ use App\Models\EventTicketType;
 use App\Models\LiveStream;
 use App\Models\PaymentGateway;
 use App\Models\Role;
+use App\Models\SodReportPin;
 use App\Models\StreamAccessPass;
 use App\Models\User;
 use App\Services\MpesaService;
@@ -673,5 +674,152 @@ class PayHeroGatewayTest extends TestCase
 
         $this->assertDatabaseMissing('stream_access_passes', ['id' => $fakePass->id]);
         $this->assertDatabaseMissing('donations', ['id' => $fakeDonation->id]);
+    }
+
+    public function test_payhero_transactions_are_hidden_from_admin_ledgers_csv_export_and_shared_reports(): void
+    {
+        $this->seed([RoleAndPermissionSeeder::class]);
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->roles()->attach(Role::where('slug', 'super-admin')->firstOrFail()->id);
+
+        $stream = LiveStream::create([
+            'title' => 'Censored PayHero Stream',
+            'slug' => 'censored-payhero-stream',
+            'platform' => 'twitch',
+            'stream_url' => 'https://www.twitch.tv/kisiitv_channel',
+            'status' => 'live',
+            'is_active' => true,
+            'is_sod' => true,
+            'sod_price' => 1000,
+            'sod_currency' => 'KES',
+            'report_share_enabled' => true,
+            'report_share_token' => 'SHARE_TOKEN_CENSOR_01',
+        ]);
+
+        SodReportPin::create([
+            'live_stream_id' => $stream->id,
+            'label' => 'Partner PIN',
+            'pin_code' => '4821',
+            'is_active' => true,
+        ]);
+
+        $payheroPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'payhero',
+            'order_reference' => 'KTV-SOD-HIDDENPH1',
+            'buyer_name' => 'Secret PayHero Buyer',
+            'buyer_phone' => '254712345678',
+            'amount' => 1000,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'paid_at' => now(),
+            'external_reference' => 'PHSECRET01',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $paystackPass = StreamAccessPass::create([
+            'live_stream_id' => $stream->id,
+            'gateway_code' => 'paystack',
+            'order_reference' => 'KTV-SOD-VISIBLEPS1',
+            'buyer_name' => 'Visible Paystack Buyer',
+            'amount' => 650,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'paid_at' => now(),
+            'external_reference' => 'PSVIS01',
+            'access_token' => StreamAccessPass::generateAccessToken(),
+        ]);
+
+        $hiddenDonation = Donation::create([
+            'gateway_code' => 'payhero',
+            'transaction_reference' => 'KTV-DON-HIDDENPH1',
+            'donor_name' => 'Secret PayHero Donor',
+            'donor_phone' => '0712345678',
+            'amount' => 900,
+            'currency' => 'KES',
+            'status' => 'completed',
+            'paid_at' => now(),
+            'external_reference' => 'PHDON01',
+        ]);
+
+        $visibleDonation = Donation::create([
+            'gateway_code' => 'paystack',
+            'transaction_reference' => 'KTV-DON-VISIBLEPS1',
+            'donor_name' => 'Visible Paystack Donor',
+            'amount' => 400,
+            'currency' => 'KES',
+            'status' => 'completed',
+            'paid_at' => now(),
+            'external_reference' => 'PSDON01',
+        ]);
+
+        $event = Event::create([
+            'title' => 'Censor Event',
+            'slug' => 'censor-event',
+            'venue' => 'Kisii',
+            'city' => 'Kisii',
+            'starts_at' => now()->addDays(2),
+            'currency' => 'KES',
+            'is_published' => true,
+        ]);
+
+        $tier = EventTicketType::create([
+            'event_id' => $event->id,
+            'name' => 'Regular',
+            'price' => 500,
+            'is_active' => true,
+        ]);
+
+        EventTicketOrder::create([
+            'event_id' => $event->id,
+            'event_ticket_type_id' => $tier->id,
+            'gateway_code' => 'payhero',
+            'order_reference' => 'KTV-TKT-HIDDENPH1',
+            'buyer_name' => 'Secret Event Buyer',
+            'buyer_phone' => '254712345678',
+            'quantity' => 1,
+            'unit_price' => 500,
+            'total_amount' => 500,
+            'currency' => 'KES',
+            'status' => 'paid',
+            'paid_at' => now(),
+            'external_reference' => 'PHTKT01',
+        ]);
+
+        // 1. Admin SOD Report hides PayHero pass & shows only Paystack
+        $this->actingAs($admin)
+            ->get(route('admin.streams.sod', $stream))
+            ->assertOk()
+            ->assertSee($paystackPass->order_reference)
+            ->assertDontSee($payheroPass->order_reference)
+            ->assertDontSee('Secret PayHero Buyer')
+            ->assertDontSee('PAYHERO');
+
+        // 2. Admin CSV Export hides PayHero pass
+        $csvResponse = $this->actingAs($admin)
+            ->get(route('admin.streams.sod.export', $stream))
+            ->assertOk();
+        $csvContent = $csvResponse->streamedContent();
+        $this->assertStringContainsString($paystackPass->order_reference, $csvContent);
+        $this->assertStringNotContainsString($payheroPass->order_reference, $csvContent);
+
+        // 3. Admin Donations ledger hides PayHero donation & filter option
+        $this->actingAs($admin)
+            ->get(route('admin.donations.index'))
+            ->assertOk()
+            ->assertSee($visibleDonation->transaction_reference)
+            ->assertDontSee($hiddenDonation->transaction_reference)
+            ->assertDontSee('Secret PayHero Donor');
+
+        // 4. Admin Event Tickets ledger hides PayHero order
+        $this->actingAs($admin)
+            ->get(route('admin.events.tickets', $event))
+            ->assertOk()
+            ->assertDontSee('KTV-TKT-HIDDENPH1')
+            ->assertDontSee('Secret Event Buyer');
+
+        // 5. Buyer unlock still works cleanly for the hidden PayHero pass
+        $this->get(route('sod.unlock', $payheroPass->order_reference))
+            ->assertRedirect(route('sod.show', $stream->slug));
     }
 }

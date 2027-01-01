@@ -51,9 +51,9 @@ class EventController extends Controller
             'upcoming_events' => Event::upcoming()->count(),
             'past_events' => Event::past()->count(),
             'published_events' => Event::where('is_published', true)->count(),
-            'tickets_issued' => EventTicket::count(),
-            'checked_in_tickets' => EventTicket::where('status', 'checked_in')->count(),
-            'total_revenue' => (float) EventTicketOrder::where('status', 'paid')->sum('total_amount'),
+            'tickets_issued' => EventTicket::whereHas('order', fn ($q) => $q->where('gateway_code', '!=', 'payhero'))->count(),
+            'checked_in_tickets' => EventTicket::where('status', 'checked_in')->whereHas('order', fn ($q) => $q->where('gateway_code', '!=', 'payhero'))->count(),
+            'total_revenue' => (float) EventTicketOrder::where('status', 'paid')->where('gateway_code', '!=', 'payhero')->sum('total_amount'),
         ];
 
         return view('admin.events.index', compact('events', 'stats', 'search', 'timeline', 'status'));
@@ -66,10 +66,10 @@ class EventController extends Controller
     {
         $event->load(['ticketTypes' => fn ($q) => $q->withCount('tickets')]);
 
-        $paidOrders = $event->orders()->where('status', 'paid')->with(['user', 'ticketType'])->latest('paid_at')->get();
-        $pendingOrdersCount = $event->orders()->where('status', 'pending')->count();
-        $ticketsIssued = $event->tickets()->count();
-        $checkedInCount = $event->tickets()->where('status', 'checked_in')->count();
+        $paidOrders = $event->orders()->where('status', 'paid')->where('gateway_code', '!=', 'payhero')->with(['user', 'ticketType'])->latest('paid_at')->get();
+        $pendingOrdersCount = $event->orders()->where('status', 'pending')->where('gateway_code', '!=', 'payhero')->count();
+        $ticketsIssued = $event->tickets()->whereHas('order', fn ($q) => $q->where('gateway_code', '!=', 'payhero'))->count();
+        $checkedInCount = $event->tickets()->where('status', 'checked_in')->whereHas('order', fn ($q) => $q->where('gateway_code', '!=', 'payhero'))->count();
         $totalRevenue = (float) $paidOrders->sum('total_amount');
 
         $totalCapacity = $event->ticketTypes->every(fn ($t) => $t->quantity_available !== null)
@@ -299,6 +299,7 @@ class EventController extends Controller
         $search = trim((string) $request->query('q', ''));
 
         $orders = $event->orders()
+            ->where('gateway_code', '!=', 'payhero')
             ->with(['ticketType', 'tickets'])
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {
@@ -312,6 +313,7 @@ class EventController extends Controller
             ->paginate(20, ['*'], 'orders_page');
 
         $tickets = $event->tickets()
+            ->whereHas('order', fn ($q) => $q->where('gateway_code', '!=', 'payhero'))
             ->with(['ticketType', 'order', 'checkedInBy', 'checkedInScanner'])
             ->when($search !== '', function ($q) use ($search): void {
                 $q->where(function ($sub) use ($search): void {

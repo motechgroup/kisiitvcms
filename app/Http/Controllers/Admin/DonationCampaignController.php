@@ -16,8 +16,8 @@ class DonationCampaignController extends Controller
     public function index(Request $request): View
     {
         $query = DonationCampaign::with(['creator'])
-            ->withCount(['completedDonations as total_donors'])
-            ->withSum('completedDonations as total_raised', 'amount');
+            ->withCount(['completedDonations as total_donors' => fn ($q) => $q->where('gateway_code', '!=', 'payhero')])
+            ->withSum(['completedDonations as total_raised' => fn ($q) => $q->where('gateway_code', '!=', 'payhero')], 'amount');
 
         if ($search = $request->input('search')) {
             $query->where('title', 'like', "%{$search}%")
@@ -87,6 +87,7 @@ class DonationCampaignController extends Controller
     {
         $campaign->load(['creator']);
         $donations = $campaign->donations()
+            ->where('gateway_code', '!=', 'payhero')
             ->with('paymentGateway')
             ->latest()
             ->paginate(20);

@@ -53,7 +53,7 @@ class SodReportShareController extends Controller
         $search = trim((string) ($validated['search'] ?? ''));
 
         $allPasses = $liveStream->accessPasses()
-            ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
+            ->whereNotIn('gateway_code', [StreamAccessPass::GATEWAY_ADMIN_SHARE, 'payhero'])
             ->get();
         $paidPasses = $allPasses->where('status', 'paid');
         $pendingPasses = $allPasses->where('status', 'pending');
@@ -99,7 +99,7 @@ class SodReportShareController extends Controller
             ->values();
 
         $passesQuery = $liveStream->accessPasses()
-            ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
+            ->whereNotIn('gateway_code', [StreamAccessPass::GATEWAY_ADMIN_SHARE, 'payhero'])
             ->with('paymentGateway')
             ->latest('id');
 

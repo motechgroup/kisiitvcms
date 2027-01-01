@@ -440,7 +440,7 @@ class LiveStream extends Model
      */
     public function totalDonationsRaised(): float
     {
-        return (float) $this->completedDonations()->sum('amount');
+        return (float) $this->completedDonations()->where('gateway_code', '!=', 'payhero')->sum('amount');
     }
 
     /**

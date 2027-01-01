@@ -66,12 +66,12 @@ class DonationCampaign extends Model
 
     public function totalRaised(): float
     {
-        return (float) $this->completedDonations()->sum('amount');
+        return (float) $this->completedDonations()->where('gateway_code', '!=', 'payhero')->sum('amount');
     }
 
     public function donorCount(): int
     {
-        return $this->completedDonations()->count();
+        return $this->completedDonations()->where('gateway_code', '!=', 'payhero')->count();
     }
 
     public function progressPercentage(): int

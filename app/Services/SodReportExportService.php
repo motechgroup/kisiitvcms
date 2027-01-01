@@ -15,7 +15,7 @@ class SodReportExportService
     {
         $filename = 'sod-finance-report-'.$liveStream->slug.'-'.now()->format('Ymd-His').'.csv';
         $passes = $liveStream->accessPasses()
-            ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
+            ->whereNotIn('gateway_code', [StreamAccessPass::GATEWAY_ADMIN_SHARE, 'payhero'])
             ->latest('id')
             ->get();
         $streamCurrency = strtoupper((string) ($liveStream->sod_currency ?: 'KES'));

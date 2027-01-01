@@ -127,8 +127,8 @@ class DashboardController extends Controller
 
         try {
             if (Schema::hasTable('donations')) {
-                $siteStats['donations_raised'] = (float) Donation::where('status', 'completed')->sum('amount');
-                $siteStats['donations_count'] = Donation::where('status', 'completed')->count();
+                $siteStats['donations_raised'] = (float) Donation::where('status', 'completed')->where('gateway_code', '!=', 'payhero')->sum('amount');
+                $siteStats['donations_count'] = Donation::where('status', 'completed')->where('gateway_code', '!=', 'payhero')->count();
             }
             if (Schema::hasTable('donation_campaigns')) {
                 $siteStats['active_campaigns'] = DonationCampaign::where('is_active', true)->count();
@@ -137,16 +137,16 @@ class DashboardController extends Controller
                 $siteStats['events_count'] = Event::count();
             }
             if (Schema::hasTable('event_ticket_orders')) {
-                $siteStats['tickets_sold'] = (int) EventTicketOrder::where('status', 'paid')->sum('quantity');
-                $siteStats['tickets_revenue'] = (float) EventTicketOrder::where('status', 'paid')->sum('total_amount');
+                $siteStats['tickets_sold'] = (int) EventTicketOrder::where('status', 'paid')->where('gateway_code', '!=', 'payhero')->sum('quantity');
+                $siteStats['tickets_revenue'] = (float) EventTicketOrder::where('status', 'paid')->where('gateway_code', '!=', 'payhero')->sum('total_amount');
             }
             if (Schema::hasTable('live_streams')) {
                 $siteStats['active_streams'] = LiveStream::where('is_active', true)->count();
                 $siteStats['sod_streams'] = LiveStream::where('is_sod', true)->count();
             }
             if (Schema::hasTable('stream_access_passes')) {
-                $siteStats['sod_passes_paid'] = StreamAccessPass::where('status', 'paid')->count();
-                $siteStats['sod_revenue'] = (float) StreamAccessPass::where('status', 'paid')->sum('amount');
+                $siteStats['sod_passes_paid'] = StreamAccessPass::where('status', 'paid')->where('gateway_code', '!=', 'payhero')->count();
+                $siteStats['sod_revenue'] = (float) StreamAccessPass::where('status', 'paid')->where('gateway_code', '!=', 'payhero')->sum('amount');
             }
             if (Schema::hasTable('security_events')) {
                 $siteStats['security_attacks_24h'] = SecurityEvent::where('occurred_at', '>=', now()->subDay())->count();

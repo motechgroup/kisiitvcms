@@ -20,7 +20,9 @@ class DonationController extends Controller
     {
         PaymentGateway::ensureDefaultsExist();
 
-        $query = Donation::with(['liveStream', 'paymentGateway'])->latest();
+        $query = Donation::with(['liveStream', 'paymentGateway'])
+            ->where('gateway_code', '!=', 'payhero')
+            ->latest();
 
         if ($request->filled('gateway')) {
             $query->where('gateway_code', $request->string('gateway')->toString());
@@ -36,11 +38,11 @@ class DonationController extends Controller
 
         $donations = $query->paginate(20)->withQueryString();
 
-        $totalRaised = (float) Donation::completed()->sum('amount');
-        $completedCount = Donation::completed()->count();
-        $pendingCount = Donation::pending()->count();
+        $totalRaised = (float) Donation::completed()->where('gateway_code', '!=', 'payhero')->sum('amount');
+        $completedCount = Donation::completed()->where('gateway_code', '!=', 'payhero')->count();
+        $pendingCount = Donation::pending()->where('gateway_code', '!=', 'payhero')->count();
 
-        $gateways = PaymentGateway::orderBy('display_order')->get();
+        $gateways = PaymentGateway::where('code', '!=', 'payhero')->orderBy('display_order')->get();
         $streams = LiveStream::orderByDesc('id')->get();
         $globalDonationsEnabled = (bool) SiteSetting::get('live_donations_enabled', true);
 

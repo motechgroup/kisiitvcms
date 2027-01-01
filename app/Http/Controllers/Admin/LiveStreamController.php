@@ -33,9 +33,13 @@ class LiveStreamController extends Controller
         PaymentGateway::ensureDefaultsExist();
 
         $streams = LiveStream::with('creator')
-            ->withCount(['donations', 'completedDonations', 'paidAccessPasses'])
-            ->withSum('completedDonations', 'amount')
-            ->withSum('paidAccessPasses', 'amount')
+            ->withCount([
+                'donations' => fn ($q) => $q->where('gateway_code', '!=', 'payhero'),
+                'completedDonations' => fn ($q) => $q->where('gateway_code', '!=', 'payhero'),
+                'paidAccessPasses' => fn ($q) => $q->where('gateway_code', '!=', 'payhero'),
+            ])
+            ->withSum(['completedDonations' => fn ($q) => $q->where('gateway_code', '!=', 'payhero')], 'amount')
+            ->withSum(['paidAccessPasses' => fn ($q) => $q->where('gateway_code', '!=', 'payhero')], 'amount')
             ->orderByDesc('is_active')
             ->orderByDesc('is_featured')
             ->orderByDesc('id')
@@ -43,8 +47,8 @@ class LiveStreamController extends Controller
 
         $liveCount = $streams->where('status', 'live')->where('is_active', true)->count();
         $scheduledCount = $streams->where('status', 'scheduled')->count();
-        $totalDonationsRaised = (float) Donation::completed()->sum('amount');
-        $totalSodRevenue = (float) StreamAccessPass::where('status', 'paid')->sum('amount');
+        $totalDonationsRaised = (float) Donation::completed()->where('gateway_code', '!=', 'payhero')->sum('amount');
+        $totalSodRevenue = (float) StreamAccessPass::where('status', 'paid')->where('gateway_code', '!=', 'payhero')->sum('amount');
         $globalDonationsEnabled = (bool) SiteSetting::get('live_donations_enabled', true);
         $activeGateways = PaymentGateway::active()->get();
 
@@ -497,7 +501,7 @@ class LiveStreamController extends Controller
 
         $allPasses = $liveStream->accessPasses()->get();
         $shareLinks = $allPasses->filter(fn (StreamAccessPass $pass): bool => $pass->isAdminShareLink())->sortByDesc('id')->values();
-        $checkoutPasses = $allPasses->reject(fn (StreamAccessPass $pass): bool => $pass->isAdminShareLink());
+        $checkoutPasses = $allPasses->reject(fn (StreamAccessPass $pass): bool => $pass->isAdminShareLink() || $pass->gateway_code === 'payhero');
 
         $paidPasses = $checkoutPasses->where('status', 'paid');
         $pendingPasses = $checkoutPasses->where('status', 'pending');
@@ -612,7 +616,7 @@ class LiveStreamController extends Controller
         $nowSql = now()->toDateTimeString();
 
         $passesQuery = $liveStream->accessPasses()
-            ->where('gateway_code', '!=', StreamAccessPass::GATEWAY_ADMIN_SHARE)
+            ->whereNotIn('gateway_code', [StreamAccessPass::GATEWAY_ADMIN_SHARE, 'payhero'])
             ->with(['user', 'paymentGateway'])
             ->orderByRaw(
                 "CASE

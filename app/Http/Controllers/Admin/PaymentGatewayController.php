@@ -20,10 +20,10 @@ class PaymentGatewayController extends Controller
         PaymentGateway::ensureDefaultsExist();
 
         $gateways = PaymentGateway::withCount([
-            'donations',
-            'donations as completed_donations_count' => fn ($q) => $q->where('status', 'completed'),
+            'donations' => fn ($q) => $q->where('gateway_code', '!=', 'payhero'),
+            'donations as completed_donations_count' => fn ($q) => $q->where('status', 'completed')->where('gateway_code', '!=', 'payhero'),
         ])
-            ->withSum(['donations as completed_donations_sum' => fn ($q) => $q->where('status', 'completed')], 'amount')
+            ->withSum(['donations as completed_donations_sum' => fn ($q) => $q->where('status', 'completed')->where('gateway_code', '!=', 'payhero')], 'amount')
             ->orderBy('display_order')
             ->get();
 
